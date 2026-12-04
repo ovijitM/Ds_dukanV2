@@ -78,34 +78,51 @@ export default function StockPage() {
     [productsQuery.data],
   );
 
-  const activeProductId = selectedProductId || autoStockProducts[0]?.id || '';
-
   const packagesQuery = useQuery({
-    queryKey: ['catalog', 'packages', activeProductId],
-    enabled: allowed && Boolean(activeProductId),
-    queryFn: () =>
-      apiFetch<{ items: PackageView[] }>(`/catalog/packages?productId=${activeProductId}`),
+    queryKey: ['catalog', 'packages'],
+    enabled: allowed,
+    queryFn: () => apiFetch<{ items: PackageView[] }>('/catalog/packages'),
   });
 
-  const packages = useMemo(() => packagesQuery.data?.items ?? [], [packagesQuery.data]);
+  const autoStockPackages = useMemo(() => {
+    const allowedProductIds = new Set(autoStockProducts.map((p) => p.id));
+    return (packagesQuery.data?.items ?? []).filter((pkg) =>
+      allowedProductIds.has(pkg.productId),
+    );
+  }, [packagesQuery.data, autoStockProducts]);
+
+  const packagesForDropdown = useMemo(
+    () =>
+      selectedProductId
+        ? autoStockPackages.filter((pkg) => pkg.productId === selectedProductId)
+        : autoStockPackages,
+    [autoStockPackages, selectedProductId],
+  );
+
   const packageById = useMemo(() => {
     const map = new Map<string, PackageView>();
-    for (const pkg of packages) {
+    for (const pkg of autoStockPackages) {
       map.set(pkg.id, pkg);
     }
     return map;
-  }, [packages]);
+  }, [autoStockPackages]);
+
+  const effectivePackageId =
+    selectedPackageId ||
+    (selectedProductId && packagesForDropdown.length === 1
+      ? packagesForDropdown[0]!.id
+      : '');
 
   const queryParams = new URLSearchParams({
     page: String(page),
     limit: '20',
   });
-  if (selectedPackageId) queryParams.set('packageId', selectedPackageId);
+  if (effectivePackageId) queryParams.set('packageId', effectivePackageId);
   if (statusFilter) queryParams.set('status', statusFilter);
   if (orderIdFilter.trim()) queryParams.set('orderId', orderIdFilter.trim());
 
   const stockQuery = useQuery({
-    queryKey: ['stock', selectedPackageId, statusFilter, orderIdFilter, page],
+    queryKey: ['stock', effectivePackageId, statusFilter, orderIdFilter, page],
     enabled: allowed,
     queryFn: () => apiFetch<StockPageResponse>(`/stock?${queryParams.toString()}`),
   });
@@ -136,9 +153,21 @@ export default function StockPage() {
     return <AccessDenied requiredPermission={Permission.STOCK_UPLOAD} />;
   }
 
-  const items = stockQuery.data?.items ?? [];
+  const rawItems = stockQuery.data?.items ?? [];
+  const items = useMemo(
+    () =>
+      selectedProductId
+        ? rawItems.filter((item) => item.productId === selectedProductId)
+        : rawItems,
+    [rawItems, selectedProductId],
+  );
   const total = stockQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 20));
+  const modalInitialProductId =
+    selectedProductId ||
+    (selectedPackageId ? packageById.get(selectedPackageId)?.productId : undefined) ||
+    autoStockProducts[0]?.id ||
+    '';
 
   const handleUploaded = (result: BulkUploadResult) => {
     setActionError(null);
@@ -209,7 +238,7 @@ export default function StockPage() {
             }}
           >
             <option value="">All packages</option>
-            {packages.map((pkg) => (
+            {packagesForDropdown.map((pkg) => (
               <option key={pkg.id} value={pkg.id}>
                 {pkg.name} ({pkg.stockCountCached})
               </option>
@@ -374,7 +403,7 @@ export default function StockPage() {
         open={uploadModalOpen}
         onOpenChange={setUploadModalOpen}
         products={autoStockProducts}
-        initialProductId={activeProductId}
+        initialProductId={modalInitialProductId}
         initialPackageId={selectedPackageId}
         onUploaded={handleUploaded}
       />

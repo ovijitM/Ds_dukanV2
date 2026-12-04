@@ -10,12 +10,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import StockPage from '../src/app/(dashboard)/stock/page';
+import { BulkUploadModal } from '../src/components/stock/bulk-upload-modal';
 import { AuthContext, StaffSession } from '../src/lib/auth-context';
 
 const AUTO_PRODUCT_ID = '507f1f77bcf86cd799439031';
+const AUTO_PRODUCT_2_ID = '507f1f77bcf86cd799439033';
 const MANUAL_PRODUCT_ID = '507f1f77bcf86cd799439032';
 const PACKAGE_ID = '507f1f77bcf86cd799439041';
+const PACKAGE_2A_ID = '507f1f77bcf86cd799439042';
+const PACKAGE_2B_ID = '507f1f77bcf86cd799439043';
 const STOCK_ID_1 = '507f1f77bcf86cd799439051';
+const STOCK_ID_2 = '507f1f77bcf86cd799439052';
 
 const mockProducts = [
   {
@@ -257,5 +262,221 @@ describe('/stock Encrypted Vault page', () => {
 
     expect(await screen.findByText('STEAM-****-9911')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Reveal Secret/i })).not.toBeInTheDocument();
+  });
+
+  it('resolves secondary AUTO_STOCK package names and filters stock rows when selecting a product', async () => {
+    const twoProducts = [
+      ...mockProducts,
+      {
+        id: AUTO_PRODUCT_2_ID,
+        categoryId: '507f1f77bcf86cd799439001',
+        name: 'Xbox Gift Card',
+        slug: 'xbox-gift-card',
+        description: 'Xbox codes',
+        productType: ProductType.GIFT_CARD,
+        fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+        isActive: true,
+        sortOrder: 3,
+      },
+    ];
+    const allPackages = [
+      ...mockPackages,
+      {
+        id: PACKAGE_2A_ID,
+        productId: AUTO_PRODUCT_2_ID,
+        name: 'Xbox $15 US',
+        customEmojiId: null,
+        fallbackEmoji: '🎮',
+        price: '14.5000',
+        costPrice: '13.5000',
+        apiPackageCode: null,
+        regionLabel: 'US',
+        stockCountCached: 4,
+        minQuantity: 1,
+        maxQuantity: 10,
+        isActive: true,
+        sortOrder: 1,
+      },
+      {
+        id: PACKAGE_2B_ID,
+        productId: AUTO_PRODUCT_2_ID,
+        name: 'Xbox $25 US',
+        customEmojiId: null,
+        fallbackEmoji: '🎮',
+        price: '24.0000',
+        costPrice: '22.5000',
+        apiPackageCode: null,
+        regionLabel: 'US',
+        stockCountCached: 3,
+        minQuantity: 1,
+        maxQuantity: 10,
+        isActive: true,
+        sortOrder: 2,
+      },
+    ];
+    const twoStockItems = [
+      ...mockStockItems,
+      {
+        id: STOCK_ID_2,
+        productId: AUTO_PRODUCT_2_ID,
+        packageId: PACKAGE_2B_ID,
+        maskedPreview: 'XBOX-****-7788',
+        status: StockItemStatus.AVAILABLE,
+        orderId: null,
+        uploadedByStaffId: '507f1f77bcf86cd799439011',
+        assignedAt: null,
+        createdAt: '2026-12-04T11:00:00.000Z',
+      },
+    ];
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/catalog/products')) {
+        return new Response(JSON.stringify({ items: twoProducts }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/catalog/packages')) {
+        return new Response(JSON.stringify({ items: allPackages }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/stock')) {
+        return new Response(
+          JSON.stringify({ items: twoStockItems, total: 2, page: 1, limit: 20 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderStockPage(StaffRole.MANAGER);
+
+    // Secondary product package name resolves in table and package dropdown
+    expect(await screen.findByText('XBOX-****-7788')).toBeInTheDocument();
+    expect(screen.getByText('Xbox $25 US')).toBeInTheDocument();
+    expect(screen.getByText('Steam $10 Global')).toBeInTheDocument();
+
+    // Selecting Xbox Gift Card filters out Steam row even with "All packages" selected
+    fireEvent.change(screen.getByLabelText(/Filter by product/i), {
+      target: { value: AUTO_PRODUCT_2_ID },
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('STEAM-****-9911')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('XBOX-****-7788')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Filter by package/i)).not.toHaveTextContent('Steam $10 Global');
+  });
+
+  it('preserves BulkUploadModal initialPackageId across async package load and keeps rawText on products refetch', async () => {
+    const xboxPackages = [
+      {
+        id: PACKAGE_2A_ID,
+        productId: AUTO_PRODUCT_2_ID,
+        name: 'Xbox $15 US',
+        customEmojiId: null,
+        fallbackEmoji: '🎮',
+        price: '14.5000',
+        costPrice: '13.5000',
+        apiPackageCode: null,
+        regionLabel: 'US',
+        stockCountCached: 4,
+        minQuantity: 1,
+        maxQuantity: 10,
+        isActive: true,
+        sortOrder: 1,
+      },
+      {
+        id: PACKAGE_2B_ID,
+        productId: AUTO_PRODUCT_2_ID,
+        name: 'Xbox $25 US',
+        customEmojiId: null,
+        fallbackEmoji: '🎮',
+        price: '24.0000',
+        costPrice: '22.5000',
+        apiPackageCode: null,
+        regionLabel: 'US',
+        stockCountCached: 3,
+        minQuantity: 1,
+        maxQuantity: 10,
+        isActive: true,
+        sortOrder: 2,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/catalog/packages')) {
+        return new Response(JSON.stringify({ items: xboxPackages }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const initialProducts = [
+      {
+        id: AUTO_PRODUCT_2_ID,
+        categoryId: '507f1f77bcf86cd799439001',
+        name: 'Xbox Gift Card',
+        slug: 'xbox-gift-card',
+        customEmojiId: null,
+        fallbackEmoji: '🎮',
+        description: 'Xbox codes',
+        productType: ProductType.GIFT_CARD,
+        fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+        fulfillmentGroupId: null,
+        apiProviderConfig: null,
+        inputSchema: [],
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: true,
+        isActive: true,
+        sortOrder: 1,
+      },
+    ];
+
+    const { rerender } = render(
+      <QueryClientProvider client={qc}>
+        <BulkUploadModal
+          open
+          onOpenChange={vi.fn()}
+          products={initialProducts}
+          initialProductId={AUTO_PRODUCT_2_ID}
+          initialPackageId={PACKAGE_2B_ID}
+          onUploaded={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    const pkgSelect = screen.getByLabelText(/^Package$/i) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(pkgSelect.options.length).toBe(2);
+    });
+    expect(pkgSelect.value).toBe(PACKAGE_2B_ID);
+
+    const linesInput = screen.getByLabelText(/Credentials \/ codes/i) as HTMLTextAreaElement;
+    fireEvent.change(linesInput, { target: { value: 'XBOX-KEY-1234' } });
+
+    // Simulate a background products refetch producing a new array identity
+    rerender(
+      <QueryClientProvider client={qc}>
+        <BulkUploadModal
+          open
+          onOpenChange={vi.fn()}
+          products={[{ ...initialProducts[0]! }]}
+          initialProductId={AUTO_PRODUCT_2_ID}
+          initialPackageId={PACKAGE_2B_ID}
+          onUploaded={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(linesInput.value).toBe('XBOX-KEY-1234');
+    expect(pkgSelect.value).toBe(PACKAGE_2B_ID);
   });
 });

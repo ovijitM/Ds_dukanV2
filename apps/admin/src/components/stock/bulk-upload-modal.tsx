@@ -3,7 +3,7 @@
 import { bulkUploadStockSchema } from '@dsdukan/shared';
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Upload } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PackageView } from '@/components/catalog/package-modal';
 import { ProductView } from '@/components/catalog/product-modal';
 import { Button } from '@/components/ui/button';
@@ -49,15 +49,21 @@ export function BulkUploadModal({
   const [preview, setPreview] = useState<BulkPreviewResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
-    const defaultProduct = initialProductId || products[0]?.id || '';
-    setProductId(defaultProduct);
-    setPackageId(initialPackageId || '');
-    setRawText('');
-    setPreview(null);
-    setError(null);
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      setProductId(initialProductId || products[0]?.id || '');
+      setPackageId(initialPackageId || '');
+      setRawText('');
+      setPreview(null);
+      setError(null);
+    }
   }, [open, initialProductId, initialPackageId, products]);
 
   const packagesQuery = useQuery({
@@ -69,7 +75,7 @@ export function BulkUploadModal({
   const packages = useMemo(() => packagesQuery.data?.items ?? [], [packagesQuery.data]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !productId || !packagesQuery.isSuccess) return;
     if (packages.length === 0) {
       setPackageId('');
       return;
@@ -78,7 +84,7 @@ export function BulkUploadModal({
     if (!stillValid) {
       setPackageId(packages[0]?.id ?? '');
     }
-  }, [open, packages, packageId]);
+  }, [open, productId, packagesQuery.isSuccess, packages, packageId]);
 
   const validateInput = (): { packageId: string; rawText: string } | null => {
     const parsed = bulkUploadStockSchema.safeParse({
