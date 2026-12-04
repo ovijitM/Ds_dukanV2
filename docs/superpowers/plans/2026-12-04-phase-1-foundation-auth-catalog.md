@@ -307,29 +307,29 @@ git commit -m "feat(api): add docker rs0 infra, AES-256-GCM, Decimal128 helpers,
   - `AuditService.findAll(query: { module?: string; staffEmail?: string; from?: Date; to?: Date; page?: number; limit?: number })`
   - `StaffService`: `create(dto, actorMeta)`, `findAll()`, `findById(id)`, `findByEmail(email)`, `update(id, dto, actorMeta)`, `resetTotp(id, actorMeta)`, `toPublicStaff(doc)`
 
-- [ ] **Step 1: Write failing tests for `AuditService` and `StaffService`**
+- [x] **Step 1: Write failing tests for `AuditService` and `StaffService`**
 
 Test assertions:
 - Creating a `StaffUser` hashes password with `argon2id`, converts `operatorAutoRefundCap` `"25.50"` -> `Decimal128` (`"25.5000"`), enforces unique `email` and sparse unique `telegramUserId`, strips `passwordHash` and `totpSecretEncrypted` in `toPublicStaff()`, and writes an `admin_audit_logs` record containing `afterSnapshot` (never including `passwordHash`).
 - Updating `operatorAutoRefundCap` or `role` writes `beforeSnapshot` and `afterSnapshot` to `admin_audit_logs`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/api test -- audit-staff.spec.ts`
 Expected: FAIL (`Cannot find module '../src/modules/staff/staff.service'`).
 
-- [ ] **Step 3: Implement `AuditModule` and `StaffModule`**
+- [x] **Step 3: Implement `AuditModule` and `StaffModule`**
 
 - `AdminAuditLog` schema with indexes `{ createdAt: -1 }`, `{ staffId: 1, createdAt: -1 }`, `{ module: 1, targetId: 1 }`.
 - `StaffUser` schema with indexes `{ email: 1 }` (unique), `{ telegramUserId: 1 }` (unique sparse), `{ role: 1, isActive: 1 }`.
 - Wire `AuditController` (`GET /api/v1/audit-logs`) and `StaffController` (`GET/POST/PATCH /api/v1/staff`, `POST /api/v1/staff/:id/reset-totp`) — permission decorators wired in Task 4.
 
-- [ ] **Step 4: Run tests to verify pass**
+- [x] **Step 4: Run tests to verify pass**
 
 Run: `pnpm --filter @dsdukan/api test -- audit-staff.spec.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/audit apps/api/src/modules/staff apps/api/src/app.module.ts apps/api/test/audit-staff.spec.ts

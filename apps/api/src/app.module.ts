@@ -5,7 +5,9 @@ import { LoggerModule } from 'nestjs-pino';
 import { CryptoModule } from './common/crypto/crypto.module';
 import { ReplicaSetCheckService } from './common/db/replica-set-check.service';
 import { RedisModule } from './common/redis/redis.module';
+import { AuditModule } from './modules/audit/audit.module';
 import { HealthModule } from './modules/health/health.module';
+import { StaffModule } from './modules/staff/staff.module';
 
 @Module({
   imports: [
@@ -28,6 +30,8 @@ import { HealthModule } from './modules/health/health.module';
     }),
     CryptoModule,
     RedisModule,
+    AuditModule,
+    StaffModule,
     HealthModule,
   ],
   providers: [ReplicaSetCheckService],
