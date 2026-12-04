@@ -77,11 +77,11 @@
   - `usdtAmountSchema`, `positiveUsdtAmountSchema`, `signedUsdtAmountSchema`
   - `loginSchema`, `verifyTotpSchema`, `enableTotpSchema`, `createStaffSchema`, `updateStaffSchema`, `updateSettingsSchema`, `inputSchemaFieldSchema`, `createCategorySchema`, `updateCategorySchema`, `createProductSchema`, `updateProductSchema`, `createPackageSchema`, `updatePackageSchema`
 
-- [ ] **Step 1: Scaffold monorepo root configs and `@dsdukan/shared` package manifest**
+- [x] **Step 1: Scaffold monorepo root configs and `@dsdukan/shared` package manifest**
 
 Create `package.json` (private, `packageManager: "pnpm@11.7.0"`, scripts `build`, `lint`, `typecheck`, `test` running `turbo run`), `pnpm-workspace.yaml` (`packages: ["apps/*", "packages/*"]`), `turbo.json` (tasks `build`, `lint`, `typecheck`, `test`), `tsconfig.base.json` (`strict: true`, `target: "ES2022"`, `moduleResolution: "bundler"`), `.gitignore`, and `packages/shared/{package.json,tsconfig.json,vitest.config.ts}` (with scripts `build`, `lint`, `typecheck`, `test`, runtime dependencies `decimal.js` and `zod`, and devDependencies `vitest`, `eslint`, and `typescript`).
 
-- [ ] **Step 2: Write failing tests for USDT precision (Review Focus #2), RBAC matrix, and Zod inputSchema regex validation (Review Focus #1)**
+- [x] **Step 2: Write failing tests for USDT precision (Review Focus #2), RBAC matrix, and Zod inputSchema regex validation (Review Focus #1)**
 
 ```ts
 // packages/shared/test/usdt.spec.ts
@@ -153,24 +153,24 @@ describe('inputSchemaFieldSchema regex refinement', () => {
 });
 ```
 
-- [ ] **Step 3: Run tests to verify they fail**
+- [x] **Step 3: Run tests to verify they fail**
 
 Run: `pnpm install && pnpm --filter @dsdukan/shared test`
 Expected: FAIL with missing module errors for `../src/usdt`, `../src/rbac`, `../src/enums`, `../src/schemas/catalog.schema`.
 
-- [ ] **Step 4: Implement `enums.ts`, `rbac.ts`, `usdt.ts`, Zod schemas, and `index.ts`**
+- [x] **Step 4: Implement `enums.ts`, `rbac.ts`, `usdt.ts`, Zod schemas, and `index.ts`**
 
 - Implement `packages/shared/src/enums.ts` matching all spec collections and status enums (`OrderStatus` includes `PARTIALLY_REFUNDED` and `REJECTED_NO_REFUND`, without generic `FAILED`).
 - Implement `packages/shared/src/rbac.ts` matching the exact 5-role table in `Project Plan.md` Section 4.5 (including `SETTINGS_MANAGE` strictly for `SUPER_ADMIN`).
 - Implement `packages/shared/src/usdt.ts` using `Decimal.clone({ precision: 28, rounding: Decimal.ROUND_DOWN })`, regex `/^\d+(\.\d{1,4})?$/` for `usdtAmountSchema`, `> 0` refinement for `positiveUsdtAmountSchema`, and `/^-?\d+(\.\d{1,4})?$/` for `signedUsdtAmountSchema`.
 - Implement Zod schemas in `packages/shared/src/schemas/` (`inputSchemaFieldSchema` validating `validationRegex` inside `new RegExp(val)` with try/catch `superRefine`; `createProductSchema` / `updateProductSchema` validating unique `key`s in `inputSchema`).
 
-- [ ] **Step 5: Run tests & typecheck to verify pass**
+- [x] **Step 5: Run tests & typecheck to verify pass**
 
 Run: `pnpm --filter @dsdukan/shared typecheck && pnpm --filter @dsdukan/shared test`
 Expected: PASS across `usdt.spec.ts`, `rbac.spec.ts`, and `catalog-schema.spec.ts`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git init && git add .gitignore package.json pnpm-workspace.yaml turbo.json tsconfig.base.json packages/shared

@@ -1,0 +1,11 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+storeDir: .pnpm-store
+managePackageManagerVersions: false
+updateNotifier: false
+allowBuilds:
+  '@swc/core': true
+  argon2: true
+  esbuild: true
+  mongodb-memory-server: true
