@@ -11,6 +11,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import StockPage from '../src/app/(dashboard)/stock/page';
 import { BulkUploadModal } from '../src/components/stock/bulk-upload-modal';
+import { SecretRevealDialog } from '../src/components/stock/secret-reveal-dialog';
 import { AuthContext, StaffSession } from '../src/lib/auth-context';
 
 const AUTO_PRODUCT_ID = '507f1f77bcf86cd799439031';
@@ -491,5 +492,125 @@ describe('/stock Encrypted Vault page', () => {
 
     expect(linesInput.value).toBe('XBOX-KEY-1234');
     expect(pkgSelect.value).toBe(PACKAGE_2B_ID);
+  });
+
+  it('skips incomplete Order ID filter requests until a valid 24-char hex ObjectId is entered', async () => {
+    const validOrderId = '507f1f77bcf86cd799439088';
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/catalog/products')) {
+        return new Response(JSON.stringify({ items: mockProducts }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/catalog/packages')) {
+        return new Response(JSON.stringify({ items: mockPackages }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/stock')) {
+        return new Response(
+          JSON.stringify({ items: mockStockItems, total: 1, page: 1, limit: 20 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderStockPage(StaffRole.MANAGER);
+
+    expect(await screen.findByText('STEAM-****-9911')).toBeInTheDocument();
+
+    const orderIdInput = screen.getByLabelText(/Filter by order ID/i);
+    fireEvent.change(orderIdInput, { target: { value: 'ORD-1' } });
+
+    expect(
+      await screen.findByText(/Enter full 24-character Order ID to filter/i),
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([u]) => String(u).includes('orderId=ORD-1')),
+    ).toBe(false);
+
+    fireEvent.change(orderIdInput, { target: { value: validOrderId } });
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([u]) => String(u).includes(`orderId=${validOrderId}`)),
+      ).toBe(true);
+    });
+    expect(
+      screen.queryByText(/Enter full 24-character Order ID to filter/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it('handles SecretRevealDialog clipboard rejection safely without unhandled errors', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes(`/stock/${STOCK_ID_1}/reveal`)) {
+        return new Response(
+          JSON.stringify({ id: STOCK_ID_1, plaintext: 'STEAM-SECRET-9911' }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const originalClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('Clipboard blocked')) },
+    });
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const staff: StaffSession = {
+        id: '507f1f77bcf86cd799439011',
+        email: 'manager@dsdukan.local',
+        name: 'MANAGER',
+        role: StaffRole.MANAGER,
+        telegramUserId: null,
+        operatorAutoRefundCap: null,
+        customPermissions: [],
+        permissions: getEffectivePermissions(StaffRole.MANAGER),
+        isTotpEnabled: false,
+        isActive: true,
+        lastLoginAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      render(
+        <QueryClientProvider client={qc}>
+          <AuthContext.Provider
+            value={{
+              staff,
+              isLoading: false,
+              refreshMe: vi.fn(),
+              setStaffSession: vi.fn(),
+              logout: vi.fn(),
+            }}
+          >
+            <SecretRevealDialog
+              open
+              onOpenChange={vi.fn()}
+              item={mockStockItems[0] as never}
+            />
+          </AuthContext.Provider>
+        </QueryClientProvider>,
+      );
+
+      expect(await screen.findByText('STEAM-SECRET-9911')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Copy/i }));
+      expect(
+        await screen.findByText(/Unable to copy secret to clipboard/i),
+      ).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: originalClipboard,
+      });
+    }
   });
 });

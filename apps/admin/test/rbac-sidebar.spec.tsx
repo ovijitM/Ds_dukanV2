@@ -1,6 +1,8 @@
 import { getEffectivePermissions, StaffRole } from '@dsdukan/shared';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import OverviewPage from '../src/app/(dashboard)/overview/page';
 import { Sidebar } from '../src/components/layout/sidebar';
 import { AuthContext, StaffSession } from '../src/lib/auth-context';
 
@@ -104,5 +106,76 @@ describe('RBAC Sidebar Navigation', () => {
     expect(screen.getByRole('link', { name: /^Staff$/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Audit Logs/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /System Settings/i })).toBeInTheDocument();
+  });
+
+  it('gates Overview quick actions by RBAC permissions for /orders, /stock, and /users', () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ status: 'ok', mongoReplicaSet: 'rs0', redis: 'ok', items: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    ) as typeof fetch;
+
+    const renderOverview = (role: StaffRole) => {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const staff: StaffSession = {
+        id: '507f1f77bcf86cd799439011',
+        email: `${role.toLowerCase()}@dsdukan.local`,
+        name: role,
+        role,
+        telegramUserId: null,
+        operatorAutoRefundCap: null,
+        customPermissions: [],
+        permissions: getEffectivePermissions(role),
+        isTotpEnabled: false,
+        isActive: true,
+        lastLoginAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      return render(
+        <QueryClientProvider client={qc}>
+          <AuthContext.Provider
+            value={{
+              staff,
+              isLoading: false,
+              refreshMe: vi.fn(),
+              setStaffSession: vi.fn(),
+              logout: vi.fn(),
+            }}
+          >
+            <OverviewPage />
+          </AuthContext.Provider>
+        </QueryClientProvider>,
+      );
+    };
+
+    try {
+      renderOverview(StaffRole.OPERATOR);
+      expect(screen.getByRole('link', { name: /Orders & Fulfillment/i })).toHaveAttribute(
+        'href',
+        '/orders',
+      );
+      expect(screen.queryByRole('link', { name: /Encrypted Stock Vault/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Customers & Wallets/i })).not.toBeInTheDocument();
+
+      cleanup();
+      renderOverview(StaffRole.MANAGER);
+      expect(screen.getByRole('link', { name: /Orders & Fulfillment/i })).toHaveAttribute(
+        'href',
+        '/orders',
+      );
+      expect(screen.getByRole('link', { name: /Encrypted Stock Vault/i })).toHaveAttribute(
+        'href',
+        '/stock',
+      );
+      expect(screen.getByRole('link', { name: /Customers & Wallets/i })).toHaveAttribute(
+        'href',
+        '/users',
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

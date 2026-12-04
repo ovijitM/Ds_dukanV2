@@ -160,6 +160,7 @@ export function isOrderRejectableWithoutRefund(order: OrderSummaryView): boolean
 
 interface OrderDetailDrawerProps {
   orderId: string | null;
+  escapeDisabled?: boolean;
   onClose: () => void;
   canRefund: boolean;
   canRejectNoRefund: boolean;
@@ -169,6 +170,7 @@ interface OrderDetailDrawerProps {
 
 export function OrderDetailDrawer({
   orderId,
+  escapeDisabled = false,
   onClose,
   canRefund,
   canRejectNoRefund,
@@ -176,13 +178,13 @@ export function OrderDetailDrawer({
   onOpenReject,
 }: OrderDetailDrawerProps) {
   useEffect(() => {
-    if (!orderId) return;
+    if (!orderId || escapeDisabled) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [orderId, onClose]);
+  }, [orderId, escapeDisabled, onClose]);
 
   const detailQuery = useQuery({
     queryKey: ['order-detail', orderId],

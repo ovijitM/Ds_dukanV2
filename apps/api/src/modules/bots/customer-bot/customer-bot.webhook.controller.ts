@@ -17,14 +17,15 @@ function verifyWebhookSecret(
   providedHeader: string | string[] | undefined,
   expectedSecret: string | undefined,
 ): boolean {
-  if (!expectedSecret || expectedSecret.trim().length === 0) {
+  const normalizedExpected = expectedSecret?.trim();
+  if (!normalizedExpected) {
     return false;
   }
   const provided = Array.isArray(providedHeader) ? providedHeader[0] : providedHeader;
   if (typeof provided !== 'string' || provided.length === 0) {
     return false;
   }
-  const expectedDigest = createHash('sha256').update(expectedSecret, 'utf8').digest();
+  const expectedDigest = createHash('sha256').update(normalizedExpected, 'utf8').digest();
   const providedDigest = createHash('sha256').update(provided, 'utf8').digest();
   return timingSafeEqual(expectedDigest, providedDigest);
 }

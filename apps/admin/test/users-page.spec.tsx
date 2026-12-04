@@ -246,4 +246,68 @@ describe('/users CRM & Balance Adjustment page', () => {
       expect(body.restrictionReason).toBe('Suspicious referral activity');
     });
   });
+
+  it('keeps UserDetailDrawer open when pressing Escape to dismiss an open modal', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes(`/wallet/users/${USER_1_ID}/transactions`)) {
+        return new Response(
+          JSON.stringify({ items: [], total: 0, page: 1, limit: 10 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes(`/users/${USER_1_ID}`)) {
+        return new Response(
+          JSON.stringify({
+            ...mockUsers[0],
+            referrer: null,
+            referredUsers: [],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/v1/users')) {
+        return new Response(
+          JSON.stringify({ items: mockUsers, total: mockUsers.length, page: 1, limit: 20 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderUsersPage(StaffRole.FINANCE);
+
+    const detailsButtons = await screen.findAllByRole('button', { name: /Details/i });
+    fireEvent.click(detailsButtons[0]);
+
+    const drawer = await screen.findByRole('dialog', {
+      name: /Customer profile and wallet ledger/i,
+    });
+    expect(drawer).toBeInTheDocument();
+
+    // Open Adjust Balance modal from inside the drawer
+    const adjustButtons = await screen.findAllByRole('button', { name: /Adjust Balance/i });
+    fireEvent.click(adjustButtons[adjustButtons.length - 1]);
+
+    const modal = await screen.findByRole('dialog', { name: /Adjust Balance:/i });
+    expect(modal).toBeInTheDocument();
+
+    // Pressing Escape closes only the modal, leaving UserDetailDrawer open
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Adjust Balance:/i })).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('dialog', { name: /Customer profile and wallet ledger/i }),
+    ).toBeInTheDocument();
+
+    // Pressing Escape again closes the drawer
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: /Customer profile and wallet ledger/i }),
+      ).not.toBeInTheDocument();
+    });
+  });
 });

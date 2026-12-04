@@ -86,6 +86,10 @@ export default function AuditLogsPage() {
             <option value="staff">staff</option>
             <option value="settings">settings</option>
             <option value="catalog">catalog</option>
+            <option value="users">users</option>
+            <option value="wallet">wallet</option>
+            <option value="stock">stock</option>
+            <option value="orders">orders</option>
           </Select>
 
           <Input

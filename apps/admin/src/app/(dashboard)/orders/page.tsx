@@ -293,6 +293,7 @@ export default function OrdersPage() {
 
       <OrderDetailDrawer
         orderId={detailOrderId}
+        escapeDisabled={Boolean(refundTarget || rejectTarget)}
         onClose={() => setDetailOrderId(null)}
         canRefund={canRefund}
         canRejectNoRefund={canRejectNoRefund}

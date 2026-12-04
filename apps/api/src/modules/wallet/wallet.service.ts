@@ -226,6 +226,15 @@ export class WalletService {
           'Idempotency key already belongs to a different transaction type',
         );
       }
+      const existingPositiveAmount = fromDecimal128(existingTx.amount).replace(/^-/, '');
+      if (existingPositiveAmount !== normalizedAmount) {
+        throw new ConflictException('Idempotency key already belongs to a different amount');
+      }
+      if (existingTx.referenceId !== referenceId) {
+        throw new ConflictException(
+          'Idempotency key already belongs to a different referenceId',
+        );
+      }
       const currentUser = await this.userModel.findById(input.userId).session(session).exec();
       const view = this.toView(existingTx);
       return {
@@ -408,6 +417,11 @@ export class WalletService {
     }
     if (existingTx.type !== expectedType) {
       throw new ConflictException('Idempotency key already belongs to a different transaction type');
+    }
+    const normalizedAmount = normalizePositiveUsdt(dto.amount, expectedType);
+    const existingPositiveAmount = fromDecimal128(existingTx.amount).replace(/^-/, '');
+    if (existingPositiveAmount !== normalizedAmount) {
+      throw new ConflictException('Idempotency key already belongs to a different amount');
     }
 
     const userQuery = this.userModel.findById(dto.userId);

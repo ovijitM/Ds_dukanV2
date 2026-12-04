@@ -7,7 +7,7 @@ import {
   WalletReferenceType,
   WalletTxType,
 } from '@dsdukan/shared';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Connection, Model } from 'mongoose';
@@ -732,5 +732,150 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
     expect(debitRes.json().transaction.balanceBefore).toBe('5.0000');
     expect(debitRes.json().transaction.amount).toBe('-7.5000');
     expect(debitRes.json().transaction.balanceAfter).toBe('-2.5000');
+  });
+
+  it('rejects wallet idempotency replay with mismatched amount or referenceId (409 Conflict) and returns persisted ledger amount on referral replay', async () => {
+    const { user: refUser } = await usersService.registerOrLoad({
+      telegramId: '2030',
+      username: 'idem_referrer',
+    });
+    const { user: buyerUser } = await usersService.registerOrLoad(
+      {
+        telegramId: '2031',
+        username: 'idem_buyer',
+      },
+      refUser.referralCode,
+    );
+
+    const adjKey = 'adj-idem-amount-check-1';
+    const initialAdj = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/wallet/adjustments',
+      headers: { cookie: financeCookie },
+      payload: {
+        userId: refUser.id,
+        direction: 'CREDIT',
+        amount: '5.0000',
+        note: 'Initial credit',
+        idempotencyKey: adjKey,
+      },
+    });
+    expect([200, 201]).toContain(initialAdj.statusCode);
+
+    // Exact retry succeeds cleanly
+    const sameRetryAdj = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/wallet/adjustments',
+      headers: { cookie: financeCookie },
+      payload: {
+        userId: refUser.id,
+        direction: 'CREDIT',
+        amount: '5.0000',
+        note: 'Initial credit',
+        idempotencyKey: adjKey,
+      },
+    });
+    expect([200, 201]).toContain(sameRetryAdj.statusCode);
+
+    // Different amount via POST /wallet/adjustments -> 409 Conflict
+    const mismatchAmountRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/wallet/adjustments',
+      headers: { cookie: financeCookie },
+      payload: {
+        userId: refUser.id,
+        direction: 'CREDIT',
+        amount: '6.0000',
+        note: 'Mismatched amount reuse',
+        idempotencyKey: adjKey,
+      },
+    });
+    expect(mismatchAmountRes.statusCode).toBe(409);
+
+    // Different amount & referenceId via credit() and debitForPurchase() -> 409 ConflictException
+    await expect(
+      runInTx((session) =>
+        walletService.credit(
+          {
+            userId: refUser.id,
+            type: WalletTxType.ADMIN_CREDIT,
+            amount: '9.0000',
+            referenceType: WalletReferenceType.ADMIN_ADJUSTMENT,
+            referenceId: adjKey,
+            idempotencyKey: adjKey,
+            note: 'Mismatched credit amount',
+          },
+          session,
+        ),
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    await runInTx((session) =>
+      walletService.debitForPurchase(
+        {
+          userId: refUser.id,
+          amount: '1.0000',
+          referenceId: 'ord-idem-check-1',
+          idempotencyKey: 'purchase-idem-mismatch-1',
+          note: 'Initial debit',
+        },
+        session,
+      ),
+    );
+    await expect(
+      runInTx((session) =>
+        walletService.debitForPurchase(
+          {
+            userId: refUser.id,
+            amount: '2.0000',
+            referenceId: 'ord-idem-check-1',
+            idempotencyKey: 'purchase-idem-mismatch-1',
+            note: 'Mismatched debit amount',
+          },
+          session,
+        ),
+      ),
+    ).rejects.toThrow(ConflictException);
+    await expect(
+      runInTx((session) =>
+        walletService.debitForPurchase(
+          {
+            userId: refUser.id,
+            amount: '1.0000',
+            referenceId: 'ord-idem-check-OTHER',
+            idempotencyKey: 'purchase-idem-mismatch-1',
+            note: 'Mismatched debit referenceId',
+          },
+          session,
+        ),
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    // Referral commission & clawback replay return actual persisted ledger amount
+    const firstComm = await runInTx((session) =>
+      referralsService.creditCommissionForCompletedOrder(
+        {
+          orderId: 'ord-ref-persisted-1',
+          buyerUserId: buyerUser.id,
+          orderTotalAmount: '50.0000',
+          referralCommissionEnabled: true,
+        },
+        session,
+      ),
+    );
+    expect(firstComm.commissionAmount).toBe('0.5000');
+
+    const replayComm = await runInTx((session) =>
+      referralsService.creditCommissionForCompletedOrder(
+        {
+          orderId: 'ord-ref-persisted-1',
+          buyerUserId: buyerUser.id,
+          orderTotalAmount: '50.0000',
+          referralCommissionEnabled: true,
+        },
+        session,
+      ),
+    );
+    expect(replayComm.commissionAmount).toBe('0.5000');
   });
 });

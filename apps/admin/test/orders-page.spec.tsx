@@ -347,4 +347,62 @@ describe('/orders Console & Partial Refund Modal', () => {
       });
     });
   });
+
+  it('keeps OrderDetailDrawer open when pressing Escape to dismiss an open modal', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes(`/orders/${ORDER_COMPLETED_ID}`)) {
+        return new Response(JSON.stringify(detailOrderCompleted), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/orders')) {
+        return new Response(
+          JSON.stringify({
+            items: [baseOrderCompleted],
+            total: 1,
+            page: 1,
+            limit: 20,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderOrdersPage(StaffRole.FINANCE);
+
+    await screen.findByText('ORD-20261204-0001');
+    fireEvent.click(screen.getByRole('button', { name: /Details/i }));
+
+    expect(
+      await screen.findByRole('dialog', { name: /Order fulfillment details/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Refund Order/i }));
+    expect(
+      await screen.findByRole('dialog', { name: /Refund Order: ORD-20261204-0001/i }),
+    ).toBeInTheDocument();
+
+    // First Escape closes only the Refund modal, leaving OrderDetailDrawer open
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: /Refund Order: ORD-20261204-0001/i }),
+      ).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('dialog', { name: /Order fulfillment details/i }),
+    ).toBeInTheDocument();
+
+    // Second Escape closes the drawer
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: /Order fulfillment details/i }),
+      ).not.toBeInTheDocument();
+    });
+  });
 });

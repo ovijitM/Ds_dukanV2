@@ -1,6 +1,7 @@
 import {
   compareUsdt,
   computeReferralCommission1Pct,
+  formatUsdt4,
   WalletReferenceType,
   WalletTxType,
 } from '@dsdukan/shared';
@@ -89,7 +90,7 @@ export class ReferralsService {
       return { commissionAmount: '0.0000', referrerId: null };
     }
 
-    await this.walletService.credit(
+    const res = await this.walletService.credit(
       {
         userId: referrerId,
         type: WalletTxType.REFERRAL_COMMISSION,
@@ -103,7 +104,10 @@ export class ReferralsService {
       session,
     );
 
-    return { commissionAmount, referrerId };
+    return {
+      commissionAmount: formatUsdt4(res.tx.amount.replace(/^-/, '')),
+      referrerId,
+    };
   }
 
   /**
@@ -140,7 +144,7 @@ export class ReferralsService {
     const idempotencyKey = `ref_clawback:${orderId}:${seq}`;
     const note = `1% referral clawback for refunded order ${orderId} (#${seq})`;
 
-    await this.walletService.debitAllowNegative(
+    const res = await this.walletService.debitAllowNegative(
       {
         userId: referrerId,
         type: WalletTxType.REFERRAL_CLAWBACK,
@@ -153,6 +157,9 @@ export class ReferralsService {
       session,
     );
 
-    return { clawbackAmount, referrerId };
+    return {
+      clawbackAmount: formatUsdt4(res.tx.amount.replace(/^-/, '')),
+      referrerId,
+    };
   }
 }

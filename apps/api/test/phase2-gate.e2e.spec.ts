@@ -18,6 +18,7 @@ import { CustomerBotService } from '../src/modules/bots/customer-bot/customer-bo
 import { Package } from '../src/modules/catalog/schemas/package.schema';
 import { InMemoryNotificationTransport } from '../src/modules/notifications/notifications.service';
 import { NOTIFICATION_TRANSPORT } from '../src/modules/notifications/notifications.types';
+import { OrdersService } from '../src/modules/orders/orders.service';
 import { Order } from '../src/modules/orders/schemas/order.schema';
 import { StaffService } from '../src/modules/staff/staff.service';
 import { StockItem } from '../src/modules/stock/schemas/stock-item.schema';
@@ -45,6 +46,7 @@ function getCookieHeader(res: InjectResponse): string {
 describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + Refunds E2E)', () => {
   let ctx: TestApiContext;
   let customerBotService: CustomerBotService;
+  let ordersService: OrdersService;
   let notificationTransport: InMemoryNotificationTransport;
   let userModel: Model<User>;
   let orderModel: Model<Order>;
@@ -143,6 +145,7 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
     });
 
     customerBotService = ctx.app.get(CustomerBotService);
+    ordersService = ctx.app.get(OrdersService);
     notificationTransport = ctx.app.get<InMemoryNotificationTransport>(NOTIFICATION_TRANSPORT);
     userModel = ctx.app.get<Model<User>>(getModelToken(User.name));
     orderModel = ctx.app.get<Model<Order>>(getModelToken(Order.name));
@@ -417,10 +420,14 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
     await sendWebhook(makeCallbackUpdate(userBTgId, 'buy:confirm', 'Bob'));
 
     const userBMessages = getUserMessages(userBTgId);
-    const userBReceipt = userBMessages.find((msg) => msg.includes('Order Delivered'));
-    expect(userBReceipt).toBeDefined();
+    const userBReceipts = userBMessages.filter((msg) => msg.includes('Order Delivered'));
+    expect(userBReceipts).toHaveLength(1);
+    const userBReceipt = userBReceipts[0]!;
     expect(userBReceipt).toContain('GATE-CODE-1');
     expect(userBReceipt).toContain('GATE-CODE-2');
+    expect(
+      notificationTransport.getJobs().filter((j) => j.metadata?.kind === 'ORDER_DELIVERED'),
+    ).toHaveLength(0);
 
     // Step 5: Assert User B balance 5.0000, User A balance 0.2000 (1%), $10 pkg stockCountCached === 1
     const userADocAfterBuy = await userModel.findById(userAView.id).lean();
@@ -610,8 +617,9 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
       .lean();
     expect(walletAudit).not.toBeNull();
 
-    // Verify refund & clawback notifications were enqueued cleanly
+    // Verify refund & clawback notifications were enqueued cleanly, with no duplicate ORDER_DELIVERED from bot checkout
     const allJobs = notificationTransport.getJobs();
+    expect(allJobs.filter((j) => j.metadata?.kind === 'ORDER_DELIVERED')).toHaveLength(0);
     expect(
       allJobs.filter(
         (j) => j.metadata?.kind === 'ORDER_REFUNDED' && j.metadata?.orderId === userBOrderId,
@@ -622,5 +630,27 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
         (j) => j.metadata?.kind === 'REFERRAL_CLAWBACK' && j.metadata?.orderId === userBOrderId,
       ),
     ).toHaveLength(2);
+
+    // Direct OrdersService.createAutoStockOrder (without notifyCustomerReceipt: false) DOES enqueue ORDER_DELIVERED
+    notificationTransport.clear();
+    const directCheckout = await ordersService.createAutoStockOrder({
+      userId: userBView.id,
+      dto: {
+        packageId: pkg10Id,
+        quantity: 1,
+        customerInputs: {},
+        idempotencyKey: 'gate2-direct-order-delivered-notif',
+      },
+    });
+    expect(directCheckout.deliveredItems).toEqual(['GATE-CODE-3']);
+    const directJobs = notificationTransport.getJobs();
+    const directDelivered = directJobs.filter(
+      (j) =>
+        j.metadata?.kind === 'ORDER_DELIVERED' &&
+        j.metadata?.orderId === directCheckout.order.id,
+    );
+    expect(directDelivered).toHaveLength(1);
+    expect(directDelivered[0]!.html).toContain('Order Delivered');
+    expect(directDelivered[0]!.html).toContain('GATE-CODE-3');
   });
 });

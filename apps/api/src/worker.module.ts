@@ -21,9 +21,18 @@ import { NotificationsWorker } from './modules/notifications/notifications.worke
     }),
     MongooseModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        uri: config.getOrThrow<string>('MONGODB_URI'),
-      }),
+      useFactory: (config: ConfigService) => {
+        const uri = config.getOrThrow<string>('MONGODB_URI');
+        if (process.env.NODE_ENV === 'test') {
+          return { uri };
+        }
+        return {
+          uri,
+          serverSelectionTimeoutMS: 8000,
+          retryAttempts: 2,
+          retryDelay: 2000,
+        };
+      },
     }),
     CryptoModule,
     RedisModule,

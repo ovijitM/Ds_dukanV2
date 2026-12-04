@@ -890,4 +890,113 @@ describe('Orders Module: AUTO_STOCK Multi-Qty Checkout, Partial Refunds & Guards
     expect(filteredBody.total).toBe(1);
     expect(filteredBody.items[0]!.id).toBe(pendingOrder._id.toString());
   });
+
+  it('blocks OPERATOR from bypassing operatorAutoRefundCap via sequential PARTIAL_ITEMS refunds (403)', async () => {
+    const staffService = ctx.app.get(StaffService);
+    await staffService.create(
+      {
+        email: 'ord-op-cap10@dsdukan.local',
+        name: 'Operator Cap 10',
+        password: 'OperatorPassword123!',
+        role: StaffRole.OPERATOR,
+        operatorAutoRefundCap: '10.0000',
+        customPermissions: [],
+        isActive: true,
+      },
+      { staffId: 'seed', staffEmail: 'seed@dsdukan.local' },
+    );
+    const opCap10Cookie = getCookieHeader(
+      await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        payload: { email: 'ord-op-cap10@dsdukan.local', password: 'OperatorPassword123!' },
+      }),
+    );
+
+    const uploadRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/stock/upload',
+      headers: { cookie: managerCookie },
+      payload: {
+        packageId: stockPkg10Id,
+        items: ['SEQ-CAP-1', 'SEQ-CAP-2'],
+      },
+    });
+    expect([200, 201]).toContain(uploadRes.statusCode);
+
+    const { user: buyerE } = await usersService.registerOrLoad({
+      telegramId: '5005',
+      username: 'buyer_e',
+    });
+
+    await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/wallet/adjustments',
+      headers: { cookie: financeCookie },
+      payload: {
+        userId: buyerE.id,
+        direction: 'CREDIT',
+        amount: '25.0000',
+        note: 'Funding buyer E',
+        idempotencyKey: 'ord-fund-e-001',
+      },
+    });
+
+    const seqOrder = await ordersService.createAutoStockOrder({
+      userId: buyerE.id,
+      dto: {
+        packageId: stockPkg10Id,
+        quantity: 2,
+        idempotencyKey: 'ord-seq-cap-001',
+        customerInputs: { player_id: '123456', account_pin: 'pin-seq' },
+      },
+    });
+
+    const detailRes = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/orders/${seqOrder.order.id}`,
+      headers: { cookie: opCap10Cookie },
+    });
+    expect(detailRes.statusCode).toBe(200);
+    const detail = detailRes.json() as { stockItems: Array<{ id: string }> };
+    expect(detail.stockItems).toHaveLength(2);
+    const [firstItem, secondItem] = detail.stockItems;
+
+    // First 10.0000 PARTIAL_ITEMS refund matches cap 10.0000 -> 200 OK
+    const firstRefundRes = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/orders/${seqOrder.order.id}/refund`,
+      headers: { cookie: opCap10Cookie },
+      payload: {
+        mode: 'PARTIAL_ITEMS',
+        stockItemIds: [firstItem!.id],
+        restockItems: false,
+        reason: 'First item defective',
+      },
+    });
+    expect(firstRefundRes.statusCode).toBe(200);
+    expect((firstRefundRes.json() as { refundedAmount: string }).refundedAmount).toBe('10.0000');
+
+    // Second 10.0000 PARTIAL_ITEMS refund pushes cumulative refundedAmount to 20.0000 > 10.0000 -> 403 Forbidden
+    const secondRefundRes = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/orders/${seqOrder.order.id}/refund`,
+      headers: { cookie: opCap10Cookie },
+      payload: {
+        mode: 'PARTIAL_ITEMS',
+        stockItemIds: [secondItem!.id],
+        restockItems: false,
+        reason: 'Attempt cap bypass on second item',
+      },
+    });
+    expect(secondRefundRes.statusCode).toBe(403);
+
+    const persistedOrder = await orderModel.findById(seqOrder.order.id).lean();
+    expect(persistedOrder?.status).toBe(OrderStatus.PARTIALLY_REFUNDED);
+    expect(persistedOrder?.refundedAmount.toString()).toBe('10.0000');
+    expect(persistedOrder?.refundedQuantity).toBe(1);
+    expect((await stockItemModel.findById(secondItem!.id).lean())?.status).toBe(
+      StockItemStatus.SOLD,
+    );
+  });
 });

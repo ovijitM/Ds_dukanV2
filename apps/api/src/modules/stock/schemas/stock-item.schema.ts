@@ -46,3 +46,4 @@ export const StockItemSchema = SchemaFactory.createForClass(StockItem);
 StockItemSchema.index({ payloadHash: 1 }, { unique: true });
 StockItemSchema.index({ orderId: 1 }, { sparse: true });
 StockItemSchema.index({ packageId: 1, status: 1, createdAt: 1 });
+StockItemSchema.index({ productId: 1, createdAt: -1 });

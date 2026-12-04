@@ -2,6 +2,7 @@ import { getEffectivePermissions, StaffRole } from '@dsdukan/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import AuditLogsPage from '../src/app/(dashboard)/audit-logs/page';
 import SettingsPage from '../src/app/(dashboard)/settings/page';
 import StaffPage from '../src/app/(dashboard)/staff/page';
 import { AuthContext, StaffSession } from '../src/lib/auth-context';
@@ -127,5 +128,43 @@ describe('Staff & System Settings pages', () => {
     expect(patchInit?.method).toBe('PATCH');
     expect(JSON.parse(String(patchInit?.body)).minDepositUsdt).toBe('2.5000');
     expect(await screen.findByText(/Settings saved/i)).toBeInTheDocument();
+  });
+
+  it('includes Phase 2 audit modules (users, wallet, stock, orders) in /audit-logs module filter', async () => {
+    const fetchMock = vi.fn(async (_url: string) =>
+      new Response(JSON.stringify({ items: [], total: 0, page: 1, limit: 20 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderPage(<AuditLogsPage />, StaffRole.SUPER_ADMIN);
+
+    const moduleSelect = await screen.findByLabelText(/Filter by module/i);
+    const optionValues = Array.from((moduleSelect as HTMLSelectElement).options).map(
+      (opt) => opt.value,
+    );
+    expect(optionValues).toEqual(
+      expect.arrayContaining([
+        '',
+        'auth',
+        'staff',
+        'settings',
+        'catalog',
+        'users',
+        'wallet',
+        'stock',
+        'orders',
+      ]),
+    );
+
+    fireEvent.change(moduleSelect, { target: { value: 'orders' } });
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([u]) => String(u).includes('/audit-logs') && String(u).includes('module=orders')),
+      ).toBe(true);
+    });
   });
 });

@@ -8,10 +8,13 @@ import {
   Boxes,
   FileText,
   FolderTree,
+  KeyRound,
   Layers,
   Package,
   Server,
   Settings,
+  ShoppingBag,
+  UserCheck,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -52,7 +55,7 @@ function modeBadgeVariant(mode: FulfillmentMode | undefined) {
 
 export default function OverviewPage() {
   const { staff } = useAuth();
-  const { can } = usePermissions();
+  const { can, canAny } = usePermissions();
   const canDashboard = can(Permission.DASHBOARD_VIEW);
   const canManageStaff = can(Permission.STAFF_MANAGE);
 
@@ -143,6 +146,27 @@ export default function OverviewPage() {
   const isHealthy = healthQuery.data?.status === 'ok';
 
   const quickActions = [
+    {
+      label: 'Orders & Fulfillment',
+      description: 'Inspect orders, stock items & issue refunds',
+      href: '/orders',
+      icon: ShoppingBag,
+      allowed: can(Permission.ORDERS_VIEW),
+    },
+    {
+      label: 'Encrypted Stock Vault',
+      description: 'Bulk upload codes & manage stock statuses',
+      href: '/stock',
+      icon: KeyRound,
+      allowed: can(Permission.STOCK_UPLOAD),
+    },
+    {
+      label: 'Customers & Wallets',
+      description: 'Balances, ledger adjustments & status controls',
+      href: '/users',
+      icon: UserCheck,
+      allowed: canAny([Permission.USERS_VIEW, Permission.WALLET_ADJUST_BALANCE]),
+    },
     {
       label: 'Product Catalog & Emojis',
       description: 'Categories, FSM schemas & USDT pricing',

@@ -486,6 +486,32 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     for (const label of buttonLabels) {
       expect(label).not.toContain('<tg-emoji');
     }
+
+    // Surrounding whitespace on CUSTOMER_BOT_WEBHOOK_SECRET still accepts Telegram's trimmed secret header cleanly
+    const configService = ctx.app.get(ConfigService);
+    const origGet = configService.get.bind(configService);
+    const configSpy = vi.spyOn(configService, 'get').mockImplementation(((
+      key: string,
+      defaultVal?: unknown,
+    ) =>
+      key === 'CUSTOMER_BOT_WEBHOOK_SECRET'
+        ? `  ${WEBHOOK_SECRET}\n`
+        : origGet(key, defaultVal)) as ConfigService['get']);
+    try {
+      const trimmedOkRes = await sendWebhook(
+        makeTextUpdate(userATgId, '/menu', 'Alice'),
+        WEBHOOK_SECRET,
+      );
+      expect(trimmedOkRes.statusCode).toBe(200);
+
+      const badSecretRes = await sendWebhook(
+        makeTextUpdate(userATgId, '/menu', 'Alice'),
+        'wrong-secret',
+      );
+      expect(badSecretRes.statusCode).toBe(401);
+    } finally {
+      configSpy.mockRestore();
+    }
   });
 
   it('registers referred user via /start ref_<code > and ignores subsequent referral overwrite attempts', async () => {
@@ -604,7 +630,9 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(afterOrders).toBe(beforeOrders);
 
     await sendWebhook(makeCallbackUpdate(userBTgId, 'topup:coming_soon'));
-    expect(String(getLastMessageCall()!.payload.text)).toContain('coming soon');
+    const topupText = String(getLastMessageCall()!.payload.text);
+    expect(topupText).toContain('coming soon');
+    expect(topupText).not.toContain('Phase 4');
   });
 
   it('blocks confirmation checkout when maintenanceMode is true or user is RESTRICTED without deducting balance or claiming stock', async () => {

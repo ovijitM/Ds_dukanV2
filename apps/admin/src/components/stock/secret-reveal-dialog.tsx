@@ -3,7 +3,7 @@
 import { Permission, StockItemStatus } from '@dsdukan/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Copy, ShieldAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { apiFetch } from '@/lib/api-client';
@@ -36,10 +36,23 @@ export function SecretRevealDialog({
   const { can } = usePermissions();
   const canReveal = can(Permission.STOCK_VIEW_SECRET);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearCopyTimer = useCallback(() => {
+    if (copyTimerRef.current !== null) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
+    clearCopyTimer();
     setCopied(false);
-  }, [open, item?.id]);
+    setCopyError(null);
+  }, [open, item?.id, clearCopyTimer]);
+
+  useEffect(() => clearCopyTimer, [clearCopyTimer]);
 
   const revealQuery = useQuery({
     queryKey: ['stock-reveal', item?.id],
@@ -52,10 +65,25 @@ export function SecretRevealDialog({
 
   const handleCopy = async () => {
     const secret = revealQuery.data?.plaintext;
-    if (!secret || !navigator.clipboard?.writeText) return;
-    await navigator.clipboard.writeText(secret);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    if (!secret) return;
+    clearCopyTimer();
+    setCopyError(null);
+    if (!navigator.clipboard?.writeText) {
+      setCopied(false);
+      setCopyError('Clipboard access is unavailable in this browser.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(secret);
+      setCopied(true);
+      copyTimerRef.current = setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1800);
+    } catch {
+      setCopied(false);
+      setCopyError('Unable to copy secret to clipboard.');
+    }
   };
 
   return (
@@ -113,6 +141,7 @@ export function SecretRevealDialog({
                 )}
               </Button>
             </div>
+            {copyError && <p className="text-xs text-rose-400">{copyError}</p>}
           </div>
         )}
 

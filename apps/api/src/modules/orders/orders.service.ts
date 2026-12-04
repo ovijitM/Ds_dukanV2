@@ -401,7 +401,7 @@ export class OrdersService {
     return {
       ...this.toSummaryView(doc, maps),
       customerInputsPlain: (doc.customerInputsPlain ?? {}) as Record<string, string>,
-      hasSensitiveInputs: doc.customerInputsEncrypted !== null,
+      hasSensitiveInputs: Boolean(doc.customerInputsEncrypted),
       awaitingCustomerInfo: doc.awaitingCustomerInfo,
       customerInfoRequestedAt: doc.customerInfoRequestedAt ?? null,
       customerInfoPromptType: doc.customerInfoPromptType ?? null,
@@ -439,7 +439,7 @@ export class OrdersService {
       fulfillmentMode: doc.fulfillmentMode,
       status: doc.status,
       customerInputsPlain: (doc.customerInputsPlain ?? {}) as Record<string, string>,
-      hasSensitiveInputs: doc.customerInputsEncrypted !== null,
+      hasSensitiveInputs: Boolean(doc.customerInputsEncrypted),
       customerInputsPurgedAt: doc.customerInputsPurgedAt ?? null,
       deliveredItems: this.decryptDeliveryData(doc),
       failureReason: doc.failureReason ?? null,
@@ -518,6 +518,7 @@ export class OrdersService {
   async createAutoStockOrder(input: {
     userId: string;
     dto: CreateOrderCheckoutDto;
+    notifyCustomerReceipt?: boolean;
   }): Promise<{ order: CustomerOrderView; deliveredItems: string[]; duplicateReplay: boolean }> {
     if (!Types.ObjectId.isValid(input.userId)) {
       throw new BadRequestException('Invalid userId');
@@ -725,24 +726,27 @@ export class OrdersService {
 
       if (!txResult.duplicateReplay && this.notificationsService) {
         const notifications = this.notificationsService;
+        const shouldNotifyReceipt = input.notifyCustomerReceipt !== false;
         await this.enqueuePostCommitNotification(`order:${txResult.order.id}`, async () => {
-          await notifications.enqueueCustomerMessage({
-            chatId: user.telegramId,
-            html: CUSTOMER_COPY.orderReceiptDelivered({
-              orderCode: txResult.order.orderCode,
-              productName: product.name,
-              packageName: pkg.name,
-              quantity: dto.quantity,
-              totalAmount: txResult.order.totalAmount,
-              deliveredItems: txResult.deliveredItems,
-            }),
-            jobId: `ord_deliv_${txResult.order.id}`,
-            metadata: {
-              kind: 'ORDER_DELIVERED',
-              orderId: txResult.order.id,
-              userId: input.userId,
-            },
-          });
+          if (shouldNotifyReceipt) {
+            await notifications.enqueueCustomerMessage({
+              chatId: user.telegramId,
+              html: CUSTOMER_COPY.orderReceiptDelivered({
+                orderCode: txResult.order.orderCode,
+                productName: product.name,
+                packageName: pkg.name,
+                quantity: dto.quantity,
+                totalAmount: txResult.order.totalAmount,
+                deliveredItems: txResult.deliveredItems,
+              }),
+              jobId: `ord_deliv_${txResult.order.id}`,
+              metadata: {
+                kind: 'ORDER_DELIVERED',
+                orderId: txResult.order.id,
+                userId: input.userId,
+              },
+            });
+          }
 
           const comm = txResult.referralCommission;
           if (comm?.referrerId && compareUsdt(comm.commissionAmount, '0.0000') > 0) {
@@ -900,20 +904,25 @@ export class OrdersService {
             : multiplyUsdt(fromDecimal128(order.unitPrice), refundQty);
       }
 
+      const newRefundedQty = order.refundedQuantity + refundQty;
+      const newRefundedAmount = addUsdt(prevRefundedAmountStr, refundAmount);
+
       if (staff.role === StaffRole.OPERATOR) {
         const capStr =
           staff.operatorAutoRefundCap === null || staff.operatorAutoRefundCap === undefined
             ? null
             : fromDecimal128(staff.operatorAutoRefundCap);
-        if (capStr === null || compareUsdt(refundAmount, capStr) > 0) {
+        if (
+          capStr === null ||
+          compareUsdt(capStr, '0.0000') <= 0 ||
+          compareUsdt(newRefundedAmount, capStr) > 0
+        ) {
           throw new ForbiddenException(
-            `Refund amount ${refundAmount} USDT exceeds operator auto-refund cap`,
+            `Refunded amount ${newRefundedAmount} USDT exceeds operator auto-refund cap`,
           );
         }
       }
 
-      const newRefundedQty = order.refundedQuantity + refundQty;
-      const newRefundedAmount = addUsdt(prevRefundedAmountStr, refundAmount);
       const isFullyRefunded =
         newRefundedQty >= order.quantity || compareUsdt(newRefundedAmount, totalAmountStr) >= 0;
       const nextStatus = isFullyRefunded ? OrderStatus.REFUNDED : OrderStatus.PARTIALLY_REFUNDED;

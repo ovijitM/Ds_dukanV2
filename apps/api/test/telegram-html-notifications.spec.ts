@@ -261,6 +261,31 @@ describe('BullMqNotificationTransport & NotificationsWorker', () => {
       ),
     ).resolves.toBeUndefined();
 
+    const notModifiedApi: TelegramHtmlApi = {
+      sendMessage: vi.fn(),
+      editMessageText: vi
+        .fn()
+        .mockRejectedValue(
+          makeGrammyError(400, 'Bad Request: message is not modified', 'editMessageText'),
+        ),
+    };
+
+    await expect(
+      worker.dispatchJob(
+        {
+          id: 'job-400-not-modified',
+          data: {
+            botId: CUSTOMER_BOT_ID,
+            chatId: '10001',
+            html: '<b>Hello</b>',
+            action: 'editMessageText',
+            messageId: 42,
+          },
+        },
+        notModifiedApi,
+      ),
+    ).resolves.toBeUndefined();
+
     const rateLimitedApi: TelegramHtmlApi = {
       sendMessage: vi
         .fn()

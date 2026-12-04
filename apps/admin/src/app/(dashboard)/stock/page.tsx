@@ -107,6 +107,11 @@ export default function StockPage() {
     return map;
   }, [autoStockPackages]);
 
+  const trimmedOrderId = orderIdFilter.trim();
+  const isValidOrderId = /^[a-fA-F0-9]{24}$/.test(trimmedOrderId);
+  const appliedOrderId = isValidOrderId ? trimmedOrderId : '';
+  const hasIncompleteOrderId = trimmedOrderId.length > 0 && !isValidOrderId;
+
   const queryParams = new URLSearchParams({
     page: String(page),
     limit: '20',
@@ -114,10 +119,10 @@ export default function StockPage() {
   if (selectedProductId) queryParams.set('productId', selectedProductId);
   if (selectedPackageId) queryParams.set('packageId', selectedPackageId);
   if (statusFilter) queryParams.set('status', statusFilter);
-  if (orderIdFilter.trim()) queryParams.set('orderId', orderIdFilter.trim());
+  if (appliedOrderId) queryParams.set('orderId', appliedOrderId);
 
   const stockQuery = useQuery({
-    queryKey: ['stock', selectedProductId, selectedPackageId, statusFilter, orderIdFilter, page],
+    queryKey: ['stock', selectedProductId, selectedPackageId, statusFilter, appliedOrderId, page],
     enabled: allowed,
     queryFn: () => apiFetch<StockPageResponse>(`/stock?${queryParams.toString()}`),
   });
@@ -199,7 +204,7 @@ export default function StockPage() {
       )}
 
       <Card className="p-4">
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-4 sm:items-start">
           <Select
             aria-label="Filter by product"
             value={selectedProductId}
@@ -249,16 +254,23 @@ export default function StockPage() {
             ))}
           </Select>
 
-          <Input
-            aria-label="Filter by order ID"
-            placeholder="Order ID..."
-            className="font-mono text-xs"
-            value={orderIdFilter}
-            onChange={(e) => {
-              setOrderIdFilter(e.target.value);
-              setPage(1);
-            }}
-          />
+          <div className="space-y-1">
+            <Input
+              aria-label="Filter by order ID"
+              placeholder="Order ID..."
+              className="font-mono text-xs"
+              value={orderIdFilter}
+              onChange={(e) => {
+                setOrderIdFilter(e.target.value);
+                setPage(1);
+              }}
+            />
+            {hasIncompleteOrderId && (
+              <p className="text-[11px] text-amber-300/90">
+                Enter full 24-character Order ID to filter
+              </p>
+            )}
+          </div>
         </div>
       </Card>
 

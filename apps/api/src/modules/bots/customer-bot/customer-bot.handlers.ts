@@ -952,6 +952,7 @@ async function handleBuyConfirm(
         customerInputs: draft.customerInputs,
         idempotencyKey,
       },
+      notifyCustomerReceipt: false,
     });
 
     resetSession(ctx);
@@ -1354,7 +1355,7 @@ export function registerCustomerBotHandlers(
     const html = [
       '💳 <b>Wallet Top Up</b>',
       '',
-      'Automated USDT deposits (Binance Pay, Bybit Pay, and BEP20 USDT) are coming soon in Phase 4!',
+      'Automated USDT deposits (Binance Pay, Bybit Pay, and BEP20 USDT) are coming soon!',
       '',
       `💰 <b>Current Balance:</b> <code>${escapeHtml(user.walletBalance)} USDT</code>`,
     ].join('\n');

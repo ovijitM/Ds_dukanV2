@@ -285,6 +285,7 @@ export default function UsersPage() {
 
       <UserDetailDrawer
         userId={detailUserId}
+        escapeDisabled={Boolean(adjustTarget || statusTarget)}
         onClose={() => setDetailUserId(null)}
         canAdjustBalance={canAdjustBalance}
         canRestrict={canRestrict}

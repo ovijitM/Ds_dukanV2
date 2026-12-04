@@ -125,6 +125,7 @@ function txTypeBadgeVariant(
 
 interface UserDetailDrawerProps {
   userId: string | null;
+  escapeDisabled?: boolean;
   onClose: () => void;
   canAdjustBalance: boolean;
   canRestrict: boolean;
@@ -134,6 +135,7 @@ interface UserDetailDrawerProps {
 
 export function UserDetailDrawer({
   userId,
+  escapeDisabled = false,
   onClose,
   canAdjustBalance,
   canRestrict,
@@ -149,13 +151,13 @@ export function UserDetailDrawer({
   }, [userId]);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || escapeDisabled) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [userId, onClose]);
+  }, [userId, escapeDisabled, onClose]);
 
   const detailQuery = useQuery({
     queryKey: ['user-detail', userId],

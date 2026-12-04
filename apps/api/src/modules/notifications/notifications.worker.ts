@@ -118,7 +118,8 @@ export class NotificationsWorker implements OnModuleInit, OnModuleDestroy {
 
       const isPermanentSkip =
         info.errorCode === 403 ||
-        (info.errorCode === 400 && /chat not found|user is deactivated/i.test(info.description));
+        (info.errorCode === 400 &&
+          /chat not found|user is deactivated|message is not modified/i.test(info.description));
       if (isPermanentSkip) {
         this.logger.warn(
           `Skipping non-retryable Telegram notification bot=${botId} chatId=${chatId} jobId=${job.id ?? 'n/a'}: ${info.errorCode} ${info.description}`,
