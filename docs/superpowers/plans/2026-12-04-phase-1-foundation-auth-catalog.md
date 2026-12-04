@@ -410,26 +410,26 @@ git commit -m "feat(api): add Argon2id auth, rotating refresh cookies, TOTP 2FA,
   - `GET /api/v1/settings`, `PATCH /api/v1/settings` (`@RequirePermissions(Permission.SETTINGS_MANAGE)`)
   - `BootstrapService.bootstrapIfEmpty(): Promise<void>` (`onApplicationBootstrap`)
 
-- [ ] **Step 1: Write failing tests for empty-DB `BootstrapService` and `/api/v1/settings` RBAC**
+- [x] **Step 1: Write failing tests for empty-DB `BootstrapService` and `/api/v1/settings` RBAC**
 
 Test assertions:
 1. When `staff_users` is empty and `INITIAL_ADMIN_EMAIL`/`INITIAL_ADMIN_PASSWORD` are set, running `bootstrapIfEmpty()` twice creates **exactly 1** `SUPER_ADMIN` and 1 `system_settings` (`key: 'global'`, `minDepositUsdt: '1.0000'`, `binanceNoteGraceMinutes: 120`, `depositLookbackHours: 24`, `manualSlaMinutes: 20`, `maxOpenTicketsPerUser: 3`).
 2. When a `MANAGER` calls `GET /api/v1/settings` or `PATCH /api/v1/settings`, API returns `403`.
 3. When `SUPER_ADMIN` calls `PATCH /api/v1/settings` changing `minDepositUsdt` to `"2.5"` and `maintenanceMode: true`, response returns `"2.5000"` and an `admin_audit_logs` record is persisted.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/api test -- settings-bootstrap.e2e-spec.ts`
 Expected: FAIL (`Cannot find module '../src/modules/settings/settings.service'`).
 
-- [ ] **Step 3: Implement `SystemSettings` schema, `SettingsService`, `SettingsController`, and `BootstrapService`**
+- [x] **Step 3: Implement `SystemSettings` schema, `SettingsService`, `SettingsController`, and `BootstrapService`**
 
-- [ ] **Step 4: Run tests to verify pass**
+- [x] **Step 4: Run tests to verify pass**
 
 Run: `pnpm --filter @dsdukan/api test -- settings-bootstrap.e2e-spec.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/settings apps/api/src/app.module.ts apps/api/test/settings-bootstrap.e2e-spec.ts

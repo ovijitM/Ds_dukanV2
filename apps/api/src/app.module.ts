@@ -8,6 +8,7 @@ import { RedisModule } from './common/redis/redis.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { SettingsModule } from './modules/settings/settings.module';
 import { StaffModule } from './modules/staff/staff.module';
 
 @Module({
@@ -34,6 +35,7 @@ import { StaffModule } from './modules/staff/staff.module';
     AuditModule,
     StaffModule,
     AuthModule,
+    SettingsModule,
     HealthModule,
   ],
   providers: [ReplicaSetCheckService],
