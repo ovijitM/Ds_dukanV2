@@ -508,30 +508,30 @@ git commit -m "feat(api): add catalog module, invariant guards, and 24-line gami
   - `apiFetch<T>(path, init?)` in `src/lib/api-client.ts` (credentials `include`, single-flight refresh retry on `401`)
   - `AuthProvider`, `useAuth()`, `usePermissions()` (`can(perm: Permission): boolean`)
 
-- [ ] **Step 1: Scaffold `apps/admin` (`next@15`, `@tanstack/react-query`, `@tanstack/react-table`, `react-hook-form`, `@hookform/resolvers`, `lucide-react`, Tailwind CSS, Vitest + `@testing-library/react`, with `build`, `lint`, `typecheck`, and `test` scripts)**
+- [x] **Step 1: Scaffold `apps/admin` (`next@15`, `@tanstack/react-query`, `@tanstack/react-table`, `react-hook-form`, `@hookform/resolvers`, `lucide-react`, Tailwind CSS, Vitest + `@testing-library/react`, with `build`, `lint`, `typecheck`, and `test` scripts)**
 
-- [ ] **Step 2: Write failing tests for `/api/v1/[...path]` proxy cookie forwarding and RBAC sidebar filtering**
+- [x] **Step 2: Write failing tests for `/api/v1/[...path]` proxy cookie forwarding and RBAC sidebar filtering**
 
 Test assertions:
 - `proxy-route.spec.ts`: Calling `POST` on the route handler forwards `cookie` header and request JSON to `INTERNAL_API_URL` and preserves multiple `set-cookie` headers on the `NextResponse`.
 - `rbac-sidebar.spec.tsx`: Rendering `Sidebar` for a `SUPPORT` user shows `Overview`, while hiding `Catalog`, `Staff`, `Audit Logs`, and `System Settings`; rendering for `SUPER_ADMIN` shows all of them.
 
-- [ ] **Step 3: Run tests to verify they fail**
+- [x] **Step 3: Run tests to verify they fail**
 
 Run: `pnpm --filter @dsdukan/admin test`
 Expected: FAIL (`Cannot find module '../src/app/api/v1/[...path]/route'`).
 
-- [ ] **Step 4: Implement Proxy Route, `apiClient`, `AuthProvider`, UI Primitives, `(auth)/login/page.tsx`, and `(dashboard)/layout.tsx`**
+- [x] **Step 4: Implement Proxy Route, `apiClient`, `AuthProvider`, UI Primitives, `(auth)/login/page.tsx`, and `(dashboard)/layout.tsx`**
 
 - `(auth)/login/page.tsx`: Email/password login via `POST /api/v1/auth/login`; if `requiresTotp: true`, reveals 6-digit TOTP input submitting `POST /api/v1/auth/verify-totp`, then routes to `/overview`.
 - `(dashboard)/layout.tsx`: Guards unauthenticated users back to `/login`, renders `Sidebar` filtered by `can(item.permission)`.
 
-- [ ] **Step 5: Run tests & typecheck to verify pass**
+- [x] **Step 5: Run tests & typecheck to verify pass**
 
 Run: `pnpm --filter @dsdukan/admin typecheck && pnpm --filter @dsdukan/admin test`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/admin
