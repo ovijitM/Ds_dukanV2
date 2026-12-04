@@ -9,13 +9,16 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter({ trustProxy: true }),
-    { bufferLogs: true },
   );
   await configureApiApp(app);
 
   const config = app.get(ConfigService);
   const port = Number(config.get<string>('PORT', '4000'));
   await app.listen(port, '0.0.0.0');
+  console.log(`API listening on 0.0.0.0:${port}`);
 }
 
-void bootstrap();
+bootstrap().catch((err) => {
+  console.error('API failed to start:', err);
+  process.exit(1);
+});
