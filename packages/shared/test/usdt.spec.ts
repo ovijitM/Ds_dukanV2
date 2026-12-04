@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addUsdt,
+  compareUsdt,
+  computeReferralCommission1Pct,
   formatUsdt4,
   multiplyUsdt,
   positiveUsdtAmountSchema,
   roundDownUsdt4,
   signedUsdtAmountSchema,
+  subUsdt,
   usdtAmountSchema,
 } from '../src/usdt';
 
@@ -30,5 +34,18 @@ describe('USDT 4-decimal math & schema', () => {
     expect(positiveUsdtAmountSchema.safeParse('0.0001').success).toBe(true);
     expect(signedUsdtAmountSchema.safeParse('-2.5000').success).toBe(true);
     expect(signedUsdtAmountSchema.safeParse('-2.50001').success).toBe(false);
+  });
+
+  it('performs signed USDT addition, subtraction, comparison, and 1% commission rounding', () => {
+    expect(addUsdt('10.1234', '0.0006')).toBe('10.1240');
+    expect(addUsdt('-0.2000', '1.0000')).toBe('0.8000');
+    expect(subUsdt('0.2000', '0.4500')).toBe('-0.2500');
+    expect(compareUsdt('1.0000', '0.9999')).toBe(1);
+    expect(compareUsdt('-0.2000', '0.0000')).toBe(-1);
+    expect(compareUsdt('2.5', '2.5000')).toBe(0);
+    expect(computeReferralCommission1Pct('20.0000')).toBe('0.2000');
+    expect(computeReferralCommission1Pct('1.9999')).toBe('0.0199');
+    expect(computeReferralCommission1Pct('0.0099')).toBe('0.0000');
+    expect(() => computeReferralCommission1Pct('-1.0000')).toThrow();
   });
 });

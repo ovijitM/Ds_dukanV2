@@ -38,6 +38,30 @@ export function multiplyUsdt(unitPrice: string, quantity: number): string {
   return roundDownUsdt4(total);
 }
 
+/** Adds two signed USDT decimal strings with 4-decimal downward truncation. */
+export function addUsdt(a: string, b: string): string {
+  return roundDownUsdt4(parseUsdt(a).plus(parseUsdt(b)));
+}
+
+/** Subtracts two signed USDT decimal strings (a - b) with 4-decimal downward truncation. */
+export function subUsdt(a: string, b: string): string {
+  return roundDownUsdt4(parseUsdt(a).minus(parseUsdt(b)));
+}
+
+/** Compares two USDT decimal strings, returning -1, 0, or 1. */
+export function compareUsdt(a: string, b: string): -1 | 0 | 1 {
+  return parseUsdt(a).comparedTo(parseUsdt(b)) as -1 | 0 | 1;
+}
+
+/** Computes 1% referral commission rounded downward to 4 decimals; rejects negative amounts. */
+export function computeReferralCommission1Pct(amount: string): string {
+  const dec = parseUsdt(amount);
+  if (dec.lt(0)) {
+    throw new Error(`Referral commission amount must be non-negative, received: "${amount}"`);
+  }
+  return roundDownUsdt4(dec.mul('0.01'));
+}
+
 export const usdtAmountSchema = z
   .string()
   .regex(UNSIGNED_4DP_REGEX, 'Must be a non-negative USDT string with up to 4 decimals');

@@ -5,3 +5,7 @@ export * from './schemas/auth.schema';
 export * from './schemas/staff.schema';
 export * from './schemas/settings.schema';
 export * from './schemas/catalog.schema';
+export * from './schemas/users.schema';
+export * from './schemas/wallet.schema';
+export * from './schemas/stock.schema';
+export * from './schemas/orders.schema';
