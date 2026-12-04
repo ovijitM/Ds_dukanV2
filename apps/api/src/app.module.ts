@@ -7,6 +7,7 @@ import { ReplicaSetCheckService } from './common/db/replica-set-check.service';
 import { RedisModule } from './common/redis/redis.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CustomerBotModule } from './modules/bots/customer-bot/customer-bot.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -50,6 +51,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     WalletModule,
     ReferralsModule,
     OrdersModule,
+    CustomerBotModule,
     HealthModule,
   ],
   providers: [ReplicaSetCheckService],
