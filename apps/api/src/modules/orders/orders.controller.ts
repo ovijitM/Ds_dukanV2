@@ -1,0 +1,119 @@
+import {
+  FulfillmentMode,
+  OrderStatus,
+  Permission,
+  RefundOrderDto,
+  refundOrderSchema,
+  RejectOrderNoRefundDto,
+  rejectOrderNoRefundSchema,
+} from '@dsdukan/shared';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthenticatedStaff, CurrentStaff } from '../../common/auth/current-staff.decorator';
+import { JwtCookieAuthGuard } from '../../common/auth/jwt-cookie-auth.guard';
+import { PermissionsGuard } from '../../common/auth/permissions.guard';
+import { RequirePermissions } from '../../common/auth/require-permissions.decorator';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import { AuditActorMeta } from '../audit/audit.service';
+import { OrderDetailView, OrdersPageResult, OrdersService } from './orders.service';
+
+@Controller('orders')
+@UseGuards(JwtCookieAuthGuard, PermissionsGuard)
+export class OrdersController {
+  constructor(private readonly ordersService: OrdersService) {}
+
+  private toActor(staff: AuthenticatedStaff): AuditActorMeta {
+    return {
+      staffId: staff.staffId,
+      staffEmail: staff.email,
+      ipAddress: staff.ipAddress,
+      userAgent: staff.userAgent,
+    };
+  }
+
+  @Get()
+  @RequirePermissions(Permission.ORDERS_VIEW)
+  async findAll(
+    @Query('search') search?: string,
+    @Query('status') statusStr?: string,
+    @Query('fulfillmentMode') fulfillmentModeStr?: string,
+    @Query('userId') userId?: string,
+    @Query('assignedOrderBotId') assignedOrderBotId?: string,
+    @Query('page') pageStr?: string,
+    @Query('limit') limitStr?: string,
+  ): Promise<OrdersPageResult> {
+    let status: OrderStatus | undefined;
+    if (statusStr !== undefined && statusStr !== '') {
+      if (!Object.values(OrderStatus).includes(statusStr as OrderStatus)) {
+        throw new BadRequestException('Invalid status filter');
+      }
+      status = statusStr as OrderStatus;
+    }
+
+    let fulfillmentMode: FulfillmentMode | undefined;
+    if (fulfillmentModeStr !== undefined && fulfillmentModeStr !== '') {
+      if (!Object.values(FulfillmentMode).includes(fulfillmentModeStr as FulfillmentMode)) {
+        throw new BadRequestException('Invalid fulfillmentMode filter');
+      }
+      fulfillmentMode = fulfillmentModeStr as FulfillmentMode;
+    }
+
+    const page = pageStr !== undefined && pageStr !== '' ? Number(pageStr) : undefined;
+    if (page !== undefined && (!Number.isInteger(page) || page < 1)) {
+      throw new BadRequestException('Invalid page filter');
+    }
+
+    const limit = limitStr !== undefined && limitStr !== '' ? Number(limitStr) : undefined;
+    if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
+      throw new BadRequestException('Invalid limit filter');
+    }
+
+    return this.ordersService.findAll({
+      search,
+      status,
+      fulfillmentMode,
+      userId,
+      assignedOrderBotId,
+      page,
+      limit,
+    });
+  }
+
+  @Get(':id')
+  @RequirePermissions(Permission.ORDERS_VIEW)
+  async findById(@Param('id') id: string): Promise<OrderDetailView> {
+    return this.ordersService.findById(id);
+  }
+
+  @Post(':id/refund')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(Permission.ORDERS_REFUND)
+  async refundOrder(
+    @CurrentStaff() staff: AuthenticatedStaff,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(refundOrderSchema)) dto: RefundOrderDto,
+  ): Promise<OrderDetailView> {
+    return this.ordersService.refundOrder(id, dto, this.toActor(staff));
+  }
+
+  @Post(':id/reject-no-refund')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(Permission.ORDERS_REFUND)
+  async rejectOrderNoRefund(
+    @CurrentStaff() staff: AuthenticatedStaff,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(rejectOrderNoRefundSchema)) dto: RejectOrderNoRefundDto,
+  ): Promise<OrderDetailView> {
+    return this.ordersService.rejectOrderNoRefund(id, dto, this.toActor(staff));
+  }
+}

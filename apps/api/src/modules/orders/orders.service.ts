@@ -1,0 +1,1162 @@
+import { randomBytes } from 'node:crypto';
+import {
+  addUsdt,
+  compareUsdt,
+  CreateOrderCheckoutDto,
+  createOrderCheckoutSchema,
+  CustomerInfoPromptType,
+  FulfillmentMode,
+  InputFieldType,
+  InputSchemaFieldDto,
+  multiplyUsdt,
+  OrderStatus,
+  RefundOrderDto,
+  refundOrderSchema,
+  RejectOrderNoRefundDto,
+  rejectOrderNoRefundSchema,
+  StaffRole,
+  StockItemStatus,
+  subUsdt,
+  UserStatus,
+  WalletReferenceType,
+  WalletTxType,
+} from '@dsdukan/shared';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Connection, FilterQuery, Model, Types } from 'mongoose';
+import { AesGcmService } from '../../common/crypto/aes-gcm.service';
+import { fromDecimal128, toDecimal128 } from '../../common/db/decimal128.util';
+import { AuditActorMeta, AuditService } from '../audit/audit.service';
+import { Package, PackageDocument } from '../catalog/schemas/package.schema';
+import { Product, ProductDocument } from '../catalog/schemas/product.schema';
+import { ReferralsService } from '../referrals/referrals.service';
+import { SettingsService } from '../settings/settings.service';
+import { StaffService } from '../staff/staff.service';
+import { StockService } from '../stock/stock.service';
+import { User, UserDocument } from '../users/schemas/user.schema';
+import { WalletService } from '../wallet/wallet.service';
+import { Order, OrderDocument, OrderTimelineEntry } from './schemas/order.schema';
+
+export interface OrderTimelineView {
+  status: OrderStatus;
+  actor: string;
+  note: string;
+  at: Date;
+}
+
+export interface OrderStockItemSummary {
+  id: string;
+  maskedPreview: string;
+  status: StockItemStatus;
+  assignedAt: Date | null;
+}
+
+export interface OrderSummaryView {
+  id: string;
+  orderCode: string;
+  idempotencyKey: string;
+  userId: string;
+  userTelegramId: string | null;
+  userUsername: string | null;
+  productId: string;
+  productName: string | null;
+  packageId: string;
+  packageName: string | null;
+  quantity: number;
+  unitPrice: string;
+  totalAmount: string;
+  refundedAmount: string;
+  refundedQuantity: number;
+  fulfillmentMode: FulfillmentMode;
+  status: OrderStatus;
+  assignedGroupId: string | null;
+  assignedOrderBotId: string | null;
+  claimedByOperatorTelegramId: string | null;
+  claimedByStaffId: string | null;
+  claimedAt: Date | null;
+  failureReason: string | null;
+  referralCommissionPaid: boolean;
+  referralCommissionClawedBack: boolean;
+  customerInputsPurgedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface OrderDetailView extends OrderSummaryView {
+  customerInputsPlain: Record<string, string>;
+  hasSensitiveInputs: boolean;
+  awaitingCustomerInfo: boolean;
+  customerInfoRequestedAt: Date | null;
+  customerInfoPromptType: CustomerInfoPromptType | null;
+  slaPausedDurationMs: number;
+  slaWarnedAt: Date | null;
+  externalApiRef: string | null;
+  statusTimeline: OrderTimelineView[];
+  stockItems: OrderStockItemSummary[];
+}
+
+export interface OrdersPageResult {
+  items: OrderSummaryView[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface CustomerOrderView {
+  id: string;
+  orderCode: string;
+  idempotencyKey: string;
+  userId: string;
+  productId: string;
+  productName: string | null;
+  packageId: string;
+  packageName: string | null;
+  quantity: number;
+  unitPrice: string;
+  totalAmount: string;
+  refundedAmount: string;
+  refundedQuantity: number;
+  fulfillmentMode: FulfillmentMode;
+  status: OrderStatus;
+  customerInputsPlain: Record<string, string>;
+  hasSensitiveInputs: boolean;
+  customerInputsPurgedAt: Date | null;
+  deliveredItems: string[];
+  failureReason: string | null;
+  statusTimeline: OrderTimelineView[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface OrdersListQuery {
+  search?: string;
+  status?: OrderStatus;
+  fulfillmentMode?: FulfillmentMode;
+  userId?: string;
+  assignedOrderBotId?: string;
+  page?: number;
+  limit?: number;
+}
+
+interface RelatedLookupMaps {
+  users: Map<string, { telegramId: string; username: string | null }>;
+  products: Map<string, { name: string }>;
+  packages: Map<string, { name: string }>;
+}
+
+const REFUNDABLE_STATUSES = new Set<OrderStatus>([
+  OrderStatus.COMPLETED,
+  OrderStatus.PARTIALLY_REFUNDED,
+  OrderStatus.FAILED_PENDING_REFUND,
+]);
+
+const NON_REJECTABLE_STATUSES = new Set<OrderStatus>([
+  OrderStatus.COMPLETED,
+  OrderStatus.PARTIALLY_REFUNDED,
+  OrderStatus.REFUNDED,
+  OrderStatus.REJECTED_NO_REFUND,
+]);
+
+const REJECT_NO_REFUND_ROLES = new Set<StaffRole>([
+  StaffRole.SUPER_ADMIN,
+  StaffRole.MANAGER,
+  StaffRole.FINANCE,
+]);
+
+function generateOrderCode(): string {
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(now.getUTCDate()).padStart(2, '0');
+  const suffix = randomBytes(4).toString('hex').toUpperCase();
+  return `ORD-${y}${m}${d}-${suffix}`;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isDuplicateKeyError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: number }).code === 11000
+  );
+}
+
+function hasTransientTransactionError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const e = err as {
+    code?: number;
+    codeName?: string;
+    hasErrorLabel?: (label: string) => boolean;
+    errorLabels?: string[];
+  };
+  if (typeof e.hasErrorLabel === 'function') {
+    if (
+      e.hasErrorLabel('TransientTransactionError') ||
+      e.hasErrorLabel('UnknownTransactionCommitResult')
+    ) {
+      return true;
+    }
+  }
+  if (Array.isArray(e.errorLabels)) {
+    if (
+      e.errorLabels.includes('TransientTransactionError') ||
+      e.errorLabels.includes('UnknownTransactionCommitResult')
+    ) {
+      return true;
+    }
+  }
+  return e.code === 112 || e.codeName === 'WriteConflict';
+}
+
+function isInsufficientStockError(err: unknown): boolean {
+  if (!(err instanceof ConflictException)) {
+    return false;
+  }
+  const response = err.getResponse();
+  return (
+    typeof response === 'object' &&
+    response !== null &&
+    (response as { code?: string }).code === 'INSUFFICIENT_STOCK'
+  );
+}
+
+function mapTimeline(entries: OrderTimelineEntry[] | undefined): OrderTimelineView[] {
+  return (entries ?? []).map((entry) => ({
+    status: entry.status,
+    actor: entry.actor,
+    note: entry.note,
+    at: entry.at,
+  }));
+}
+
+@Injectable()
+export class OrdersService {
+  constructor(
+    @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
+    @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
+    @InjectModel(Product.name) private readonly productModel: Model<ProductDocument>,
+    @InjectModel(Package.name) private readonly packageModel: Model<PackageDocument>,
+    @InjectConnection() private readonly connection: Connection,
+    private readonly walletService: WalletService,
+    private readonly referralsService: ReferralsService,
+    private readonly stockService: StockService,
+    private readonly settingsService: SettingsService,
+    private readonly staffService: StaffService,
+    private readonly aesGcmService: AesGcmService,
+    private readonly auditService: AuditService,
+  ) {}
+
+  private async executeTransactionWithRetry<T>(
+    fn: (session: ClientSession) => Promise<T>,
+    maxAttempts = 5,
+  ): Promise<T> {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const session = await this.connection.startSession();
+      try {
+        let result!: T;
+        await session.withTransaction(async () => {
+          result = await fn(session);
+        });
+        return result;
+      } catch (err: unknown) {
+        if (hasTransientTransactionError(err) && attempt < maxAttempts - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 10 + attempt * 15));
+          continue;
+        }
+        throw err;
+      } finally {
+        await session.endSession();
+      }
+    }
+    throw new Error('Exhausted MongoDB transaction retry attempts');
+  }
+
+  private decryptDeliveryData(doc: OrderDocument): string[] {
+    if (!doc.deliveryDataEncrypted) {
+      return [];
+    }
+    const raw = this.aesGcmService.decrypt(doc.deliveryDataEncrypted);
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      throw new Error('Invalid decrypted delivery payload');
+    }
+    return parsed.map((item) => String(item));
+  }
+
+  private async loadRelatedMaps(docs: OrderDocument[]): Promise<RelatedLookupMaps> {
+    if (docs.length === 0) {
+      return {
+        users: new Map(),
+        products: new Map(),
+        packages: new Map(),
+      };
+    }
+
+    const userIds = Array.from(new Set(docs.map((d) => d.userId.toString()))).map(
+      (id) => new Types.ObjectId(id),
+    );
+    const productIds = Array.from(new Set(docs.map((d) => d.productId.toString()))).map(
+      (id) => new Types.ObjectId(id),
+    );
+    const packageIds = Array.from(new Set(docs.map((d) => d.packageId.toString()))).map(
+      (id) => new Types.ObjectId(id),
+    );
+
+    const [userDocs, productDocs, packageDocs] = await Promise.all([
+      this.userModel.find({ _id: { $in: userIds } }).select('telegramId username').lean(),
+      this.productModel.find({ _id: { $in: productIds } }).select('name').lean(),
+      this.packageModel.find({ _id: { $in: packageIds } }).select('name').lean(),
+    ]);
+
+    return {
+      users: new Map(
+        userDocs.map((u) => [
+          u._id.toString(),
+          { telegramId: u.telegramId, username: u.username ?? null },
+        ]),
+      ),
+      products: new Map(productDocs.map((p) => [p._id.toString(), { name: p.name }])),
+      packages: new Map(packageDocs.map((p) => [p._id.toString(), { name: p.name }])),
+    };
+  }
+
+  private toSummaryView(doc: OrderDocument, maps: RelatedLookupMaps): OrderSummaryView {
+    const userMeta = maps.users.get(doc.userId.toString());
+    const prodMeta = maps.products.get(doc.productId.toString());
+    const pkgMeta = maps.packages.get(doc.packageId.toString());
+
+    return {
+      id: doc._id.toString(),
+      orderCode: doc.orderCode,
+      idempotencyKey: doc.idempotencyKey,
+      userId: doc.userId.toString(),
+      userTelegramId: userMeta?.telegramId ?? null,
+      userUsername: userMeta?.username ?? null,
+      productId: doc.productId.toString(),
+      productName: prodMeta?.name ?? null,
+      packageId: doc.packageId.toString(),
+      packageName: pkgMeta?.name ?? null,
+      quantity: doc.quantity,
+      unitPrice: fromDecimal128(doc.unitPrice),
+      totalAmount: fromDecimal128(doc.totalAmount),
+      refundedAmount: fromDecimal128(doc.refundedAmount),
+      refundedQuantity: doc.refundedQuantity,
+      fulfillmentMode: doc.fulfillmentMode,
+      status: doc.status,
+      assignedGroupId: doc.assignedGroupId ? doc.assignedGroupId.toString() : null,
+      assignedOrderBotId: doc.assignedOrderBotId ? doc.assignedOrderBotId.toString() : null,
+      claimedByOperatorTelegramId: doc.claimedByOperatorTelegramId ?? null,
+      claimedByStaffId: doc.claimedByStaffId ?? null,
+      claimedAt: doc.claimedAt ?? null,
+      failureReason: doc.failureReason ?? null,
+      referralCommissionPaid: doc.referralCommissionPaid,
+      referralCommissionClawedBack: doc.referralCommissionClawedBack,
+      customerInputsPurgedAt: doc.customerInputsPurgedAt ?? null,
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    };
+  }
+
+  private async toDetailView(doc: OrderDocument): Promise<OrderDetailView> {
+    const [maps, stockResult] = await Promise.all([
+      this.loadRelatedMaps([doc]),
+      this.stockService.listItems({ orderId: doc._id.toString(), page: 1, limit: 100 }),
+    ]);
+
+    return {
+      ...this.toSummaryView(doc, maps),
+      customerInputsPlain: (doc.customerInputsPlain ?? {}) as Record<string, string>,
+      hasSensitiveInputs: doc.customerInputsEncrypted !== null,
+      awaitingCustomerInfo: doc.awaitingCustomerInfo,
+      customerInfoRequestedAt: doc.customerInfoRequestedAt ?? null,
+      customerInfoPromptType: doc.customerInfoPromptType ?? null,
+      slaPausedDurationMs: doc.slaPausedDurationMs,
+      slaWarnedAt: doc.slaWarnedAt ?? null,
+      externalApiRef: doc.externalApiRef ?? null,
+      statusTimeline: mapTimeline(doc.statusTimeline),
+      stockItems: stockResult.items.map((item) => ({
+        id: item.id,
+        maskedPreview: item.maskedPreview,
+        status: item.status,
+        assignedAt: item.assignedAt,
+      })),
+    };
+  }
+
+  private toCustomerOrderView(
+    doc: OrderDocument,
+    names: { productName: string | null; packageName: string | null },
+  ): CustomerOrderView {
+    return {
+      id: doc._id.toString(),
+      orderCode: doc.orderCode,
+      idempotencyKey: doc.idempotencyKey,
+      userId: doc.userId.toString(),
+      productId: doc.productId.toString(),
+      productName: names.productName,
+      packageId: doc.packageId.toString(),
+      packageName: names.packageName,
+      quantity: doc.quantity,
+      unitPrice: fromDecimal128(doc.unitPrice),
+      totalAmount: fromDecimal128(doc.totalAmount),
+      refundedAmount: fromDecimal128(doc.refundedAmount),
+      refundedQuantity: doc.refundedQuantity,
+      fulfillmentMode: doc.fulfillmentMode,
+      status: doc.status,
+      customerInputsPlain: (doc.customerInputsPlain ?? {}) as Record<string, string>,
+      hasSensitiveInputs: doc.customerInputsEncrypted !== null,
+      customerInputsPurgedAt: doc.customerInputsPurgedAt ?? null,
+      deliveredItems: this.decryptDeliveryData(doc),
+      failureReason: doc.failureReason ?? null,
+      statusTimeline: mapTimeline(doc.statusTimeline),
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    };
+  }
+
+  private validateAndSplitCustomerInputs(
+    schema: InputSchemaFieldDto[],
+    customerInputs: Record<string, string>,
+  ): { plain: Record<string, string>; encrypted: string | null } {
+    const sorted = [...schema].sort((a, b) => a.stepOrder - b.stepOrder);
+    const plain: Record<string, string> = {};
+    const sensitive: Record<string, string> = {};
+
+    for (const field of sorted) {
+      const raw = customerInputs[field.key];
+      const val = typeof raw === 'string' ? raw.trim() : '';
+
+      if (field.required && val.length === 0) {
+        throw new BadRequestException(`Missing required input field: ${field.label}`);
+      }
+      if (val.length === 0) {
+        continue;
+      }
+
+      if (field.type === InputFieldType.SELECT) {
+        if (!Array.isArray(field.options) || !field.options.includes(val)) {
+          throw new BadRequestException(`Invalid option for field: ${field.label}`);
+        }
+      } else if (field.type === InputFieldType.NUMBER && !/^-?\d+(\.\d+)?$/.test(val)) {
+        throw new BadRequestException(`Field ${field.label} must be a valid number`);
+      } else if (field.type === InputFieldType.EMAIL && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+        throw new BadRequestException(`Field ${field.label} must be a valid email`);
+      }
+
+      if (field.validationRegex) {
+        const regex = new RegExp(field.validationRegex);
+        if (!regex.test(val)) {
+          throw new BadRequestException(`Invalid format for field: ${field.label}`);
+        }
+      }
+
+      if (field.isSensitive) {
+        sensitive[field.key] = val;
+      } else {
+        plain[field.key] = val;
+      }
+    }
+
+    const encrypted =
+      Object.keys(sensitive).length > 0
+        ? this.aesGcmService.encrypt(JSON.stringify(sensitive))
+        : null;
+
+    return { plain, encrypted };
+  }
+
+  private assertMatchingIdempotentOrder(
+    existing: OrderDocument,
+    userId: string,
+    packageId: string,
+    quantity: number,
+  ): void {
+    if (existing.userId.toString() !== userId) {
+      throw new ConflictException('Idempotency key already belongs to a different user');
+    }
+    if (existing.packageId.toString() !== packageId || existing.quantity !== quantity) {
+      throw new ConflictException('Idempotency key already used for a different order');
+    }
+  }
+
+  /** Executes an atomic multi-quantity AUTO_STOCK checkout inside a MongoDB ACID transaction. */
+  async createAutoStockOrder(input: {
+    userId: string;
+    dto: CreateOrderCheckoutDto;
+  }): Promise<{ order: CustomerOrderView; deliveredItems: string[]; duplicateReplay: boolean }> {
+    if (!Types.ObjectId.isValid(input.userId)) {
+      throw new BadRequestException('Invalid userId');
+    }
+
+    const parsed = createOrderCheckoutSchema.safeParse(input.dto);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: parsed.error.flatten(),
+      });
+    }
+    const dto = parsed.data;
+
+    const settings = await this.settingsService.getSettings();
+    if (settings.maintenanceMode) {
+      throw new ServiceUnavailableException(
+        settings.maintenanceMessage || 'Store is currently under maintenance',
+      );
+    }
+
+    const preExisting = await this.orderModel
+      .findOne({ idempotencyKey: dto.idempotencyKey })
+      .exec();
+    if (preExisting) {
+      this.assertMatchingIdempotentOrder(preExisting, input.userId, dto.packageId, dto.quantity);
+      const maps = await this.loadRelatedMaps([preExisting]);
+      const orderView = this.toCustomerOrderView(preExisting, {
+        productName: maps.products.get(preExisting.productId.toString())?.name ?? null,
+        packageName: maps.packages.get(preExisting.packageId.toString())?.name ?? null,
+      });
+      return {
+        order: orderView,
+        deliveredItems: orderView.deliveredItems,
+        duplicateReplay: true,
+      };
+    }
+
+    const user = await this.userModel.findById(input.userId).exec();
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    if (user.status === UserStatus.RESTRICTED || user.status === UserStatus.BLOCKED) {
+      throw new ForbiddenException(`Account is ${user.status} and cannot place orders`);
+    }
+
+    const pkg = await this.packageModel.findById(dto.packageId).exec();
+    if (!pkg) {
+      throw new NotFoundException('Package not found');
+    }
+    if (!pkg.isActive) {
+      throw new BadRequestException('Package is inactive');
+    }
+
+    const product = await this.productModel.findById(pkg.productId).exec();
+    if (!product) {
+      throw new NotFoundException('Product not found');
+    }
+    if (!product.isActive) {
+      throw new BadRequestException('Product is inactive');
+    }
+    if (product.fulfillmentMode !== FulfillmentMode.AUTO_STOCK) {
+      throw new BadRequestException(
+        `Fulfillment mode ${product.fulfillmentMode} is not supported by AUTO_STOCK checkout`,
+      );
+    }
+    if (dto.quantity < pkg.minQuantity || dto.quantity > pkg.maxQuantity) {
+      throw new BadRequestException(
+        `Quantity must be between ${pkg.minQuantity} and ${pkg.maxQuantity}`,
+      );
+    }
+
+    const { plain: customerInputsPlain, encrypted: customerInputsEncrypted } =
+      this.validateAndSplitCustomerInputs(product.inputSchema ?? [], dto.customerInputs);
+
+    const unitPriceStr = fromDecimal128(pkg.price);
+    const totalAmountStr = multiplyUsdt(unitPriceStr, dto.quantity);
+    const names = { productName: product.name, packageName: pkg.name };
+
+    try {
+      const txResult = await this.executeTransactionWithRetry(async (session) => {
+        const existingInTx = await this.orderModel
+          .findOne({ idempotencyKey: dto.idempotencyKey })
+          .session(session)
+          .exec();
+        if (existingInTx) {
+          this.assertMatchingIdempotentOrder(
+            existingInTx,
+            input.userId,
+            dto.packageId,
+            dto.quantity,
+          );
+          const orderView = this.toCustomerOrderView(existingInTx, names);
+          return {
+            order: orderView,
+            deliveredItems: orderView.deliveredItems,
+            duplicateReplay: true,
+          };
+        }
+
+        const orderId = new Types.ObjectId();
+        const orderCode = generateOrderCode();
+        const now = new Date();
+
+        await this.walletService.debitForPurchase(
+          {
+            userId: input.userId,
+            amount: totalAmountStr,
+            referenceId: orderId.toString(),
+            idempotencyKey: `ord_pay:${orderId.toString()}`,
+            note: `Order ${orderCode} (${product.name} - ${pkg.name} x${dto.quantity})`,
+          },
+          session,
+        );
+
+        const claimedItems = await this.stockService.claimAvailableForOrder(
+          {
+            packageId: pkg._id.toString(),
+            quantity: dto.quantity,
+            orderId,
+          },
+          session,
+        );
+        const deliveredItems = claimedItems.map((item) => item.plaintext);
+        const deliveryDataEncrypted = this.aesGcmService.encrypt(JSON.stringify(deliveredItems));
+
+        const comm = await this.referralsService.creditCommissionForCompletedOrder(
+          {
+            orderId: orderId.toString(),
+            buyerUserId: input.userId,
+            orderTotalAmount: totalAmountStr,
+            referralCommissionEnabled: product.referralCommissionEnabled,
+          },
+          session,
+        );
+
+        const referralCommissionPaid =
+          comm.referrerId !== null && compareUsdt(comm.commissionAmount, '0.0000') > 0;
+
+        const [createdOrder] = await this.orderModel.create(
+          [
+            {
+              _id: orderId,
+              orderCode,
+              idempotencyKey: dto.idempotencyKey,
+              userId: new Types.ObjectId(input.userId),
+              productId: product._id,
+              packageId: pkg._id,
+              quantity: dto.quantity,
+              unitPrice: toDecimal128(unitPriceStr),
+              totalAmount: toDecimal128(totalAmountStr),
+              refundedAmount: toDecimal128('0.0000'),
+              refundedQuantity: 0,
+              customerInputsPlain,
+              customerInputsEncrypted,
+              customerInputsPurgedAt: null,
+              fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+              status: OrderStatus.COMPLETED,
+              assignedGroupId: null,
+              assignedOrderBotId: null,
+              groupMessageId: null,
+              claimedByOperatorTelegramId: null,
+              claimedByStaffId: null,
+              claimedAt: null,
+              awaitingCustomerInfo: false,
+              customerInfoRequestedAt: null,
+              customerInfoPromptType: null,
+              slaPausedDurationMs: 0,
+              slaWarnedAt: null,
+              deliveryDataEncrypted,
+              failureReason: null,
+              referralCommissionPaid,
+              referralCommissionClawedBack: false,
+              statusTimeline: [
+                {
+                  status: OrderStatus.PAID,
+                  actor: `user:${input.userId}`,
+                  note: 'Wallet debited for checkout',
+                  at: now,
+                },
+                {
+                  status: OrderStatus.COMPLETED,
+                  actor: 'system:auto_stock',
+                  note: `Delivered ${dto.quantity} stock item(s)`,
+                  at: now,
+                },
+              ],
+            },
+          ],
+          { session },
+        );
+
+        if (!createdOrder) {
+          throw new Error('Failed to create order document');
+        }
+
+        const orderView = this.toCustomerOrderView(createdOrder, names);
+        return {
+          order: orderView,
+          deliveredItems,
+          duplicateReplay: false,
+        };
+      });
+
+      return txResult;
+    } catch (err: unknown) {
+      if (isInsufficientStockError(err)) {
+        await this.stockService.syncPackageStockCount(pkg._id.toString());
+        throw err;
+      }
+
+      if (isDuplicateKeyError(err)) {
+        const raceOrder = await this.orderModel
+          .findOne({ idempotencyKey: dto.idempotencyKey })
+          .exec();
+        if (raceOrder) {
+          this.assertMatchingIdempotentOrder(raceOrder, input.userId, dto.packageId, dto.quantity);
+          const orderView = this.toCustomerOrderView(raceOrder, names);
+          return {
+            order: orderView,
+            deliveredItems: orderView.deliveredItems,
+            duplicateReplay: true,
+          };
+        }
+      }
+
+      throw err;
+    }
+  }
+
+  /** Processes a full or item-level partial ACID refund with cap checks and 1% referral clawback. */
+  async refundOrder(
+    orderId: string,
+    dto: RefundOrderDto,
+    actor: AuditActorMeta,
+  ): Promise<OrderDetailView> {
+    if (!Types.ObjectId.isValid(orderId)) {
+      throw new BadRequestException('Invalid order id');
+    }
+    const parsed = refundOrderSchema.safeParse(dto);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: parsed.error.flatten(),
+      });
+    }
+    const validatedDto = parsed.data;
+
+    const staff = await this.staffService.findById(actor.staffId);
+    if (!staff || !staff.isActive) {
+      throw new ForbiddenException('Staff account is inactive or not found');
+    }
+
+    const updatedOrder = await this.executeTransactionWithRetry(async (session) => {
+      const order = await this.orderModel.findById(orderId).session(session).exec();
+      if (!order) {
+        throw new NotFoundException('Order not found');
+      }
+      if (!REFUNDABLE_STATUSES.has(order.status)) {
+        throw new BadRequestException(`Order in status ${order.status} cannot be refunded`);
+      }
+
+      if (
+        validatedDto.mode === 'PARTIAL_ITEMS' &&
+        order.fulfillmentMode !== FulfillmentMode.AUTO_STOCK
+      ) {
+        throw new BadRequestException(
+          'Item-level partial refund is only supported for AUTO_STOCK orders',
+        );
+      }
+
+      const remainingQty = order.quantity - order.refundedQuantity;
+      const totalAmountStr = fromDecimal128(order.totalAmount);
+      const prevRefundedAmountStr = fromDecimal128(order.refundedAmount);
+      const remainingAmountStr = subUsdt(totalAmountStr, prevRefundedAmountStr);
+
+      if (remainingQty <= 0 || compareUsdt(remainingAmountStr, '0.0000') <= 0) {
+        throw new BadRequestException('Order has no remaining refundable balance');
+      }
+
+      let refundQty = 0;
+      let refundAmount = '0.0000';
+      let affectedStockIds: string[] = [];
+
+      if (validatedDto.mode === 'FULL') {
+        if (order.fulfillmentMode === FulfillmentMode.AUTO_STOCK) {
+          const stockRes = await this.stockService.handleRefundedStockItems(
+            {
+              orderId: order._id,
+              restockItems: validatedDto.restockItems,
+            },
+            session,
+          );
+          if (
+            order.status !== OrderStatus.FAILED_PENDING_REFUND &&
+            stockRes.refundedQuantity !== remainingQty
+          ) {
+            throw new BadRequestException(
+              'Expected remaining SOLD stock items not found for FULL refund',
+            );
+          }
+          affectedStockIds = stockRes.affectedIds;
+        }
+        refundQty = remainingQty;
+        refundAmount = remainingAmountStr;
+      } else {
+        const requestedIds = validatedDto.stockItemIds ?? [];
+        if (requestedIds.length > remainingQty) {
+          throw new BadRequestException(
+            `Cannot refund ${requestedIds.length} item(s); only ${remainingQty} remaining`,
+          );
+        }
+
+        const stockRes = await this.stockService.handleRefundedStockItems(
+          {
+            orderId: order._id,
+            stockItemIds: requestedIds,
+            restockItems: validatedDto.restockItems,
+          },
+          session,
+        );
+        affectedStockIds = stockRes.affectedIds;
+        refundQty = stockRes.refundedQuantity;
+        refundAmount =
+          refundQty === remainingQty
+            ? remainingAmountStr
+            : multiplyUsdt(fromDecimal128(order.unitPrice), refundQty);
+      }
+
+      if (staff.role === StaffRole.OPERATOR) {
+        const capStr =
+          staff.operatorAutoRefundCap === null || staff.operatorAutoRefundCap === undefined
+            ? null
+            : fromDecimal128(staff.operatorAutoRefundCap);
+        if (capStr === null || compareUsdt(refundAmount, capStr) > 0) {
+          throw new ForbiddenException(
+            `Refund amount ${refundAmount} USDT exceeds operator auto-refund cap`,
+          );
+        }
+      }
+
+      const newRefundedQty = order.refundedQuantity + refundQty;
+      const newRefundedAmount = addUsdt(prevRefundedAmountStr, refundAmount);
+      const isFullyRefunded =
+        newRefundedQty >= order.quantity || compareUsdt(newRefundedAmount, totalAmountStr) >= 0;
+      const nextStatus = isFullyRefunded ? OrderStatus.REFUNDED : OrderStatus.PARTIALLY_REFUNDED;
+      const refundSeq = String(newRefundedQty);
+
+      await this.walletService.credit(
+        {
+          userId: order.userId.toString(),
+          type: WalletTxType.REFUND_CREDIT,
+          amount: refundAmount,
+          referenceType: WalletReferenceType.ORDER,
+          referenceId: order._id.toString(),
+          idempotencyKey: `ord_refund:${order._id.toString()}:${refundSeq}`,
+          note: `Refund for order ${order.orderCode}: ${validatedDto.reason}`,
+          performedByStaffId: actor.staffId,
+        },
+        session,
+      );
+
+      const clawbackRes = await this.referralsService.clawbackForRefundedOrder(
+        {
+          orderId: order._id.toString(),
+          buyerUserId: order.userId.toString(),
+          refundAmount,
+          refundSeq,
+          alreadyPaid: order.referralCommissionPaid,
+        },
+        session,
+      );
+
+      const clawedBack =
+        order.referralCommissionClawedBack ||
+        compareUsdt(clawbackRes.clawbackAmount, '0.0000') > 0;
+
+      const updated = await this.orderModel
+        .findOneAndUpdate(
+          {
+            _id: order._id,
+            status: order.status,
+            refundedQuantity: order.refundedQuantity,
+          },
+          {
+            $set: {
+              status: nextStatus,
+              refundedAmount: toDecimal128(newRefundedAmount),
+              refundedQuantity: newRefundedQty,
+              failureReason: validatedDto.reason,
+              referralCommissionClawedBack: clawedBack,
+            },
+            $push: {
+              statusTimeline: {
+                status: nextStatus,
+                actor: `staff:${actor.staffId}`,
+                note: `${validatedDto.mode} refund (${refundAmount} USDT): ${validatedDto.reason}`,
+                at: new Date(),
+              },
+            },
+          },
+          { new: true, session },
+        )
+        .exec();
+
+      if (!updated) {
+        throw new ConflictException('Concurrent order refund conflict');
+      }
+
+      await this.auditService.record(
+        {
+          ...actor,
+          action: 'ORDER_REFUNDED',
+          module: 'orders',
+          targetId: order._id.toString(),
+          beforeSnapshot: {
+            status: order.status,
+            refundedAmount: prevRefundedAmountStr,
+            refundedQuantity: order.refundedQuantity,
+          },
+          afterSnapshot: {
+            status: updated.status,
+            refundedAmount: newRefundedAmount,
+            refundedQuantity: newRefundedQty,
+            refundAmount,
+            refundedQty: refundQty,
+            mode: validatedDto.mode,
+            restockItems: validatedDto.restockItems,
+            stockItemIds: affectedStockIds,
+            clawbackAmount: clawbackRes.clawbackAmount,
+            reason: validatedDto.reason,
+          },
+        },
+        session,
+      );
+
+      return updated;
+    });
+
+    return this.toDetailView(updatedOrder);
+  }
+
+  /** Transitions an eligible non-refunded order to REJECTED_NO_REFUND (FINANCE / MANAGER / SUPER_ADMIN only). */
+  async rejectOrderNoRefund(
+    orderId: string,
+    dto: RejectOrderNoRefundDto,
+    actor: AuditActorMeta,
+  ): Promise<OrderDetailView> {
+    if (!Types.ObjectId.isValid(orderId)) {
+      throw new BadRequestException('Invalid order id');
+    }
+    const parsed = rejectOrderNoRefundSchema.safeParse(dto);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: parsed.error.flatten(),
+      });
+    }
+    const reason = parsed.data.reason;
+
+    const staff = await this.staffService.findById(actor.staffId);
+    if (!staff || !staff.isActive || !REJECT_NO_REFUND_ROLES.has(staff.role)) {
+      throw new ForbiddenException(
+        'Only SUPER_ADMIN, MANAGER, or FINANCE can reject an order without refund',
+      );
+    }
+
+    const updatedOrder = await this.executeTransactionWithRetry(async (session) => {
+      const order = await this.orderModel.findById(orderId).session(session).exec();
+      if (!order) {
+        throw new NotFoundException('Order not found');
+      }
+      if (NON_REJECTABLE_STATUSES.has(order.status)) {
+        throw new BadRequestException(
+          `Order in status ${order.status} cannot be rejected without refund`,
+        );
+      }
+
+      const updated = await this.orderModel
+        .findOneAndUpdate(
+          {
+            _id: order._id,
+            status: order.status,
+          },
+          {
+            $set: {
+              status: OrderStatus.REJECTED_NO_REFUND,
+              failureReason: reason,
+            },
+            $push: {
+              statusTimeline: {
+                status: OrderStatus.REJECTED_NO_REFUND,
+                actor: `staff:${actor.staffId}`,
+                note: reason,
+                at: new Date(),
+              },
+            },
+          },
+          { new: true, session },
+        )
+        .exec();
+
+      if (!updated) {
+        throw new ConflictException('Concurrent order status update conflict');
+      }
+
+      await this.auditService.record(
+        {
+          ...actor,
+          action: 'ORDER_REJECTED_NO_REFUND',
+          module: 'orders',
+          targetId: order._id.toString(),
+          beforeSnapshot: {
+            status: order.status,
+            failureReason: order.failureReason ?? null,
+          },
+          afterSnapshot: {
+            status: updated.status,
+            failureReason: reason,
+          },
+        },
+        session,
+      );
+
+      return updated;
+    });
+
+    return this.toDetailView(updatedOrder);
+  }
+
+  /** Searches and paginates orders for the Admin console without exposing stock secrets. */
+  async findAll(query: OrdersListQuery): Promise<OrdersPageResult> {
+    const page = Math.max(1, Math.trunc(Number.isFinite(query.page) ? (query.page as number) : 1));
+    const limit = Math.min(
+      100,
+      Math.max(1, Math.trunc(Number.isFinite(query.limit) ? (query.limit as number) : 25)),
+    );
+
+    const filter: FilterQuery<OrderDocument> = {};
+    if (query.status) {
+      filter.status = query.status;
+    }
+    if (query.fulfillmentMode) {
+      filter.fulfillmentMode = query.fulfillmentMode;
+    }
+    if (query.userId?.trim()) {
+      const uid = query.userId.trim();
+      if (!Types.ObjectId.isValid(uid)) {
+        throw new BadRequestException('Invalid userId filter');
+      }
+      filter.userId = new Types.ObjectId(uid);
+    }
+    if (query.assignedOrderBotId?.trim()) {
+      const botId = query.assignedOrderBotId.trim();
+      if (!Types.ObjectId.isValid(botId)) {
+        throw new BadRequestException('Invalid assignedOrderBotId filter');
+      }
+      filter.assignedOrderBotId = new Types.ObjectId(botId);
+    }
+
+    const search = query.search?.trim();
+    if (search) {
+      const regex = new RegExp(escapeRegex(search), 'i');
+      const [matchingUsers, matchingProducts] = await Promise.all([
+        this.userModel
+          .find({
+            $or: [
+              { telegramId: regex },
+              { username: regex },
+              { firstName: regex },
+              { lastName: regex },
+            ],
+          })
+          .select('_id')
+          .limit(200)
+          .lean(),
+        this.productModel.find({ name: regex }).select('_id').limit(200).lean(),
+      ]);
+
+      const orClauses: FilterQuery<OrderDocument>[] = [{ orderCode: regex }];
+      if (matchingUsers.length > 0) {
+        orClauses.push({ userId: { $in: matchingUsers.map((u) => u._id) } });
+      }
+      if (matchingProducts.length > 0) {
+        orClauses.push({ productId: { $in: matchingProducts.map((p) => p._id) } });
+      }
+      if (Types.ObjectId.isValid(search)) {
+        orClauses.push({ _id: new Types.ObjectId(search) });
+      }
+      filter.$or = orClauses;
+    }
+
+    const [docs, total] = await Promise.all([
+      this.orderModel
+        .find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .exec(),
+      this.orderModel.countDocuments(filter),
+    ]);
+
+    const maps = await this.loadRelatedMaps(docs);
+    return {
+      items: docs.map((doc) => this.toSummaryView(doc, maps)),
+      total,
+      page,
+      limit,
+    };
+  }
+
+  /** Fetches full Admin detail view for an order, including timeline and masked stock item picker rows. */
+  async findById(id: string): Promise<OrderDetailView> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid order id');
+    }
+    const doc = await this.orderModel.findById(id).exec();
+    if (!doc) {
+      throw new NotFoundException('Order not found');
+    }
+    return this.toDetailView(doc);
+  }
+
+  /** Lists paginated customer-facing order views including decrypted delivered items for My Orders. */
+  async listByUser(
+    userId: string,
+    page = 1,
+    limit = 25,
+  ): Promise<{ items: CustomerOrderView[]; total: number; page: number; limit: number }> {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new BadRequestException('Invalid userId');
+    }
+
+    const normalizedPage = Math.max(1, Math.trunc(Number.isFinite(page) ? page : 1));
+    const normalizedLimit = Math.min(
+      100,
+      Math.max(1, Math.trunc(Number.isFinite(limit) ? limit : 25)),
+    );
+
+    const filter: FilterQuery<OrderDocument> = { userId: new Types.ObjectId(userId) };
+    const [docs, total] = await Promise.all([
+      this.orderModel
+        .find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((normalizedPage - 1) * normalizedLimit)
+        .limit(normalizedLimit)
+        .exec(),
+      this.orderModel.countDocuments(filter),
+    ]);
+
+    const maps = await this.loadRelatedMaps(docs);
+    return {
+      items: docs.map((doc) =>
+        this.toCustomerOrderView(doc, {
+          productName: maps.products.get(doc.productId.toString())?.name ?? null,
+          packageName: maps.packages.get(doc.packageId.toString())?.name ?? null,
+        }),
+      ),
+      total,
+      page: normalizedPage,
+      limit: normalizedLimit,
+    };
+  }
+}
