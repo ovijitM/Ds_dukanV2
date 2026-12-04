@@ -1,0 +1,405 @@
+'use client';
+
+import { Permission } from '@dsdukan/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Pencil, Plus, Sprout, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { CategoryModal, CategoryView } from '@/components/catalog/category-modal';
+import { PackageModal, PackageView } from '@/components/catalog/package-modal';
+import { ProductModal, ProductView } from '@/components/catalog/product-modal';
+import { AccessDenied } from '@/components/ui/access-denied';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { ApiError, apiFetch } from '@/lib/api-client';
+import { usePermissions } from '@/lib/auth-context';
+import { cn } from '@/lib/cn';
+
+export default function CatalogPage() {
+  const { can } = usePermissions();
+  const canRead = can(Permission.DASHBOARD_VIEW);
+  const canManage = can(Permission.CATALOG_MANAGE);
+  const queryClient = useQueryClient();
+
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<CategoryView | null>(null);
+
+  const [prodModalOpen, setProdModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<ProductView | null>(null);
+
+  const [pkgModalOpen, setPkgModalOpen] = useState(false);
+  const [editingPackage, setEditingPackage] = useState<PackageView | null>(null);
+
+  const categoriesQuery = useQuery({
+    queryKey: ['catalog', 'categories'],
+    enabled: canRead,
+    queryFn: () => apiFetch<{ items: CategoryView[] }>('/catalog/categories'),
+  });
+
+  const productsQuery = useQuery({
+    queryKey: ['catalog', 'products'],
+    enabled: canRead,
+    queryFn: () => apiFetch<{ items: ProductView[] }>('/catalog/products'),
+  });
+
+  const packagesQuery = useQuery({
+    queryKey: ['catalog', 'packages', selectedProductId],
+    enabled: canRead && Boolean(selectedProductId),
+    queryFn: () => apiFetch<{ items: PackageView[] }>(`/catalog/packages?productId=${selectedProductId}`),
+  });
+
+  const seedMutation = useMutation({
+    mutationFn: () => apiFetch('/catalog/seed', { method: 'POST' }),
+    onSuccess: () => {
+      setActionError(null);
+      void queryClient.invalidateQueries({ queryKey: ['catalog'] });
+    },
+    onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Seed failed'),
+  });
+
+  const deleteCategoryMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/catalog/categories/${id}`, { method: 'DELETE' }),
+    onSuccess: (_data, id) => {
+      setActionError(null);
+      if (selectedCategoryId === id) setSelectedCategoryId(null);
+      void queryClient.invalidateQueries({ queryKey: ['catalog'] });
+    },
+    onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Delete failed'),
+  });
+
+  const deleteProductMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/catalog/products/${id}`, { method: 'DELETE' }),
+    onSuccess: (_data, id) => {
+      setActionError(null);
+      if (selectedProductId === id) setSelectedProductId(null);
+      void queryClient.invalidateQueries({ queryKey: ['catalog'] });
+    },
+    onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Delete failed'),
+  });
+
+  const deletePackageMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/catalog/packages/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setActionError(null);
+      void queryClient.invalidateQueries({ queryKey: ['catalog', 'packages'] });
+    },
+    onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Delete failed'),
+  });
+
+  const categories = useMemo(() => categoriesQuery.data?.items ?? [], [categoriesQuery.data]);
+  const products = useMemo(() => productsQuery.data?.items ?? [], [productsQuery.data]);
+
+  const filteredProducts = useMemo(() => {
+    if (!selectedCategoryId) return products;
+    return products.filter((p) => p.categoryId === selectedCategoryId);
+  }, [products, selectedCategoryId]);
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.id === selectedProductId) ?? null,
+    [products, selectedProductId],
+  );
+
+  if (!canRead) {
+    return <AccessDenied requiredPermission={Permission.DASHBOARD_VIEW} />;
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-ink">Product catalog</h1>
+          <p className="mt-1 text-sm text-muted">
+            Configure categories, custom Telegram emojis, dynamic FSM input schemas, and USDT
+            packages.
+          </p>
+        </div>
+
+        {canManage && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={seedMutation.isPending}
+              onClick={() => seedMutation.mutate()}
+            >
+              <Sprout className="h-4 w-4" />
+              {seedMutation.isPending ? 'Seeding...' : 'Seed default taxonomy'}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setEditingCategory(null);
+                setCatModalOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              New category
+            </Button>
+            <Button
+              onClick={() => {
+                setEditingProduct(null);
+                setProdModalOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              New product
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {actionError && (
+        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700">
+          {actionError}
+        </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-12">
+        <Card className="lg:col-span-3">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="text-sm">Categories ({categories.length})</CardTitle>
+            {selectedCategoryId && (
+              <button
+                type="button"
+                className="text-xs text-cobalt hover:underline"
+                onClick={() => setSelectedCategoryId(null)}
+              >
+                Show all
+              </button>
+            )}
+          </CardHeader>
+          <CardContent className="space-y-1 p-2">
+            {categories.map((cat) => (
+              <div
+                key={cat.id}
+                className={cn(
+                  'flex items-center justify-between rounded-md px-2.5 py-2 text-xs',
+                  selectedCategoryId === cat.id
+                    ? 'bg-blue-50 text-cobalt font-medium'
+                    : 'hover:bg-slate-50 text-ink',
+                )}
+              >
+                <button
+                  type="button"
+                  className="flex flex-1 items-center gap-2 text-left"
+                  onClick={() => setSelectedCategoryId(cat.id)}
+                >
+                  <span>{cat.fallbackEmoji}</span>
+                  <span className="truncate">{cat.parentId ? `↳ ${cat.name}` : cat.name}</span>
+                </button>
+                {canManage && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Edit ${cat.name}`}
+                      onClick={() => {
+                        setEditingCategory(cat);
+                        setCatModalOpen(true);
+                      }}
+                      className="rounded p-1 text-muted hover:text-ink"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${cat.name}`}
+                      onClick={() => deleteCategoryMutation.mutate(cat.id)}
+                      className="rounded p-1 text-muted hover:text-red-600"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-4">
+          <CardHeader>
+            <CardTitle className="text-sm">Products ({filteredProducts.length})</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 p-3">
+            {filteredProducts.map((prod) => (
+              <div
+                key={prod.id}
+                className={cn(
+                  'rounded-md border p-3 transition-colors',
+                  selectedProductId === prod.id
+                    ? 'border-cobalt bg-blue-50/40'
+                    : 'border-border bg-white hover:bg-slate-50/60',
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    className="flex-1 text-left"
+                    onClick={() => setSelectedProductId(prod.id)}
+                  >
+                    <p className="text-sm font-medium text-ink">
+                      {prod.fallbackEmoji} {prod.name}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <Badge variant="info">{prod.fulfillmentMode}</Badge>
+                      <Badge variant="default">{prod.productType}</Badge>
+                      {prod.inputSchema.length > 0 && (
+                        <Badge variant="warning">{prod.inputSchema.length} steps</Badge>
+                      )}
+                    </div>
+                  </button>
+                  {canManage && (
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Edit ${prod.name}`}
+                        onClick={() => {
+                          setEditingProduct(prod);
+                          setProdModalOpen(true);
+                        }}
+                        className="rounded p-1 text-muted hover:text-ink"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${prod.name}`}
+                        onClick={() => deleteProductMutation.mutate(prod.id)}
+                        className="rounded p-1 text-muted hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-5">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="text-sm">
+              {selectedProduct ? `Packages — ${selectedProduct.name}` : 'Select a product'}
+            </CardTitle>
+            {canManage && selectedProduct && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditingPackage(null);
+                  setPkgModalOpen(true);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add package
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent className="p-0">
+            {!selectedProduct ? (
+              <p className="p-5 text-xs text-muted">
+                Choose a product from the center column to view or configure its USDT packages.
+              </p>
+            ) : packagesQuery.isLoading ? (
+              <p className="p-5 text-xs text-muted">Loading packages...</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Package</TableHead>
+                    <TableHead>Price (USDT)</TableHead>
+                    <TableHead>Cost (USDT)</TableHead>
+                    <TableHead>Qty</TableHead>
+                    {canManage && <TableHead>Actions</TableHead>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(packagesQuery.data?.items ?? []).map((pkg) => (
+                    <TableRow key={pkg.id}>
+                      <TableCell>
+                        <p className="text-xs font-medium text-ink">
+                          {pkg.fallbackEmoji} {pkg.name}
+                        </p>
+                        {pkg.regionLabel && (
+                          <span className="text-[11px] text-muted">{pkg.regionLabel}</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs tabular-nums">{pkg.price}</TableCell>
+                      <TableCell className="font-mono text-xs tabular-nums text-muted">
+                        {pkg.costPrice}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs tabular-nums">
+                        {pkg.minQuantity}–{pkg.maxQuantity}
+                      </TableCell>
+                      {canManage && (
+                        <TableCell>
+                          <div className="flex gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setEditingPackage(pkg);
+                                setPkgModalOpen(true);
+                              }}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => deletePackageMutation.mutate(pkg.id)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-red-600" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <CategoryModal
+        open={catModalOpen}
+        onOpenChange={setCatModalOpen}
+        categories={categories}
+        editing={editingCategory}
+        onSaved={() => void queryClient.invalidateQueries({ queryKey: ['catalog'] })}
+      />
+
+      <ProductModal
+        open={prodModalOpen}
+        onOpenChange={setProdModalOpen}
+        categories={categories}
+        defaultCategoryId={selectedCategoryId ?? undefined}
+        editing={editingProduct}
+        onSaved={() => void queryClient.invalidateQueries({ queryKey: ['catalog'] })}
+      />
+
+      {selectedProduct && (
+        <PackageModal
+          open={pkgModalOpen}
+          onOpenChange={setPkgModalOpen}
+          productId={selectedProduct.id}
+          fulfillmentMode={selectedProduct.fulfillmentMode}
+          editing={editingPackage}
+          onSaved={() => void queryClient.invalidateQueries({ queryKey: ['catalog', 'packages'] })}
+        />
+      )}
+    </div>
+  );
+}

@@ -594,33 +594,33 @@ git commit -m "feat(admin): add staff management, audit logs viewer, and system 
 - Consumes: `apiFetch`, `usePermissions`, `@dsdukan/shared` (`Permission`, `ProductType`, `FulfillmentMode`, `InputFieldType`, `createCategorySchema`, `createProductSchema`, `createPackageSchema`)
 - Produces: Complete `/catalog` management interface + full monorepo Phase 1 Verification Gate pass.
 
-- [ ] **Step 1: Write failing tests for `InputSchemaBuilder` and `PackageModal` fulfillment mode locking**
+- [x] **Step 1: Write failing tests for `InputSchemaBuilder` and `PackageModal` fulfillment mode locking**
 
 Test assertions:
 - Entering an invalid regex `"[bad"` into `InputSchemaBuilder` surfaces an inline validation error and prevents submission.
 - When parent product has `fulfillmentMode: FulfillmentMode.MANUAL_GROUP`, `PackageModal` locks `maxQuantity` to `1` (disabled input).
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/admin test -- catalog-builder.spec.tsx`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement `/catalog` workspace, Emoji previewer, `InputSchemaBuilder`, and `PackageModal`**
+- [x] **Step 3: Implement `/catalog` workspace, Emoji previewer, `InputSchemaBuilder`, and `PackageModal`**
 
 - Left pane: Nested Category tree + New/Edit Category modal with `customEmojiId` + Unicode `fallbackEmoji` live preview badge + `"Seed 24-Product Taxonomy"` button.
 - Center/Right pane: Product table & Product modal (`productType`, `fulfillmentMode`, `referralCommissionEnabled`, `apiProviderConfig.supportsNicknameCheck`, and `InputSchemaBuilder` allowing add/remove/reorder steps, `isSensitive` toggle, and live regex sample tester) + Package `USDT` `price` / `costPrice` / `regionLabel` / `maxQuantity` table & modal.
 
-- [ ] **Step 4: Run catalog builder tests**
+- [x] **Step 4: Run catalog builder tests**
 
 Run: `pnpm --filter @dsdukan/admin test -- catalog-builder.spec.tsx`
 Expected: PASS.
 
-- [ ] **Step 5: Run Full Phase 1 Verification Gate across all workspaces**
+- [x] **Step 5: Run Full Phase 1 Verification Gate across all workspaces**
 
 Run: `pnpm turbo run lint typecheck test build`
 Expected: All `@dsdukan/shared`, `@dsdukan/api`, and `@dsdukan/admin` suites, type checks, lint checks, and production builds exit `0` with zero failures.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/admin
