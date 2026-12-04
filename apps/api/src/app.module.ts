@@ -9,6 +9,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { HealthModule } from './modules/health/health.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { ReferralsModule } from './modules/referrals/referrals.module';
 import { SettingsModule } from './modules/settings/settings.module';
@@ -38,6 +39,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     }),
     CryptoModule,
     RedisModule,
+    NotificationsModule,
     AuditModule,
     StaffModule,
     AuthModule,

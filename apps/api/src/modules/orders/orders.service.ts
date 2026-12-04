@@ -26,7 +26,9 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
@@ -36,6 +38,8 @@ import { fromDecimal128, toDecimal128 } from '../../common/db/decimal128.util';
 import { AuditActorMeta, AuditService } from '../audit/audit.service';
 import { Package, PackageDocument } from '../catalog/schemas/package.schema';
 import { Product, ProductDocument } from '../catalog/schemas/product.schema';
+import { CUSTOMER_COPY } from '../notifications/customer-copy';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ReferralsService } from '../referrals/referrals.service';
 import { SettingsService } from '../settings/settings.service';
 import { StaffService } from '../staff/staff.service';
@@ -244,6 +248,8 @@ function mapTimeline(entries: OrderTimelineEntry[] | undefined): OrderTimelineVi
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   constructor(
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
@@ -257,7 +263,23 @@ export class OrdersService {
     private readonly staffService: StaffService,
     private readonly aesGcmService: AesGcmService,
     private readonly auditService: AuditService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
+
+  private async enqueuePostCommitNotification(
+    contextLabel: string,
+    task: () => Promise<void>,
+  ): Promise<void> {
+    if (!this.notificationsService) {
+      return;
+    }
+    try {
+      await task();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Post-commit notification failed (${contextLabel}): ${message}`);
+    }
+  }
 
   private async executeTransactionWithRetry<T>(
     fn: (session: ClientSession) => Promise<T>,
@@ -697,10 +719,63 @@ export class OrdersService {
           order: orderView,
           deliveredItems,
           duplicateReplay: false,
+          referralCommission: comm,
         };
       });
 
-      return txResult;
+      if (!txResult.duplicateReplay && this.notificationsService) {
+        const notifications = this.notificationsService;
+        await this.enqueuePostCommitNotification(`order:${txResult.order.id}`, async () => {
+          await notifications.enqueueCustomerMessage({
+            chatId: user.telegramId,
+            html: CUSTOMER_COPY.orderReceiptDelivered({
+              orderCode: txResult.order.orderCode,
+              productName: product.name,
+              packageName: pkg.name,
+              quantity: dto.quantity,
+              totalAmount: txResult.order.totalAmount,
+              deliveredItems: txResult.deliveredItems,
+            }),
+            jobId: `ord_deliv_${txResult.order.id}`,
+            metadata: {
+              kind: 'ORDER_DELIVERED',
+              orderId: txResult.order.id,
+              userId: input.userId,
+            },
+          });
+
+          const comm = txResult.referralCommission;
+          if (comm?.referrerId && compareUsdt(comm.commissionAmount, '0.0000') > 0) {
+            const referrer = await this.userModel
+              .findById(comm.referrerId)
+              .select('telegramId walletBalance')
+              .lean()
+              .exec();
+            if (referrer?.telegramId) {
+              await notifications.enqueueCustomerMessage({
+                chatId: referrer.telegramId,
+                html: CUSTOMER_COPY.referralCommissionEarned({
+                  orderCode: txResult.order.orderCode,
+                  commissionAmount: comm.commissionAmount,
+                  newBalance: fromDecimal128(referrer.walletBalance),
+                }),
+                jobId: `ref_comm_${txResult.order.id}`,
+                metadata: {
+                  kind: 'REFERRAL_COMMISSION',
+                  orderId: txResult.order.id,
+                  userId: comm.referrerId,
+                },
+              });
+            }
+          }
+        });
+      }
+
+      return {
+        order: txResult.order,
+        deliveredItems: txResult.deliveredItems,
+        duplicateReplay: txResult.duplicateReplay,
+      };
     } catch (err: unknown) {
       if (isInsufficientStockError(err)) {
         await this.stockService.syncPackageStockCount(pkg._id.toString());
@@ -749,7 +824,7 @@ export class OrdersService {
       throw new ForbiddenException('Staff account is inactive or not found');
     }
 
-    const updatedOrder = await this.executeTransactionWithRetry(async (session) => {
+    const txResult = await this.executeTransactionWithRetry(async (session) => {
       const order = await this.orderModel.findById(orderId).session(session).exec();
       if (!order) {
         throw new NotFoundException('Order not found');
@@ -844,7 +919,7 @@ export class OrdersService {
       const nextStatus = isFullyRefunded ? OrderStatus.REFUNDED : OrderStatus.PARTIALLY_REFUNDED;
       const refundSeq = String(newRefundedQty);
 
-      await this.walletService.credit(
+      const refundCreditRes = await this.walletService.credit(
         {
           userId: order.userId.toString(),
           type: WalletTxType.REFUND_CREDIT,
@@ -932,10 +1007,72 @@ export class OrdersService {
         session,
       );
 
-      return updated;
+      return {
+        updated,
+        refundAmount,
+        buyerNewBalance: refundCreditRes.balanceAfter,
+        refundSeq,
+        clawbackAmount: clawbackRes.clawbackAmount,
+        referrerId: clawbackRes.referrerId,
+        isPartial: !isFullyRefunded,
+      };
     });
 
-    return this.toDetailView(updatedOrder);
+    if (this.notificationsService) {
+      const notifications = this.notificationsService;
+      const orderIdStr = txResult.updated._id.toString();
+      await this.enqueuePostCommitNotification(`refund:${orderIdStr}`, async () => {
+        const buyer = await this.userModel
+          .findById(txResult.updated.userId)
+          .select('telegramId')
+          .lean()
+          .exec();
+        if (buyer?.telegramId) {
+          await notifications.enqueueCustomerMessage({
+            chatId: buyer.telegramId,
+            html: CUSTOMER_COPY.orderRefunded({
+              orderCode: txResult.updated.orderCode,
+              refundAmount: txResult.refundAmount,
+              newBalance: txResult.buyerNewBalance,
+              reason: validatedDto.reason,
+              isPartial: txResult.isPartial,
+            }),
+            jobId: `ord_refund_${orderIdStr}_${txResult.refundSeq}`,
+            metadata: {
+              kind: 'ORDER_REFUNDED',
+              orderId: orderIdStr,
+              userId: txResult.updated.userId.toString(),
+            },
+          });
+        }
+
+        if (txResult.referrerId && compareUsdt(txResult.clawbackAmount, '0.0000') > 0) {
+          const referrer = await this.userModel
+            .findById(txResult.referrerId)
+            .select('telegramId walletBalance')
+            .lean()
+            .exec();
+          if (referrer?.telegramId) {
+            await notifications.enqueueCustomerMessage({
+              chatId: referrer.telegramId,
+              html: CUSTOMER_COPY.referralCommissionClawedBack({
+                orderCode: txResult.updated.orderCode,
+                clawbackAmount: txResult.clawbackAmount,
+                newBalance: fromDecimal128(referrer.walletBalance),
+              }),
+              jobId: `ref_clawback_${orderIdStr}_${txResult.refundSeq}`,
+              metadata: {
+                kind: 'REFERRAL_CLAWBACK',
+                orderId: orderIdStr,
+                userId: txResult.referrerId,
+              },
+            });
+          }
+        }
+      });
+    }
+
+    return this.toDetailView(txResult.updated);
   }
 
   /** Transitions an eligible non-refunded order to REJECTED_NO_REFUND (FINANCE / MANAGER / SUPER_ADMIN only). */
@@ -1022,6 +1159,33 @@ export class OrdersService {
 
       return updated;
     });
+
+    if (this.notificationsService) {
+      const notifications = this.notificationsService;
+      const orderIdStr = updatedOrder._id.toString();
+      await this.enqueuePostCommitNotification(`reject:${orderIdStr}`, async () => {
+        const buyer = await this.userModel
+          .findById(updatedOrder.userId)
+          .select('telegramId')
+          .lean()
+          .exec();
+        if (buyer?.telegramId) {
+          await notifications.enqueueCustomerMessage({
+            chatId: buyer.telegramId,
+            html: CUSTOMER_COPY.orderRejectedNoRefund({
+              orderCode: updatedOrder.orderCode,
+              reason,
+            }),
+            jobId: `ord_reject_${orderIdStr}`,
+            metadata: {
+              kind: 'ORDER_REJECTED_NO_REFUND',
+              orderId: orderIdStr,
+              userId: updatedOrder.userId.toString(),
+            },
+          });
+        }
+      });
+    }
 
     return this.toDetailView(updatedOrder);
   }

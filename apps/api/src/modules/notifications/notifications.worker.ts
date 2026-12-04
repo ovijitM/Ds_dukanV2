@@ -1,0 +1,157 @@
+import {
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Worker } from 'bullmq';
+import { Api } from 'grammy';
+import { BullMqNotificationTransport } from './notifications.service';
+import {
+  CUSTOMER_BOT_ID,
+  NOTIFICATION_TRANSPORT,
+  NotificationTransport,
+  parseRedisConnectionOptions,
+  TelegramNotificationJobData,
+} from './notifications.types';
+import {
+  editHtmlWithEmojiFallback,
+  extractTelegramErrorInfo,
+  sendHtmlWithEmojiFallback,
+  TelegramHtmlApi,
+} from './telegram-html.util';
+
+@Injectable()
+export class NotificationsWorker implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(NotificationsWorker.name);
+  private readonly workers = new Map<string, Worker<TelegramNotificationJobData>>();
+  private readonly apis = new Map<string, Api>();
+  private readonly tokenResolvers = new Map<string, () => string | undefined>();
+
+  constructor(
+    private readonly configService: ConfigService,
+    @Optional()
+    @Inject(NOTIFICATION_TRANSPORT)
+    private readonly transport?: NotificationTransport,
+  ) {}
+
+  onModuleInit(): void {
+    if (this.configService.get<string>('NODE_ENV') === 'test') {
+      return;
+    }
+    this.ensureWorkerForBot(CUSTOMER_BOT_ID);
+  }
+
+  /** Registers a dynamic token lookup for an Order Bot queue in later phases. */
+  registerBotTokenResolver(botId: string, resolver: () => string | undefined): void {
+    this.tokenResolvers.set(botId.trim(), resolver);
+  }
+
+  /** Starts (or returns) the per-bot rate-limited BullMQ worker for `tg-notify-<botId>`. */
+  ensureWorkerForBot(botId: string): Worker<TelegramNotificationJobData> {
+    const queueName = BullMqNotificationTransport.queueNameForBot(botId);
+    const existing = this.workers.get(queueName);
+    if (existing) {
+      return existing;
+    }
+
+    const connection = parseRedisConnectionOptions(
+      this.configService.get<string>('REDIS_URL', 'redis://127.0.0.1:6379'),
+    );
+    const worker = new Worker<TelegramNotificationJobData>(
+      queueName,
+      async (job) => this.dispatchJob(job),
+      BullMqNotificationTransport.workerOptions(connection),
+    );
+
+    worker.on('failed', (job, err) => {
+      this.logger.warn(
+        `Notification job failed queue=${queueName} jobId=${job?.id ?? 'unknown'}: ${err.message}`,
+      );
+    });
+    worker.on('error', (err) => {
+      this.logger.error(`BullMQ worker error queue=${queueName}: ${err.message}`);
+    });
+
+    this.workers.set(queueName, worker);
+    return worker;
+  }
+
+  private resolveApiForBot(botId: string): TelegramHtmlApi {
+    const token =
+      botId === CUSTOMER_BOT_ID
+        ? this.configService.get<string>('CUSTOMER_BOT_TOKEN')?.trim()
+        : this.tokenResolvers.get(botId)?.()?.trim();
+
+    if (!token) {
+      throw new Error(`No Telegram bot token configured for botId="${botId}"`);
+    }
+
+    const cacheKey = `${botId}:${token}`;
+    let api = this.apis.get(cacheKey);
+    if (!api) {
+      api = new Api(token);
+      this.apis.set(cacheKey, api);
+    }
+    return api;
+  }
+
+  /** Sends or edits a queued HTML Telegram notification with 400 emoji fallback, 403 skip, and 429 pacing. */
+  async dispatchJob(
+    job: { id?: string; data: TelegramNotificationJobData },
+    apiOverride?: TelegramHtmlApi,
+  ): Promise<void> {
+    const { botId, chatId, html, action, messageId, extra } = job.data;
+    const api = apiOverride ?? this.resolveApiForBot(botId);
+
+    try {
+      if (action === 'editMessageText' && typeof messageId === 'number') {
+        await editHtmlWithEmojiFallback(api, chatId, messageId, html, extra);
+      } else {
+        await sendHtmlWithEmojiFallback(api, chatId, html, extra);
+      }
+    } catch (err: unknown) {
+      const info = extractTelegramErrorInfo(err);
+
+      const isPermanentSkip =
+        info.errorCode === 403 ||
+        (info.errorCode === 400 && /chat not found|user is deactivated/i.test(info.description));
+      if (isPermanentSkip) {
+        this.logger.warn(
+          `Skipping non-retryable Telegram notification bot=${botId} chatId=${chatId} jobId=${job.id ?? 'n/a'}: ${info.errorCode} ${info.description}`,
+        );
+        return;
+      }
+
+      if (info.errorCode === 429) {
+        const descMatch = info.description.match(/retry after\s+(\d+)/i);
+        const retryAfterSec =
+          info.retryAfterSeconds ?? (descMatch ? Number(descMatch[1]) : 5);
+        const retryAfterMs = Math.max(1000, Math.ceil((retryAfterSec || 5) * 1000));
+
+        this.logger.warn(
+          `Telegram 429 rate limit on bot=${botId} jobId=${job.id ?? 'n/a'}; throttling queue for ${retryAfterMs}ms`,
+        );
+        if (this.transport?.rateLimitBot) {
+          await this.transport.rateLimitBot(botId, retryAfterMs);
+        }
+        throw Worker.RateLimitError();
+      }
+
+      this.logger.error(
+        `Telegram notification dispatch error bot=${botId} chatId=${chatId} jobId=${job.id ?? 'n/a'}: ${info.errorCode ?? 'ERR'} ${info.description || (err instanceof Error ? err.message : String(err))}`,
+      );
+      throw err;
+    }
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    const activeWorkers = Array.from(this.workers.values());
+    this.workers.clear();
+    this.apis.clear();
+    await Promise.allSettled(activeWorkers.map((worker) => worker.close()));
+  }
+}

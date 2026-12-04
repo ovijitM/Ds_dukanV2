@@ -13,12 +13,16 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, FilterQuery, Model, Types } from 'mongoose';
 import { fromDecimal128, toDecimal128 } from '../../common/db/decimal128.util';
 import { AuditActorMeta, AuditService } from '../audit/audit.service';
+import { CUSTOMER_COPY } from '../notifications/customer-copy';
+import { NotificationsService } from '../notifications/notifications.service';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import {
   WalletTransaction,
@@ -163,6 +167,8 @@ function isDuplicateKeyError(err: unknown): boolean {
 
 @Injectable()
 export class WalletService {
+  private readonly logger = new Logger(WalletService.name);
+
   constructor(
     @InjectModel(WalletTransaction.name)
     private readonly walletTxModel: Model<WalletTransactionDocument>,
@@ -171,6 +177,8 @@ export class WalletService {
     @InjectConnection()
     private readonly connection: Connection,
     private readonly auditService: AuditService,
+    @Optional()
+    private readonly notificationsService?: NotificationsService,
   ) {}
 
   /** Maps a WalletTransaction Mongoose document to an immutable ledger DTO with 4-decimal USDT strings. */
@@ -428,9 +436,11 @@ export class WalletService {
       const session = await this.connection.startSession();
       try {
         let txResult: { userBalance: string; transaction: WalletTxView } | null = null;
+        let isNewlyCreated = false;
 
         await session.withTransaction(async () => {
           txResult = null;
+          isNewlyCreated = false;
           const existingResult = await this.findExistingAdminAdjustment(
             dto,
             idempotencyKey,
@@ -498,12 +508,50 @@ export class WalletService {
             userBalance: mutationResult.balanceAfter,
             transaction: mutationResult.tx,
           };
+          isNewlyCreated = true;
         });
 
         if (!txResult) {
           throw new Error('Wallet adjustment transaction produced no result');
         }
-        return txResult;
+
+        const committedResult = txResult as { userBalance: string; transaction: WalletTxView };
+        if (isNewlyCreated && this.notificationsService) {
+          try {
+            const user = await this.userModel
+              .findById(dto.userId)
+              .select('telegramId')
+              .lean()
+              .exec();
+            if (user?.telegramId) {
+              const positiveAmount = committedResult.transaction.amount.replace(/^-/, '');
+              await this.notificationsService.enqueueCustomerMessage({
+                chatId: user.telegramId,
+                html: CUSTOMER_COPY.adminWalletAdjusted({
+                  direction: dto.direction,
+                  amount: positiveAmount,
+                  balanceAfter: committedResult.userBalance,
+                  note,
+                  txCode: committedResult.transaction.txCode,
+                }),
+                jobId: `wallet_adj_${committedResult.transaction.id}`,
+                metadata: {
+                  kind: committedResult.transaction.type,
+                  userId: dto.userId,
+                  txId: committedResult.transaction.id,
+                },
+              });
+            }
+          } catch (notifyErr: unknown) {
+            const message =
+              notifyErr instanceof Error ? notifyErr.message : String(notifyErr);
+            this.logger.warn(
+              `Post-commit notification failed (wallet:${committedResult.transaction.id}): ${message}`,
+            );
+          }
+        }
+
+        return committedResult;
       } catch (err: unknown) {
         if (isDuplicateKeyError(err)) {
           const raceExisting = await this.findExistingAdminAdjustment(dto, idempotencyKey);

@@ -5,6 +5,7 @@
   "scripts": {
     "build": "nest build",
     "start": "node dist/main.js",
+    "start:worker": "node dist/worker.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src test",
     "test": "vitest run"
@@ -18,8 +19,10 @@
     "@nestjs/mongoose": "^11.0.1",
     "@nestjs/platform-fastify": "^11.0.10",
     "argon2": "^0.41.1",
+    "bullmq": "^6.7.12",
     "decimal.js": "^10.5.0",
     "fastify": "^5.2.0",
+    "grammy": "^1.48.0",
     "ioredis": "^5.5.0",
     "jose": "^6.0.8",
     "mongoose": "^8.10.0",
