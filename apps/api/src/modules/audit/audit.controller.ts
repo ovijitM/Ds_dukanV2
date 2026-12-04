@@ -1,11 +1,17 @@
-import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
+import { Permission } from '@dsdukan/shared';
+import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { JwtCookieAuthGuard } from '../../common/auth/jwt-cookie-auth.guard';
+import { PermissionsGuard } from '../../common/auth/permissions.guard';
+import { RequirePermissions } from '../../common/auth/require-permissions.decorator';
 import { AuditPageResult, AuditService } from './audit.service';
 
 @Controller('audit-logs')
+@UseGuards(JwtCookieAuthGuard, PermissionsGuard)
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}
 
   @Get()
+  @RequirePermissions(Permission.AUDIT_VIEW)
   async findAll(
     @Query('module') module?: string,
     @Query('staffEmail') staffEmail?: string,

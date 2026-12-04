@@ -85,7 +85,9 @@ export async function createTestApiApp(options?: TestApiOptions): Promise<TestAp
   }
 
   const moduleRef = await moduleBuilder.compile();
-  const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(
+    new FastifyAdapter({ trustProxy: true }),
+  );
   await configureApiApp(app);
   await app.init();
   await app.getHttpAdapter().getInstance().ready();

@@ -360,7 +360,7 @@ git commit -m "feat(api): implement append-only audit logs and staff_users modul
     - `POST /api/v1/auth/totp/setup` -> `{ secret, otpauthUrl }`
     - `POST /api/v1/auth/totp/enable` -> verifies 6-digit code, saves `totpSecretEncrypted`, sets `isTotpEnabled: true`
 
-- [ ] **Step 1: Write failing e2e tests covering Auth, TOTP, RBAC, Login Rate Limit, and Review Focus #4**
+- [x] **Step 1: Write failing e2e tests covering Auth, TOTP, RBAC, Login Rate Limit, and Review Focus #4**
 
 Test assertions in `apps/api/test/auth-rbac.e2e-spec.ts`:
 1. Valid email+password sets `httpOnly`, `SameSite=Lax` `ds_access` and `ds_refresh` cookies and returns staff profile.
@@ -370,23 +370,23 @@ Test assertions in `apps/api/test/auth-rbac.e2e-spec.ts`:
 5. 5 consecutive invalid login attempts trigger `429 Too Many Requests` from Redis rate limiter.
 6. Enabling TOTP 2FA requires `verify-totp` step on subsequent logins; `POST /api/v1/staff/:id/reset-totp` by `SUPER_ADMIN` disables 2FA and writes an audit record.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/api test -- auth-rbac.e2e-spec.ts`
 Expected: FAIL (`404` / missing `AuthModule`).
 
-- [ ] **Step 3: Implement `AuthModule`, Guards, Decorators, and wire `@RequirePermissions` on Staff & Audit controllers**
+- [x] **Step 3: Implement `AuthModule`, Guards, Decorators, and wire `@RequirePermissions` on Staff & Audit controllers**
 
 - Refresh tokens use a random `familyId` + `jti` stored as SHA-256 hash in Redis (`auth:refresh:<familyId>`) with 7d TTL; mismatch on `jti` deletes the family key (`replay detected`).
 - `JwtCookieAuthGuard` verifies `ds_access` cookie JWT AND checks live `staff.isActive === true` via `StaffService.findById` (or short-lived Redis status cache invalidated on `StaffService.update`).
 - `PermissionsGuard` merges `ROLE_PERMISSIONS[staff.role]` with `staff.customPermissions`.
 
-- [ ] **Step 4: Run tests to verify pass**
+- [x] **Step 4: Run tests to verify pass**
 
 Run: `pnpm --filter @dsdukan/api test -- auth-rbac.e2e-spec.ts`
 Expected: PASS across all 6 security/RBAC scenarios.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/common/auth apps/api/src/modules/auth apps/api/src/modules/staff apps/api/src/modules/audit apps/api/src/app.module.ts apps/api/test/auth-rbac.e2e-spec.ts

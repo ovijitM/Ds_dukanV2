@@ -6,6 +6,7 @@ import { CryptoModule } from './common/crypto/crypto.module';
 import { ReplicaSetCheckService } from './common/db/replica-set-check.service';
 import { RedisModule } from './common/redis/redis.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { StaffModule } from './modules/staff/staff.module';
 
@@ -32,6 +33,7 @@ import { StaffModule } from './modules/staff/staff.module';
     RedisModule,
     AuditModule,
     StaffModule,
+    AuthModule,
     HealthModule,
   ],
   providers: [ReplicaSetCheckService],
