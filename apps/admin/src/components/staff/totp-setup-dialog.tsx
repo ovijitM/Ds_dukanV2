@@ -85,14 +85,14 @@ export function TotpSetupDialog({ open, onOpenChange }: TotpSetupDialogProps) {
       ) : (
         <form onSubmit={handleEnable} className="space-y-4">
           {error && (
-            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            <div className="rounded-xl border border-rose-500/30 bg-rose-950/40 px-3 py-2 text-xs text-rose-300">
               {error}
             </div>
           )}
 
           {setupData ? (
             <>
-              <div className="space-y-2 rounded-md border border-border bg-slate-50 p-3">
+              <div className="space-y-2 rounded-xl border border-border bg-[#0B1120] p-3">
                 <p className="text-xs font-medium text-ink">Manual Base32 setup key</p>
                 <p className="select-all break-all font-mono text-xs text-ink">{setupData.secret}</p>
                 <p className="text-[11px] text-muted">

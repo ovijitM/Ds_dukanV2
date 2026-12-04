@@ -66,15 +66,22 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas px-4">
+    <main className="flex min-h-screen items-center justify-center bg-canvas bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.14),_transparent_55%)] px-4">
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-rail text-white">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 text-white shadow-[0_0_24px_-6px_rgba(34,211,238,0.65)]">
             <ShieldCheck className="h-5 w-5" />
           </span>
           <div>
-            <h1 className="text-lg font-semibold text-ink">DSDukan Operations Desk</h1>
-            <p className="text-xs text-muted">Authorized staff authentication</p>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-semibold tracking-tight text-ink">DSDukan Pro</h1>
+              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+                OPS
+              </span>
+            </div>
+            <p className="text-xs text-muted">
+              Telegram Commerce Hub · Authorized staff authentication
+            </p>
           </div>
         </div>
 
@@ -86,7 +93,7 @@ export default function LoginPage() {
             {serverError && (
               <div
                 role="alert"
-                className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                className="mb-4 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3 py-2 text-xs text-rose-300"
               >
                 {serverError}
               </div>
@@ -106,7 +113,7 @@ export default function LoginPage() {
                     {...loginForm.register('email')}
                   />
                   {loginForm.formState.errors.email && (
-                    <p className="mt-1 text-xs text-red-600">
+                    <p className="mt-1 text-xs text-rose-400">
                       {loginForm.formState.errors.email.message}
                     </p>
                   )}
@@ -123,7 +130,7 @@ export default function LoginPage() {
                     {...loginForm.register('password')}
                   />
                   {loginForm.formState.errors.password && (
-                    <p className="mt-1 text-xs text-red-600">
+                    <p className="mt-1 text-xs text-rose-400">
                       {loginForm.formState.errors.password.message}
                     </p>
                   )}
@@ -155,7 +162,7 @@ export default function LoginPage() {
                     {...totpForm.register('code')}
                   />
                   {totpForm.formState.errors.code && (
-                    <p className="mt-1 text-xs text-red-600">
+                    <p className="mt-1 text-xs text-rose-400">
                       {totpForm.formState.errors.code.message}
                     </p>
                   )}

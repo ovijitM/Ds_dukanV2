@@ -131,12 +131,12 @@ export default function SettingsPage() {
           className="space-y-5"
         >
           {serverError && (
-            <div className="rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700">
+            <div className="rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-2.5 text-xs text-rose-300">
               {serverError}
             </div>
           )}
           {savedNotice && (
-            <div className="rounded-md border border-green-200 bg-green-50 px-4 py-2.5 text-xs text-green-800">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-300">
               Settings saved
             </div>
           )}
@@ -146,7 +146,7 @@ export default function SettingsPage() {
               <CardTitle>Storefront availability</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center justify-between rounded-md border border-border bg-slate-50 px-3 py-2.5">
+              <div className="flex items-center justify-between rounded-xl border border-border bg-[#0B1120] px-3.5 py-3">
                 <div>
                   <p className="text-xs font-medium text-ink">Maintenance mode</p>
                   <p className="text-[11px] text-muted">
@@ -194,7 +194,7 @@ export default function SettingsPage() {
                   {...form.register('minDepositUsdt')}
                 />
                 {form.formState.errors.minDepositUsdt && (
-                  <p className="mt-1 text-xs text-red-600">
+                  <p className="mt-1 text-xs text-rose-400">
                     {form.formState.errors.minDepositUsdt.message}
                   </p>
                 )}
@@ -253,7 +253,7 @@ export default function SettingsPage() {
                   {...form.register('bep20ReceivingAddress')}
                 />
                 {form.formState.errors.bep20ReceivingAddress && (
-                  <p className="mt-1 text-xs text-red-600">
+                  <p className="mt-1 text-xs text-rose-400">
                     {form.formState.errors.bep20ReceivingAddress.message}
                   </p>
                 )}

@@ -65,7 +65,7 @@ export function InputSchemaBuilder({ fields, onChange }: InputSchemaBuilderProps
   };
 
   return (
-    <div className="space-y-3 rounded-md border border-border bg-slate-50 p-3">
+    <div className="space-y-3 rounded-xl border border-border bg-[#0B1120] p-3">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-xs font-semibold text-ink">Customer input steps (FSM)</p>
@@ -92,7 +92,7 @@ export function InputSchemaBuilder({ fields, onChange }: InputSchemaBuilderProps
             return (
               <div
                 key={`${index}-${field.stepOrder}`}
-                className="space-y-3 rounded-md border border-border bg-white p-3"
+                className="space-y-3 rounded-xl border border-border bg-surface p-3"
               >
                 <div className="flex items-center justify-between">
                   <Badge variant="default">Step {index + 1}</Badge>
@@ -124,7 +124,7 @@ export function InputSchemaBuilder({ fields, onChange }: InputSchemaBuilderProps
                       onClick={() => removeField(index)}
                       aria-label={`Remove step ${index + 1}`}
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-red-600" />
+                      <Trash2 className="h-3.5 w-3.5 text-rose-400" />
                     </Button>
                   </div>
                 </div>
@@ -200,7 +200,7 @@ export function InputSchemaBuilder({ fields, onChange }: InputSchemaBuilderProps
                       onChange={(e) => updateField(index, { validationRegex: e.target.value })}
                     />
                     {!regexCheck.valid && (
-                      <p className="mt-1 text-[11px] text-red-600">
+                      <p className="mt-1 text-[11px] text-rose-400">
                         Invalid regular expression syntax
                       </p>
                     )}

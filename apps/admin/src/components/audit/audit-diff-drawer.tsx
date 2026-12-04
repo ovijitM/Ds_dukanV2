@@ -27,7 +27,7 @@ export function AuditDiffDrawer({ entry, onClose }: AuditDiffDrawerProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/40"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/75 backdrop-blur-sm"
       onClick={onClose}
     >
       <aside
@@ -35,7 +35,7 @@ export function AuditDiffDrawer({ entry, onClose }: AuditDiffDrawerProps) {
         aria-modal="true"
         aria-label="Audit diff inspection"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-2xl flex-col border-l border-border bg-surface shadow-xl"
+        className="flex h-full w-full max-w-2xl flex-col border-l border-border bg-surface shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div>
@@ -51,14 +51,14 @@ export function AuditDiffDrawer({ entry, onClose }: AuditDiffDrawerProps) {
             type="button"
             aria-label="Close drawer"
             onClick={onClose}
-            className="rounded p-1 text-muted hover:bg-slate-100 hover:text-ink"
+            className="rounded-lg p-1 text-muted transition-colors hover:bg-slate-800 hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          <div className="grid gap-3 rounded-md border border-border bg-slate-50 p-3 text-xs sm:grid-cols-2">
+          <div className="grid gap-3 rounded-xl border border-border bg-[#0B1120] p-3 text-xs sm:grid-cols-2">
             <div>
               <span className="text-muted">Target ID: </span>
               <span className="font-mono text-ink">{entry.targetId ?? '—'}</span>
@@ -72,7 +72,7 @@ export function AuditDiffDrawer({ entry, onClose }: AuditDiffDrawerProps) {
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <p className="mb-1.5 text-xs font-semibold text-ink">Before snapshot</p>
-              <pre className="max-h-[420px] overflow-auto rounded-md border border-border bg-slate-950 p-3 font-mono text-[11px] text-slate-200">
+              <pre className="max-h-[420px] overflow-auto rounded-xl border border-border bg-[#070B14] p-3 font-mono text-[11px] text-slate-200">
                 {entry.beforeSnapshot !== undefined
                   ? JSON.stringify(entry.beforeSnapshot, null, 2)
                   : 'null'}
@@ -81,7 +81,7 @@ export function AuditDiffDrawer({ entry, onClose }: AuditDiffDrawerProps) {
 
             <div>
               <p className="mb-1.5 text-xs font-semibold text-ink">After snapshot</p>
-              <pre className="max-h-[420px] overflow-auto rounded-md border border-border bg-slate-950 p-3 font-mono text-[11px] text-emerald-300">
+              <pre className="max-h-[420px] overflow-auto rounded-xl border border-border bg-[#070B14] p-3 font-mono text-[11px] text-emerald-300">
                 {entry.afterSnapshot !== undefined
                   ? JSON.stringify(entry.afterSnapshot, null, 2)
                   : 'null'}

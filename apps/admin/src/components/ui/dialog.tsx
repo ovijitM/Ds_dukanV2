@@ -34,7 +34,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
       onClick={() => onOpenChange(false)}
     >
       <div
@@ -43,7 +43,7 @@ export function Dialog({
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          'max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-lg border border-border bg-surface shadow-xl',
+          'max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-surface shadow-2xl',
           className,
         )}
       >
@@ -56,7 +56,7 @@ export function Dialog({
             type="button"
             aria-label="Close dialog"
             onClick={() => onOpenChange(false)}
-            className="rounded p-1 text-muted hover:bg-slate-100 hover:text-ink"
+            className="rounded-lg p-1 text-muted transition-colors hover:bg-slate-800 hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>

@@ -199,7 +199,7 @@ export function ProductModal({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+          <div className="rounded-xl border border-rose-500/30 bg-rose-950/40 px-3 py-2 text-xs text-rose-300">
             {error}
           </div>
         )}
@@ -325,7 +325,7 @@ export function ProductModal({
         </div>
 
         {fulfillmentMode === FulfillmentMode.AUTO_API && (
-          <div className="grid gap-3 rounded-md border border-border bg-blue-50/40 p-3 sm:grid-cols-3">
+          <div className="grid gap-3 rounded-xl border border-sky-500/25 bg-sky-950/20 p-3 sm:grid-cols-3">
             <div>
               <label htmlFor="api-key" className="mb-1 block text-xs font-medium text-ink">
                 API Provider Key
@@ -361,7 +361,7 @@ export function ProductModal({
 
         <InputSchemaBuilder fields={inputSchema} onChange={setInputSchema} />
 
-        <div className="flex flex-wrap gap-6 rounded-md border border-border bg-slate-50 px-3 py-2.5">
+        <div className="flex flex-wrap gap-6 rounded-xl border border-border bg-[#0B1120] px-3 py-2.5">
           <label className="flex items-center gap-2 text-xs text-ink">
             <Switch
               aria-label="1% referral commission"

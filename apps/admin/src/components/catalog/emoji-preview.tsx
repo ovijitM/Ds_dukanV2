@@ -13,10 +13,10 @@ export function EmojiPreview({ customEmojiId, fallbackEmoji, label }: EmojiPrevi
     : safeFallback;
 
   return (
-    <div className="rounded-md border border-border bg-slate-50 p-3 text-xs">
+    <div className="rounded-xl border border-border bg-[#0B1120] p-3 text-xs">
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium text-ink">Bot preview</span>
-        <span className="rounded bg-white px-2 py-0.5 border border-border">
+        <span className="rounded-lg border border-border bg-surface px-2.5 py-0.5 text-ink">
           {safeFallback} {label || 'Item button'}
         </span>
       </div>

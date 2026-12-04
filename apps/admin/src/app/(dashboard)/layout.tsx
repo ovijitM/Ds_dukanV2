@@ -1,24 +1,116 @@
 'use client';
 
-import { LogOut, Shield } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { LogOut, RefreshCw, Shield } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Sidebar } from '@/components/layout/sidebar';
 import { TotpSetupDialog } from '@/components/staff/totp-setup-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { cn } from '@/lib/cn';
+
+interface HealthStatus {
+  status: string;
+  mongoReplicaSet: string;
+  redis: string;
+}
+
+const ROUTE_HEADERS: Array<{ prefix: string; title: string; subtitle: string }> = [
+  {
+    prefix: '/overview',
+    title: 'Operations Command Hub',
+    subtitle: 'Real-time store telemetry, catalog readiness, and ledger health',
+  },
+  {
+    prefix: '/catalog',
+    title: 'Product Catalog & Pricing',
+    subtitle: 'Categories, custom Telegram emojis, FSM schemas, and USDT packages',
+  },
+  {
+    prefix: '/staff',
+    title: 'Staff & Access Control',
+    subtitle: 'Role-based permissions, Telegram operator IDs, and refund caps',
+  },
+  {
+    prefix: '/audit-logs',
+    title: 'Audit Logs Trail',
+    subtitle: 'Immutable administrative ledger with before/after snapshots',
+  },
+  {
+    prefix: '/settings',
+    title: 'System Settings',
+    subtitle: 'Maintenance mode, USDT thresholds, payment IDs, and SLA timers',
+  },
+  {
+    prefix: '/users',
+    title: 'Customer Directory',
+    subtitle: 'Telegram user profiles, USDT wallets, and account controls',
+  },
+  {
+    prefix: '/stock',
+    title: 'Encrypted Stock Vault',
+    subtitle: 'Auto-stock inventory batches and delivery credentials',
+  },
+  {
+    prefix: '/orders',
+    title: 'Orders & Fulfillment',
+    subtitle: 'Live order queue, manual claims, and automated delivery tracking',
+  },
+];
+
+function resolvePageHeader(pathname: string): { title: string; subtitle: string } {
+  const match = ROUTE_HEADERS.find(
+    (entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`),
+  );
+  return (
+    match ?? {
+      title: 'DSDukan Pro Console',
+      subtitle: 'Telegram Commerce Operations Control Plane',
+    }
+  );
+}
+
+function getInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/[\s_]+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'OP';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+}
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { staff, isLoading, logout } = useAuth();
   const [totpOpen, setTotpOpen] = useState(false);
+
+  const healthQuery = useQuery({
+    queryKey: ['health'],
+    enabled: Boolean(staff),
+    queryFn: () => apiFetch<HealthStatus>('/health'),
+  });
 
   useEffect(() => {
     if (!isLoading && !staff) {
       router.replace('/login');
     }
   }, [isLoading, staff, router]);
+
+  const handleLogout = async () => {
+    await logout();
+    router.replace('/login');
+  };
+
+  const handleSync = () => {
+    void queryClient.invalidateQueries();
+    void healthQuery.refetch();
+  };
 
   if (isLoading || !staff) {
     return (
@@ -28,32 +120,72 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
+  const headerInfo = resolvePageHeader(pathname);
+  const statusSummary = {
+    mongoOk: healthQuery.data
+      ? healthQuery.data.status === 'ok'
+      : healthQuery.isError
+        ? false
+        : undefined,
+    redisOk: healthQuery.data
+      ? healthQuery.data.redis === 'ok'
+      : healthQuery.isError
+        ? false
+        : undefined,
+    telegramOk: healthQuery.data
+      ? healthQuery.data.status === 'ok'
+      : healthQuery.isError
+        ? false
+        : undefined,
+  };
+
   return (
-    <div className="flex min-h-screen bg-canvas">
-      <Sidebar />
+    <div className="flex min-h-screen bg-canvas text-ink">
+      <Sidebar statusSummary={statusSummary} onLogout={() => void handleLogout()} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b border-border bg-surface px-6">
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-medium text-ink">{staff.name}</span>
-            <Badge variant="info">{staff.role}</Badge>
-            <span className="hidden text-xs text-muted sm:inline">{staff.email}</span>
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-border bg-[#0B101D]/95 px-6 backdrop-blur">
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-semibold text-ink">{headerInfo.title}</h2>
+            <p className="hidden truncate text-xs text-muted md:block">{headerInfo.subtitle}</p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setTotpOpen(true)}>
-              <Shield className="h-3.5 w-3.5" />
-              {staff.isTotpEnabled ? '2FA active' : 'Setup 2FA'}
-            </Button>
+          <div className="flex items-center gap-2.5">
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
-              onClick={async () => {
-                await logout();
-                router.replace('/login');
-              }}
+              onClick={handleSync}
+              disabled={healthQuery.isFetching}
             >
+              <RefreshCw
+                className={cn('h-3.5 w-3.5 text-cyan-400', healthQuery.isFetching && 'animate-spin')}
+              />
+              <span className="hidden sm:inline">Real-time Sync</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              className={cn(
+                staff.isTotpEnabled &&
+                  'border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20',
+              )}
+              onClick={() => setTotpOpen(true)}
+            >
+              <Shield className="h-3.5 w-3.5" />
+              {staff.isTotpEnabled ? '2FA Active' : 'Setup 2FA'}
+            </Button>
+
+            <div className="hidden items-center gap-2 rounded-xl border border-border bg-[#0A0F1B] px-2.5 py-1 lg:flex">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 text-[10px] font-bold text-slate-950">
+                {getInitials(staff.name)}
+              </span>
+              <span className="text-xs font-medium text-ink">{staff.name}</span>
+              <Badge variant="info">{staff.role}</Badge>
+            </div>
+
+            <Button variant="ghost" size="sm" onClick={() => void handleLogout()}>
               <LogOut className="h-3.5 w-3.5" />
-              Sign out
+              <span className="hidden sm:inline">Sign out</span>
             </Button>
           </div>
         </header>

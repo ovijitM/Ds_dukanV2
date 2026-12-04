@@ -5,15 +5,16 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        canvas: '#F6F8FA',
-        surface: '#FFFFFF',
-        border: '#E2E8F0',
-        rail: '#0F172A',
-        ink: '#0F172A',
-        muted: '#475569',
+        canvas: '#090E1A',
+        rail: '#0C1220',
+        surface: '#111827',
+        surfaceElevated: '#161F33',
+        border: '#1F2A3F',
+        ink: '#F8FAFC',
+        muted: '#94A3B8',
         cobalt: {
-          DEFAULT: '#1D4ED8',
-          hover: '#1E40AF',
+          DEFAULT: '#22C55E',
+          hover: '#16A34A',
         },
       },
       fontFamily: {

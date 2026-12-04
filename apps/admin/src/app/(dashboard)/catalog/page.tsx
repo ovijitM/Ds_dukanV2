@@ -160,7 +160,7 @@ export default function CatalogPage() {
       </div>
 
       {actionError && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700">
+        <div className="rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-2.5 text-xs text-rose-300">
           {actionError}
         </div>
       )}
@@ -172,7 +172,7 @@ export default function CatalogPage() {
             {selectedCategoryId && (
               <button
                 type="button"
-                className="text-xs text-cobalt hover:underline"
+                className="text-xs text-emerald-400 hover:underline"
                 onClick={() => setSelectedCategoryId(null)}
               >
                 Show all
@@ -184,10 +184,10 @@ export default function CatalogPage() {
               <div
                 key={cat.id}
                 className={cn(
-                  'flex items-center justify-between rounded-md px-2.5 py-2 text-xs',
+                  'flex items-center justify-between rounded-xl border px-2.5 py-2 text-xs transition-colors',
                   selectedCategoryId === cat.id
-                    ? 'bg-blue-50 text-cobalt font-medium'
-                    : 'hover:bg-slate-50 text-ink',
+                    ? 'border-emerald-500/35 bg-emerald-500/10 font-medium text-emerald-400'
+                    : 'border-transparent text-slate-300 hover:bg-slate-800/60 hover:text-ink',
                 )}
               >
                 <button
@@ -207,7 +207,7 @@ export default function CatalogPage() {
                         setEditingCategory(cat);
                         setCatModalOpen(true);
                       }}
-                      className="rounded p-1 text-muted hover:text-ink"
+                      className="rounded-lg p-1 text-muted hover:bg-slate-800 hover:text-ink"
                     >
                       <Pencil className="h-3 w-3" />
                     </button>
@@ -215,7 +215,7 @@ export default function CatalogPage() {
                       type="button"
                       aria-label={`Delete ${cat.name}`}
                       onClick={() => deleteCategoryMutation.mutate(cat.id)}
-                      className="rounded p-1 text-muted hover:text-red-600"
+                      className="rounded-lg p-1 text-muted hover:bg-rose-500/15 hover:text-rose-400"
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -235,10 +235,10 @@ export default function CatalogPage() {
               <div
                 key={prod.id}
                 className={cn(
-                  'rounded-md border p-3 transition-colors',
+                  'rounded-xl border p-3 transition-colors',
                   selectedProductId === prod.id
-                    ? 'border-cobalt bg-blue-50/40'
-                    : 'border-border bg-white hover:bg-slate-50/60',
+                    ? 'border-emerald-500/40 bg-emerald-500/10'
+                    : 'border-border bg-[#0B1120] hover:bg-slate-800/60',
                 )}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -267,7 +267,7 @@ export default function CatalogPage() {
                           setEditingProduct(prod);
                           setProdModalOpen(true);
                         }}
-                        className="rounded p-1 text-muted hover:text-ink"
+                        className="rounded-lg p-1 text-muted hover:bg-slate-800 hover:text-ink"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -275,7 +275,7 @@ export default function CatalogPage() {
                         type="button"
                         aria-label={`Delete ${prod.name}`}
                         onClick={() => deleteProductMutation.mutate(prod.id)}
-                        className="rounded p-1 text-muted hover:text-red-600"
+                        className="rounded-lg p-1 text-muted hover:bg-rose-500/15 hover:text-rose-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -334,7 +334,9 @@ export default function CatalogPage() {
                           <span className="text-[11px] text-muted">{pkg.regionLabel}</span>
                         )}
                       </TableCell>
-                      <TableCell className="font-mono text-xs tabular-nums">{pkg.price}</TableCell>
+                      <TableCell className="font-mono text-xs tabular-nums text-emerald-400">
+                        {pkg.price}
+                      </TableCell>
                       <TableCell className="font-mono text-xs tabular-nums text-muted">
                         {pkg.costPrice}
                       </TableCell>
@@ -359,7 +361,7 @@ export default function CatalogPage() {
                               size="sm"
                               onClick={() => deletePackageMutation.mutate(pkg.id)}
                             >
-                              <Trash2 className="h-3.5 w-3.5 text-red-600" />
+                              <Trash2 className="h-3.5 w-3.5 text-rose-400" />
                             </Button>
                           </div>
                         </TableCell>
