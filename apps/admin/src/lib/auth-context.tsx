@@ -93,5 +93,10 @@ export function usePermissions() {
     [staff],
   );
 
-  return { can, role: staff?.role ?? null };
+  const canAny = useCallback(
+    (permissions: Permission[]): boolean => permissions.some((p) => can(p)),
+    [can],
+  );
+
+  return { can, canAny, role: staff?.role ?? null };
 }

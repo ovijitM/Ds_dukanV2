@@ -1,0 +1,261 @@
+import {
+  FulfillmentMode,
+  getEffectivePermissions,
+  Permission,
+  ProductType,
+  StaffRole,
+  StockItemStatus,
+} from '@dsdukan/shared';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import StockPage from '../src/app/(dashboard)/stock/page';
+import { AuthContext, StaffSession } from '../src/lib/auth-context';
+
+const AUTO_PRODUCT_ID = '507f1f77bcf86cd799439031';
+const MANUAL_PRODUCT_ID = '507f1f77bcf86cd799439032';
+const PACKAGE_ID = '507f1f77bcf86cd799439041';
+const STOCK_ID_1 = '507f1f77bcf86cd799439051';
+
+const mockProducts = [
+  {
+    id: AUTO_PRODUCT_ID,
+    categoryId: '507f1f77bcf86cd799439001',
+    name: 'Steam Gift Card',
+    slug: 'steam-gift-card',
+    description: 'Auto stock codes',
+    productType: ProductType.GIFT_CARD,
+    fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+    isActive: true,
+    sortOrder: 1,
+  },
+  {
+    id: MANUAL_PRODUCT_ID,
+    categoryId: '507f1f77bcf86cd799439001',
+    name: 'Manual Topup',
+    slug: 'manual-topup',
+    description: 'Manual fulfillment',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    isActive: true,
+    sortOrder: 2,
+  },
+];
+
+const mockPackages = [
+  {
+    id: PACKAGE_ID,
+    productId: AUTO_PRODUCT_ID,
+    name: 'Steam $10 Global',
+    customEmojiId: null,
+    fallbackEmoji: '🎮',
+    price: '9.8000',
+    costPrice: '9.1000',
+    apiPackageCode: null,
+    regionLabel: 'Global',
+    stockCountCached: 12,
+    minQuantity: 1,
+    maxQuantity: 10,
+    isActive: true,
+    sortOrder: 1,
+  },
+];
+
+const mockStockItems = [
+  {
+    id: STOCK_ID_1,
+    productId: AUTO_PRODUCT_ID,
+    packageId: PACKAGE_ID,
+    maskedPreview: 'STEAM-****-9911',
+    status: StockItemStatus.AVAILABLE,
+    orderId: null,
+    uploadedByStaffId: '507f1f77bcf86cd799439011',
+    assignedAt: null,
+    createdAt: '2026-12-04T10:00:00.000Z',
+  },
+];
+
+function renderStockPage(role: StaffRole, permissionsOverride?: Permission[]) {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const staff: StaffSession = {
+    id: '507f1f77bcf86cd799439011',
+    email: `${role.toLowerCase()}@dsdukan.local`,
+    name: role,
+    role,
+    telegramUserId: null,
+    operatorAutoRefundCap: null,
+    customPermissions: [],
+    permissions: permissionsOverride ?? getEffectivePermissions(role),
+    isTotpEnabled: false,
+    isActive: true,
+    lastLoginAt: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return render(
+    <QueryClientProvider client={qc}>
+      <AuthContext.Provider
+        value={{
+          staff,
+          isLoading: false,
+          refreshMe: vi.fn(),
+          setStaffSession: vi.fn(),
+          logout: vi.fn(),
+        }}
+      >
+        <StockPage />
+      </AuthContext.Provider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('/stock Encrypted Vault page', () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    cleanup();
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it('denies SUPPORT access without calling API', () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderStockPage(StaffRole.SUPPORT);
+    expect(screen.getByText(/Access denied/i)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('filters to AUTO_STOCK products, runs 2-step preview -> upload, and reveals secret when STOCK_VIEW_SECRET is granted', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/catalog/products')) {
+        return new Response(JSON.stringify({ items: mockProducts }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/catalog/packages')) {
+        return new Response(JSON.stringify({ items: mockPackages }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/stock/preview') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            totalLines: 4,
+            uniqueValidCount: 2,
+            duplicateInBatchCount: 1,
+            alreadyInVaultCount: 1,
+            duplicatesSample: ['STEAM-****-9911'],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/stock/upload') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            insertedCount: 2,
+            skippedDuplicatesCount: 2,
+            stockCountCached: 14,
+          }),
+          { status: 201, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes(`/stock/${STOCK_ID_1}/reveal`)) {
+        return new Response(
+          JSON.stringify({
+            id: STOCK_ID_1,
+            plaintext: 'STEAM-ABCD-EFGH-9911',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/v1/stock')) {
+        return new Response(
+          JSON.stringify({ items: mockStockItems, total: 1, page: 1, limit: 20 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderStockPage(StaffRole.MANAGER);
+
+    // Stock item masked preview renders
+    expect(await screen.findByText('STEAM-****-9911')).toBeInTheDocument();
+
+    // Only AUTO_STOCK product should appear in product filter options
+    const productSelect = screen.getByLabelText(/Filter by product/i);
+    expect(productSelect).toHaveTextContent('Steam Gift Card');
+    expect(productSelect).not.toHaveTextContent('Manual Topup');
+
+    // Reveal Secret is visible and fetches GET /stock/:id/reveal
+    const revealBtn = screen.getByRole('button', { name: /Reveal Secret/i });
+    fireEvent.click(revealBtn);
+    expect(await screen.findByText('STEAM-ABCD-EFGH-9911')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Close dialog/i }));
+
+    // Open Bulk Upload modal and execute 2-step preview -> upload
+    fireEvent.click(screen.getByRole('button', { name: /Bulk Upload/i }));
+
+    const linesInput = await screen.findByLabelText(/Credentials \/ codes/i);
+    fireEvent.change(linesInput, {
+      target: {
+        value: 'STEAM-1111-2222\nSTEAM-1111-2222\nSTEAM-3333-4444\nSTEAM-ABCD-EFGH-9911',
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Preview Batch/i }));
+
+    expect(await screen.findByText(/1 already in vault/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 duplicate in batch/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Upload/i }));
+
+    await waitFor(() => {
+      const uploadCall = fetchMock.mock.calls.find(
+        ([u, i]) => String(u).includes('/stock/upload') && i?.method === 'POST',
+      );
+      expect(uploadCall).toBeDefined();
+      const body = JSON.parse(String(uploadCall?.[1]?.body)) as Record<string, unknown>;
+      expect(body.packageId).toBe(PACKAGE_ID);
+      expect(String(body.rawText)).toContain('STEAM-1111-2222');
+    });
+  });
+
+  it('hides [Reveal Secret] when staff has STOCK_UPLOAD but lacks STOCK_VIEW_SECRET', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/catalog/products')) {
+        return new Response(JSON.stringify({ items: mockProducts }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/catalog/packages')) {
+        return new Response(JSON.stringify({ items: mockPackages }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/stock')) {
+        return new Response(
+          JSON.stringify({ items: mockStockItems, total: 1, page: 1, limit: 20 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderStockPage(StaffRole.OPERATOR, [Permission.STOCK_UPLOAD]);
+
+    expect(await screen.findByText('STEAM-****-9911')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Reveal Secret/i })).not.toBeInTheDocument();
+  });
+});

@@ -2,8 +2,11 @@ import { Permission } from '@dsdukan/shared';
 import {
   FileText,
   FolderTree,
+  KeyRound,
   LayoutDashboard,
   Settings,
+  ShoppingBag,
+  UserCheck,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -11,7 +14,8 @@ import {
 export interface NavItem {
   label: string;
   href: string;
-  permission: Permission;
+  permission?: Permission;
+  anyPermissions?: Permission[];
   icon: LucideIcon;
 }
 
@@ -23,10 +27,28 @@ export const NAV_ITEMS: NavItem[] = [
     icon: LayoutDashboard,
   },
   {
+    label: 'Orders',
+    href: '/orders',
+    permission: Permission.ORDERS_VIEW,
+    icon: ShoppingBag,
+  },
+  {
     label: 'Catalog',
     href: '/catalog',
     permission: Permission.CATALOG_MANAGE,
     icon: FolderTree,
+  },
+  {
+    label: 'Stock Vault',
+    href: '/stock',
+    permission: Permission.STOCK_UPLOAD,
+    icon: KeyRound,
+  },
+  {
+    label: 'Users',
+    href: '/users',
+    anyPermissions: [Permission.USERS_VIEW, Permission.WALLET_ADJUST_BALANCE],
+    icon: UserCheck,
   },
   {
     label: 'Staff',

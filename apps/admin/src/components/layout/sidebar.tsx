@@ -37,9 +37,15 @@ function statusDotClass(ok: boolean | undefined): string {
 export function Sidebar({ statusSummary, onLogout }: SidebarProps = {}) {
   const pathname = usePathname();
   const { staff } = useAuth();
-  const { can } = usePermissions();
+  const { can, canAny } = usePermissions();
 
-  const visibleItems = NAV_ITEMS.filter((item) => can(item.permission));
+  const visibleItems = NAV_ITEMS.filter((item) =>
+    item.anyPermissions
+      ? canAny(item.anyPermissions)
+      : item.permission
+        ? can(item.permission)
+        : true,
+  );
 
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-rail text-slate-200">

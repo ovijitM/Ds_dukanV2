@@ -1,0 +1,314 @@
+'use client';
+
+import { compareUsdt, Permission, UserStatus } from '@dsdukan/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Eye, Search, ShieldBan, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { AccessDenied } from '@/components/ui/access-denied';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { BalanceAdjustmentModal } from '@/components/users/balance-adjustment-modal';
+import {
+  formatUserDisplayName,
+  UserDetailDrawer,
+  userStatusBadgeVariant,
+  UserView,
+} from '@/components/users/user-detail-drawer';
+import { UserStatusModal } from '@/components/users/user-status-modal';
+import { apiFetch } from '@/lib/api-client';
+import { usePermissions } from '@/lib/auth-context';
+import { cn } from '@/lib/cn';
+
+interface UsersPageResponse {
+  items: UserView[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export default function UsersPage() {
+  const { can, canAny } = usePermissions();
+  const allowed = canAny([Permission.USERS_VIEW, Permission.WALLET_ADJUST_BALANCE]);
+  const canAdjustBalance = can(Permission.WALLET_ADJUST_BALANCE);
+  const canRestrict = can(Permission.USERS_RESTRICT);
+  const queryClient = useQueryClient();
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [negativeBalanceOnly, setNegativeBalanceOnly] = useState(false);
+  const [page, setPage] = useState(1);
+
+  const [detailUserId, setDetailUserId] = useState<string | null>(null);
+  const [adjustTarget, setAdjustTarget] = useState<UserView | null>(null);
+  const [statusTarget, setStatusTarget] = useState<UserView | null>(null);
+
+  const queryParams = new URLSearchParams({
+    page: String(page),
+    limit: '20',
+  });
+  if (search.trim()) queryParams.set('search', search.trim());
+  if (statusFilter) queryParams.set('status', statusFilter);
+  if (negativeBalanceOnly) queryParams.set('negativeBalanceOnly', 'true');
+
+  const usersQuery = useQuery({
+    queryKey: ['users', search, statusFilter, negativeBalanceOnly, page],
+    enabled: allowed,
+    queryFn: () => apiFetch<UsersPageResponse>(`/users?${queryParams.toString()}`),
+  });
+
+  if (!allowed) {
+    return (
+      <AccessDenied
+        requiredPermission={`${Permission.USERS_VIEW} or ${Permission.WALLET_ADJUST_BALANCE}`}
+      />
+    );
+  }
+
+  const users = usersQuery.data?.items ?? [];
+  const total = usersQuery.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / 20));
+
+  const invalidateUserData = (targetId?: string) => {
+    void queryClient.invalidateQueries({ queryKey: ['users'] });
+    if (targetId) {
+      void queryClient.invalidateQueries({ queryKey: ['user-detail', targetId] });
+      void queryClient.invalidateQueries({ queryKey: ['wallet-transactions', targetId] });
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-ink">Customers & wallets</h1>
+          <p className="mt-1 text-sm text-muted">
+            Inspect Telegram user accounts, referral trees, USDT balances, and restriction controls.
+          </p>
+        </div>
+        <div className="rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-muted">
+          Total matched: <span className="font-mono font-semibold text-ink">{total}</span>
+        </div>
+      </div>
+
+      <Card className="p-4">
+        <div className="grid gap-3 md:grid-cols-12 md:items-center">
+          <div className="relative md:col-span-5">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+            <Input
+              aria-label="Search customers"
+              placeholder="Search Telegram ID, @username, name, referral code..."
+              className="pl-9"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <Select
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All statuses</option>
+              {Object.values(UserStatus).map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-border bg-[#0B1120] px-3 py-2 md:col-span-4">
+            <span className="text-xs font-medium text-ink">Negative balance only</span>
+            <Switch
+              aria-label="Negative balance only"
+              checked={negativeBalanceOnly}
+              onCheckedChange={(checked) => {
+                setNegativeBalanceOnly(checked);
+                setPage(1);
+              }}
+            />
+          </div>
+        </div>
+      </Card>
+
+      <Card>
+        {usersQuery.isLoading ? (
+          <div className="p-6 text-sm text-muted">Loading customers...</div>
+        ) : usersQuery.isError ? (
+          <div className="p-6 text-sm text-rose-400">Failed to load customer directory.</div>
+        ) : users.length === 0 ? (
+          <div className="p-6 text-sm text-muted">No matching customers found.</div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Customer</TableHead>
+                <TableHead>Wallet Balance</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Referral</TableHead>
+                <TableHead>Last Active</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {users.map((user) => {
+                const isNegative = compareUsdt(user.walletBalance, '0') < 0;
+                return (
+                  <TableRow key={user.id}>
+                    <TableCell>
+                      <div>
+                        <p className="font-medium text-ink">{formatUserDisplayName(user)}</p>
+                        <p className="font-mono text-xs text-muted">
+                          {user.telegramId}
+                          {user.username ? ` · @${user.username}` : ''}
+                        </p>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={cn(
+                            'font-mono text-xs font-semibold tabular-nums',
+                            isNegative ? 'text-rose-400' : 'text-emerald-400',
+                          )}
+                        >
+                          {user.walletBalance} USDT
+                        </span>
+                        {isNegative && <Badge variant="danger">Negative</Badge>}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="space-y-1">
+                        <Badge variant={userStatusBadgeVariant(user.status)}>{user.status}</Badge>
+                        {user.restrictionReason && (
+                          <p className="max-w-[180px] truncate text-[11px] text-amber-300/90">
+                            {user.restrictionReason}
+                          </p>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <div>
+                        <p className="font-mono text-xs text-ink">{user.referralCode}</p>
+                        <p className="font-mono text-[11px] tabular-nums text-muted">
+                          {user.referralStats.totalReferred} refs · {user.referralStats.totalEarned}{' '}
+                          USDT
+                        </p>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted">
+                      {new Date(user.lastActiveAt).toLocaleString()}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setDetailUserId(user.id)}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          Details
+                        </Button>
+                        {canAdjustBalance && (
+                          <Button
+                            size="sm"
+                            onClick={() => setAdjustTarget(user)}
+                          >
+                            <Wallet className="h-3.5 w-3.5" />
+                            Adjust Balance
+                          </Button>
+                        )}
+                        {canRestrict && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setStatusTarget(user)}
+                          >
+                            <ShieldBan className="h-3.5 w-3.5" />
+                            Change Status
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs text-muted">
+            <span>
+              Page {page} of {totalPages}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      <UserDetailDrawer
+        userId={detailUserId}
+        onClose={() => setDetailUserId(null)}
+        canAdjustBalance={canAdjustBalance}
+        canRestrict={canRestrict}
+        onOpenAdjust={(user) => setAdjustTarget(user)}
+        onOpenStatus={(user) => setStatusTarget(user)}
+      />
+
+      <BalanceAdjustmentModal
+        open={Boolean(adjustTarget)}
+        onOpenChange={(open) => {
+          if (!open) setAdjustTarget(null);
+        }}
+        user={adjustTarget}
+        onAdjusted={() => invalidateUserData(adjustTarget?.id)}
+      />
+
+      <UserStatusModal
+        open={Boolean(statusTarget)}
+        onOpenChange={(open) => {
+          if (!open) setStatusTarget(null);
+        }}
+        user={statusTarget}
+        onUpdated={() => invalidateUserData(statusTarget?.id)}
+      />
+    </div>
+  );
+}
