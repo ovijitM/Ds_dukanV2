@@ -1,0 +1,356 @@
+import { FulfillmentMode, InputFieldType, ProductType, StaffRole } from '@dsdukan/shared';
+import { getModelToken } from '@nestjs/mongoose';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Model } from 'mongoose';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AdminAuditLog } from '../src/modules/audit/schemas/admin-audit-log.schema';
+import { Category } from '../src/modules/catalog/schemas/category.schema';
+import { Package } from '../src/modules/catalog/schemas/package.schema';
+import { Product } from '../src/modules/catalog/schemas/product.schema';
+import { StaffService } from '../src/modules/staff/staff.service';
+import { createTestApiApp, TestApiContext } from './helpers/mongo-test-env';
+
+type InjectResponse = Awaited<ReturnType<NestFastifyApplication['inject']>>;
+
+function getCookieHeader(res: InjectResponse): string {
+  return res.cookies
+    .filter((c) => Boolean(c.value))
+    .map((c) => `${c.name}=${c.value}`)
+    .join('; ');
+}
+
+describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
+  let ctx: TestApiContext;
+  let managerCookie: string;
+  let supportCookie: string;
+  let auditModel: Model<AdminAuditLog>;
+  let categoryModel: Model<Category>;
+  let productModel: Model<Product>;
+  let packageModel: Model<Package>;
+
+  beforeAll(async () => {
+    ctx = await createTestApiApp();
+    const staffService = ctx.app.get(StaffService);
+    auditModel = ctx.app.get<Model<AdminAuditLog>>(getModelToken(AdminAuditLog.name));
+    categoryModel = ctx.app.get<Model<Category>>(getModelToken(Category.name));
+    productModel = ctx.app.get<Model<Product>>(getModelToken(Product.name));
+    packageModel = ctx.app.get<Model<Package>>(getModelToken(Package.name));
+
+    await Promise.all([
+      categoryModel.syncIndexes(),
+      productModel.syncIndexes(),
+      packageModel.syncIndexes(),
+    ]);
+
+    const actor = { staffId: 'seed', staffEmail: 'seed@dsdukan.local' };
+    await staffService.create(
+      {
+        email: 'catalog-mgr@dsdukan.local',
+        name: 'Catalog Manager',
+        password: 'ManagerPassword123!',
+        role: StaffRole.MANAGER,
+        customPermissions: [],
+        isActive: true,
+      },
+      actor,
+    );
+    await staffService.create(
+      {
+        email: 'catalog-sup@dsdukan.local',
+        name: 'Catalog Support',
+        password: 'SupportPassword123!',
+        role: StaffRole.SUPPORT,
+        customPermissions: [],
+        isActive: true,
+      },
+      actor,
+    );
+
+    managerCookie = getCookieHeader(
+      await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        payload: { email: 'catalog-mgr@dsdukan.local', password: 'ManagerPassword123!' },
+      }),
+    );
+    supportCookie = getCookieHeader(
+      await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        payload: { email: 'catalog-sup@dsdukan.local', password: 'SupportPassword123!' },
+      }),
+    );
+  });
+
+  afterAll(async () => {
+    if (ctx) {
+      await ctx.close();
+    }
+  });
+
+  it('enforces RBAC: SUPPORT can read catalog (200) but cannot mutate (403)', async () => {
+    const readRes = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/catalog/categories',
+      headers: { cookie: supportCookie },
+    });
+    expect(readRes.statusCode).toBe(200);
+
+    const writeRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/categories',
+      headers: { cookie: supportCookie },
+      payload: {
+        name: 'Blocked',
+        slug: 'blocked-cat',
+        fallbackEmoji: '🚫',
+        sortOrder: 1,
+      },
+    });
+    expect(writeRes.statusCode).toBe(403);
+  });
+
+  it('rejects circular category hierarchies (Review Focus #3) and non-empty category deletes', async () => {
+    const catARes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/categories',
+      headers: { cookie: managerCookie },
+      payload: { name: 'Root A', slug: 'root-a', fallbackEmoji: '🎮', sortOrder: 1 },
+    });
+    expect(catARes.statusCode).toBe(201);
+    const catA = catARes.json() as { id: string };
+
+    const catBRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/categories',
+      headers: { cookie: managerCookie },
+      payload: {
+        parentId: catA.id,
+        name: 'Child B',
+        slug: 'child-b',
+        fallbackEmoji: '🕹️',
+        sortOrder: 1,
+      },
+    });
+    expect(catBRes.statusCode).toBe(201);
+    const catB = catBRes.json() as { id: string };
+
+    const selfCycleRes = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/catalog/categories/${catA.id}`,
+      headers: { cookie: managerCookie },
+      payload: { parentId: catA.id },
+    });
+    expect(selfCycleRes.statusCode).toBe(400);
+    expect(selfCycleRes.json().message).toContain('Circular category hierarchy detected');
+
+    const mutualCycleRes = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/catalog/categories/${catA.id}`,
+      headers: { cookie: managerCookie },
+      payload: { parentId: catB.id },
+    });
+    expect(mutualCycleRes.statusCode).toBe(400);
+    expect(mutualCycleRes.json().message).toContain('Circular category hierarchy detected');
+
+    const delParentRes = await ctx.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/catalog/categories/${catA.id}`,
+      headers: { cookie: managerCookie },
+    });
+    expect(delParentRes.statusCode).toBe(409);
+
+    const delChildRes = await ctx.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/catalog/categories/${catB.id}`,
+      headers: { cookie: managerCookie },
+    });
+    expect(delChildRes.statusCode).toBe(200);
+
+    const delParentNow = await ctx.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/catalog/categories/${catA.id}`,
+      headers: { cookie: managerCookie },
+    });
+    expect(delParentNow.statusCode).toBe(200);
+  });
+
+  it('rejects malformed inputSchema regex (Review Focus #1), enforces maxQuantity=1 on non-AUTO_STOCK (Review Focus #5), and formats Decimal128', async () => {
+    const catRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/categories',
+      headers: { cookie: managerCookie },
+      payload: { name: 'Top-ups', slug: 'topups-test', fallbackEmoji: '💎', sortOrder: 1 },
+    });
+    const catId = (catRes.json() as { id: string }).id;
+
+    // Review Focus #1: malformed regex rejected
+    const badRegexRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/products',
+      headers: { cookie: managerCookie },
+      payload: {
+        categoryId: catId,
+        name: 'Bad Regex Product',
+        slug: 'bad-regex-product',
+        fallbackEmoji: '🎯',
+        productType: ProductType.API_TOPUP,
+        fulfillmentMode: FulfillmentMode.AUTO_API,
+        inputSchema: [
+          {
+            key: 'player_id',
+            label: 'Player ID',
+            type: InputFieldType.TEXT,
+            required: true,
+            validationRegex: '[unclosed',
+            isSensitive: false,
+            stepOrder: 1,
+          },
+        ],
+      },
+    });
+    expect(badRegexRes.statusCode).toBe(400);
+
+    // Valid AUTO_API product
+    const apiProdRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/products',
+      headers: { cookie: managerCookie },
+      payload: {
+        categoryId: catId,
+        name: 'Test Auto API',
+        slug: 'test-auto-api',
+        fallbackEmoji: '⚡',
+        productType: ProductType.API_TOPUP,
+        fulfillmentMode: FulfillmentMode.AUTO_API,
+        inputSchema: [
+          {
+            key: 'player_id',
+            label: 'Player ID',
+            type: InputFieldType.NUMBER,
+            required: true,
+            validationRegex: '^[0-9]{6,12}$',
+            isSensitive: false,
+            stepOrder: 1,
+          },
+        ],
+      },
+    });
+    expect(apiProdRes.statusCode).toBe(201);
+    const apiProdId = (apiProdRes.json() as { id: string }).id;
+
+    // Review Focus #5a: maxQuantity > 1 rejected on AUTO_API product
+    const badPkgRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/packages',
+      headers: { cookie: managerCookie },
+      payload: {
+        productId: apiProdId,
+        name: '60 UC',
+        fallbackEmoji: '🪙',
+        price: '12.99',
+        costPrice: '11.5',
+        minQuantity: 1,
+        maxQuantity: 5,
+      },
+    });
+    expect(badPkgRes.statusCode).toBe(400);
+
+    // Valid AUTO_STOCK product with maxQuantity: 10 package
+    const stockProdRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/products',
+      headers: { cookie: managerCookie },
+      payload: {
+        categoryId: catId,
+        name: 'Test Stock Keys',
+        slug: 'test-stock-keys',
+        fallbackEmoji: '🔑',
+        productType: ProductType.DIGITAL_STOCK,
+        fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+      },
+    });
+    expect(stockProdRes.statusCode).toBe(201);
+    const stockProdId = (stockProdRes.json() as { id: string }).id;
+
+    const pkgRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/packages',
+      headers: { cookie: managerCookie },
+      payload: {
+        productId: stockProdId,
+        name: 'Global Key',
+        fallbackEmoji: '🔑',
+        price: '12.99',
+        costPrice: '11.5',
+        minQuantity: 1,
+        maxQuantity: 5,
+      },
+    });
+    expect(pkgRes.statusCode).toBe(201);
+    const pkg = pkgRes.json() as { id: string; price: string; costPrice: string };
+    expect(pkg.price).toBe('12.9900');
+    expect(pkg.costPrice).toBe('11.5000');
+
+    // Review Focus #5b: switching AUTO_STOCK product to MANUAL_GROUP while child package has maxQuantity > 1 fails
+    const badSwitchRes = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/catalog/products/${stockProdId}`,
+      headers: { cookie: managerCookie },
+      payload: { fulfillmentMode: FulfillmentMode.MANUAL_GROUP },
+    });
+    expect(badSwitchRes.statusCode).toBe(400);
+
+    // Product with packages cannot be deleted
+    const delProdBlocked = await ctx.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/catalog/products/${stockProdId}`,
+      headers: { cookie: managerCookie },
+    });
+    expect(delProdBlocked.statusCode).toBe(409);
+
+    const auditCount = await auditModel.countDocuments({ module: 'catalog' });
+    expect(auditCount).toBeGreaterThanOrEqual(3);
+  });
+
+  it('idempotently seeds the complete Section 4.1 gaming product taxonomy on POST /api/v1/catalog/seed', async () => {
+    const seed1 = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/seed',
+      headers: { cookie: managerCookie },
+    });
+    expect(seed1.statusCode).toBe(200);
+
+    const countAfterFirst = await productModel.countDocuments();
+    expect(countAfterFirst).toBeGreaterThanOrEqual(24);
+
+    const seed2 = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/seed',
+      headers: { cookie: managerCookie },
+    });
+    expect(seed2.statusCode).toBe(200);
+    expect(await productModel.countDocuments()).toBe(countAfterFirst);
+
+    const prodsRes = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/catalog/products',
+      headers: { cookie: managerCookie },
+    });
+    expect(prodsRes.statusCode).toBe(200);
+    const slugs = (prodsRes.json().items as Array<{ slug: string }>).map((p) => p.slug);
+    for (const expectedSlug of [
+      'pubg-auto-top-up',
+      'free-fire-bd',
+      'mobile-legends-myanmar',
+      'yalla-ludo-mail-login',
+      'apple-gift-card',
+      'steam-gift-card',
+      'itunes-loaded-account',
+      'psn-loaded-account',
+      'razer-loaded-account',
+    ]) {
+      expect(slugs).toContain(expectedSlug);
+    }
+  });
+});

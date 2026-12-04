@@ -455,7 +455,7 @@ git commit -m "feat(api): add system_settings module and empty-DB SUPER_ADMIN bo
   - `POST /api/v1/catalog/seed` (idempotently seeds all 24 product lines from Section 4.1)
   - Read endpoints guarded by `Permission.DASHBOARD_VIEW`; mutations & seed guarded by `Permission.CATALOG_MANAGE` and recorded in `admin_audit_logs`.
 
-- [ ] **Step 1: Write failing tests covering Catalog CRUD, Seed idempotency, and Review Focus #1, #3, #5**
+- [x] **Step 1: Write failing tests covering Catalog CRUD, Seed idempotency, and Review Focus #1, #3, #5**
 
 Test assertions in `apps/api/test/catalog.e2e-spec.ts`:
 1. **Review Focus #1:** `POST /api/v1/catalog/products` with `inputSchema: [{ key: 'uid', ..., validationRegex: '[unclosed' }]` returns `400 Bad Request`.
@@ -465,24 +465,24 @@ Test assertions in `apps/api/test/catalog.e2e-spec.ts`:
 5. `POST /api/v1/catalog/seed` runs twice idempotently, producing at least the 24 distinct products from Section 4.1 (`PUBG Auto Top-up`, `Free Fire BD`, `Yalla Ludo Mail Login`, `iTunes`, `Xbox`, `PSN`, `Roblox`, `Razer`, etc.) without duplicating slugs.
 6. Deleting a category that still has subcategories or products returns `409 Conflict` / `400 Bad Request`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/api test -- catalog.e2e-spec.ts`
 Expected: FAIL (`Cannot find module '../src/modules/catalog/catalog.module'`).
 
-- [ ] **Step 3: Implement Catalog schemas, services (with cycle/regex/maxQuantity guards), `CatalogSeedService`, and `CatalogController`**
+- [x] **Step 3: Implement Catalog schemas, services (with cycle/regex/maxQuantity guards), `CatalogSeedService`, and `CatalogController`**
 
 - `CategoriesService.update`: walks ancestor `parentId` chain from target `parentId` upward; throws `BadRequestException('Circular category hierarchy detected')` if `id` is encountered.
 - `ProductsService.create/update`: validates `inputSchema` regexes & checks child package `maxQuantity === 1` if switching `fulfillmentMode` to `AUTO_API` or `MANUAL_GROUP`.
 - `PackagesService.create/update`: checks parent product `fulfillmentMode`; rejects `maxQuantity > 1` unless `fulfillmentMode === FulfillmentMode.AUTO_STOCK`.
 - `CatalogSeedService.seedDefaultTaxonomy()`: upserts nested categories, all 24 product lines from `Project Plan.md` Section 4.1 with realistic `inputSchema`s and starter packages (`Decimal128`).
 
-- [ ] **Step 4: Run tests to verify pass**
+- [x] **Step 4: Run tests to verify pass**
 
 Run: `pnpm --filter @dsdukan/api test -- catalog.e2e-spec.ts`
 Expected: PASS across all catalog invariants and 24-line seed idempotency.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/catalog apps/api/src/app.module.ts apps/api/test/catalog.e2e-spec.ts

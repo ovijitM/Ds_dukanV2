@@ -1,0 +1,194 @@
+import { CreatePackageDto, FulfillmentMode, UpdatePackageDto } from '@dsdukan/shared';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { fromDecimal128, toDecimal128 } from '../../common/db/decimal128.util';
+import { AuditActorMeta, AuditService } from '../audit/audit.service';
+import { Package, PackageDocument } from './schemas/package.schema';
+import { Product, ProductDocument } from './schemas/product.schema';
+
+export interface PackageView {
+  id: string;
+  productId: string;
+  name: string;
+  customEmojiId: string | null;
+  fallbackEmoji: string;
+  price: string;
+  costPrice: string;
+  apiPackageCode: string | null;
+  regionLabel: string | null;
+  stockCountCached: number;
+  minQuantity: number;
+  maxQuantity: number;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+@Injectable()
+export class PackagesService {
+  constructor(
+    @InjectModel(Package.name) private readonly packageModel: Model<PackageDocument>,
+    @InjectModel(Product.name) private readonly productModel: Model<ProductDocument>,
+    private readonly auditService: AuditService,
+  ) {}
+
+  toView(doc: PackageDocument): PackageView {
+    return {
+      id: doc._id.toString(),
+      productId: doc.productId.toString(),
+      name: doc.name,
+      customEmojiId: doc.customEmojiId ?? null,
+      fallbackEmoji: doc.fallbackEmoji,
+      price: fromDecimal128(doc.price),
+      costPrice: fromDecimal128(doc.costPrice),
+      apiPackageCode: doc.apiPackageCode ?? null,
+      regionLabel: doc.regionLabel ?? null,
+      stockCountCached: doc.stockCountCached,
+      minQuantity: doc.minQuantity,
+      maxQuantity: doc.maxQuantity,
+      isActive: doc.isActive,
+      sortOrder: doc.sortOrder,
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    };
+  }
+
+  private assertQuantityRules(
+    fulfillmentMode: FulfillmentMode,
+    minQuantity: number,
+    maxQuantity: number,
+  ): void {
+    if (minQuantity > maxQuantity) {
+      throw new BadRequestException('minQuantity cannot exceed maxQuantity');
+    }
+    if (fulfillmentMode !== FulfillmentMode.AUTO_STOCK && maxQuantity > 1) {
+      throw new BadRequestException(
+        `Products with fulfillmentMode ${fulfillmentMode} require maxQuantity === 1`,
+      );
+    }
+  }
+
+  async findAll(productId?: string): Promise<PackageView[]> {
+    const filter: Record<string, unknown> = {};
+    if (productId) {
+      if (!Types.ObjectId.isValid(productId)) {
+        throw new BadRequestException('Invalid productId filter');
+      }
+      filter.productId = new Types.ObjectId(productId);
+    }
+    const docs = await this.packageModel.find(filter).sort({ sortOrder: 1, name: 1 }).exec();
+    return docs.map((d) => this.toView(d));
+  }
+
+  async create(dto: CreatePackageDto, actor: AuditActorMeta): Promise<PackageView> {
+    const product = await this.productModel.findById(dto.productId).exec();
+    if (!product) {
+      throw new NotFoundException('Parent product not found');
+    }
+
+    const minQuantity = dto.minQuantity ?? 1;
+    const maxQuantity = dto.maxQuantity ?? 1;
+    this.assertQuantityRules(product.fulfillmentMode, minQuantity, maxQuantity);
+
+    const doc = await this.packageModel.create({
+      productId: new Types.ObjectId(dto.productId),
+      name: dto.name,
+      customEmojiId: dto.customEmojiId ?? null,
+      fallbackEmoji: dto.fallbackEmoji,
+      price: toDecimal128(dto.price),
+      costPrice: toDecimal128(dto.costPrice),
+      apiPackageCode: dto.apiPackageCode ?? null,
+      regionLabel: dto.regionLabel ?? null,
+      minQuantity,
+      maxQuantity,
+      isActive: dto.isActive ?? true,
+      sortOrder: dto.sortOrder ?? 0,
+    });
+
+    const view = this.toView(doc);
+    await this.auditService.record({
+      ...actor,
+      action: 'PACKAGE_CREATED',
+      module: 'catalog',
+      targetId: view.id,
+      afterSnapshot: view,
+    });
+    return view;
+  }
+
+  async update(id: string, dto: UpdatePackageDto, actor: AuditActorMeta): Promise<PackageView> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid package id');
+    }
+    const existing = await this.packageModel.findById(id).exec();
+    if (!existing) {
+      throw new NotFoundException('Package not found');
+    }
+
+    const product = await this.productModel.findById(existing.productId).exec();
+    if (!product) {
+      throw new NotFoundException('Parent product not found');
+    }
+
+    const minQuantity = dto.minQuantity ?? existing.minQuantity;
+    const maxQuantity = dto.maxQuantity ?? existing.maxQuantity;
+    this.assertQuantityRules(product.fulfillmentMode, minQuantity, maxQuantity);
+
+    const before = this.toView(existing);
+    const setPayload: Record<string, unknown> = {};
+
+    if (dto.name !== undefined) setPayload.name = dto.name;
+    if (dto.customEmojiId !== undefined) setPayload.customEmojiId = dto.customEmojiId;
+    if (dto.fallbackEmoji !== undefined) setPayload.fallbackEmoji = dto.fallbackEmoji;
+    if (dto.price !== undefined) setPayload.price = toDecimal128(dto.price);
+    if (dto.costPrice !== undefined) setPayload.costPrice = toDecimal128(dto.costPrice);
+    if (dto.apiPackageCode !== undefined) setPayload.apiPackageCode = dto.apiPackageCode;
+    if (dto.regionLabel !== undefined) setPayload.regionLabel = dto.regionLabel;
+    if (dto.minQuantity !== undefined) setPayload.minQuantity = dto.minQuantity;
+    if (dto.maxQuantity !== undefined) setPayload.maxQuantity = dto.maxQuantity;
+    if (dto.isActive !== undefined) setPayload.isActive = dto.isActive;
+    if (dto.sortOrder !== undefined) setPayload.sortOrder = dto.sortOrder;
+
+    const updated =
+      Object.keys(setPayload).length > 0
+        ? await this.packageModel.findByIdAndUpdate(id, { $set: setPayload }, { new: true }).exec()
+        : existing;
+    if (!updated) {
+      throw new NotFoundException('Package not found');
+    }
+
+    const after = this.toView(updated);
+    await this.auditService.record({
+      ...actor,
+      action: 'PACKAGE_UPDATED',
+      module: 'catalog',
+      targetId: after.id,
+      beforeSnapshot: before,
+      afterSnapshot: after,
+    });
+    return after;
+  }
+
+  async remove(id: string, actor: AuditActorMeta): Promise<{ deleted: true; id: string }> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid package id');
+    }
+    const existing = await this.packageModel.findById(id).exec();
+    if (!existing) {
+      throw new NotFoundException('Package not found');
+    }
+
+    const before = this.toView(existing);
+    await this.packageModel.deleteOne({ _id: existing._id }).exec();
+    await this.auditService.record({
+      ...actor,
+      action: 'PACKAGE_DELETED',
+      module: 'catalog',
+      targetId: id,
+      beforeSnapshot: before,
+    });
+    return { deleted: true, id };
+  }
+}

@@ -7,6 +7,7 @@ import { ReplicaSetCheckService } from './common/db/replica-set-check.service';
 import { RedisModule } from './common/redis/redis.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CatalogModule } from './modules/catalog/catalog.module';
 import { HealthModule } from './modules/health/health.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { StaffModule } from './modules/staff/staff.module';
@@ -36,6 +37,7 @@ import { StaffModule } from './modules/staff/staff.module';
     StaffModule,
     AuthModule,
     SettingsModule,
+    CatalogModule,
     HealthModule,
   ],
   providers: [ReplicaSetCheckService],
