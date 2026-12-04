@@ -9,9 +9,11 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { HealthModule } from './modules/health/health.module';
+import { ReferralsModule } from './modules/referrals/referrals.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { UsersModule } from './modules/users/users.module';
+import { WalletModule } from './modules/wallet/wallet.module';
 
 @Module({
   imports: [
@@ -40,6 +42,8 @@ import { UsersModule } from './modules/users/users.module';
     SettingsModule,
     CatalogModule,
     UsersModule,
+    WalletModule,
+    ReferralsModule,
     HealthModule,
   ],
   providers: [ReplicaSetCheckService],
