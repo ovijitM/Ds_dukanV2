@@ -12,6 +12,7 @@ import { HealthModule } from './modules/health/health.module';
 import { ReferralsModule } from './modules/referrals/referrals.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { StaffModule } from './modules/staff/staff.module';
+import { StockModule } from './modules/stock/stock.module';
 import { UsersModule } from './modules/users/users.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 
@@ -41,6 +42,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     AuthModule,
     SettingsModule,
     CatalogModule,
+    StockModule,
     UsersModule,
     WalletModule,
     ReferralsModule,

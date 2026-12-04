@@ -19,6 +19,6 @@ import { Product, ProductSchema } from './schemas/product.schema';
   ],
   controllers: [CatalogController],
   providers: [CategoriesService, ProductsService, PackagesService, CatalogSeedService],
-  exports: [CategoriesService, ProductsService, PackagesService, CatalogSeedService],
+  exports: [MongooseModule, CategoriesService, ProductsService, PackagesService, CatalogSeedService],
 })
 export class CatalogModule {}

@@ -1,7 +1,7 @@
 import { CreatePackageDto, FulfillmentMode, UpdatePackageDto } from '@dsdukan/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 import { fromDecimal128, toDecimal128 } from '../../common/db/decimal128.util';
 import { AuditActorMeta, AuditService } from '../audit/audit.service';
 import { Package, PackageDocument } from './schemas/package.schema';
@@ -68,6 +68,36 @@ export class PackagesService {
         `Products with fulfillmentMode ${fulfillmentMode} require maxQuantity === 1`,
       );
     }
+  }
+
+  /** Finds a package document by ID, optionally within a MongoDB transaction session. */
+  async findDocById(packageId: string, session?: ClientSession): Promise<PackageDocument | null> {
+    if (!Types.ObjectId.isValid(packageId)) {
+      return null;
+    }
+    const query = this.packageModel.findById(packageId);
+    if (session) {
+      query.session(session);
+    }
+    return query.exec();
+  }
+
+  /** Updates the cached available stock count on a package document. */
+  async setStockCountCached(
+    packageId: string,
+    count: number,
+    session?: ClientSession,
+  ): Promise<void> {
+    if (!Types.ObjectId.isValid(packageId)) {
+      throw new BadRequestException('Invalid package id');
+    }
+    await this.packageModel
+      .updateOne(
+        { _id: new Types.ObjectId(packageId) },
+        { $set: { stockCountCached: Math.max(0, Math.trunc(count)) } },
+        session ? { session } : {},
+      )
+      .exec();
   }
 
   async findAll(productId?: string): Promise<PackageView[]> {
