@@ -1,0 +1,35 @@
+import { Module, RequestMethod } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
+import { LoggerModule } from 'nestjs-pino';
+import { CryptoModule } from './common/crypto/crypto.module';
+import { ReplicaSetCheckService } from './common/db/replica-set-check.service';
+import { RedisModule } from './common/redis/redis.module';
+import { HealthModule } from './modules/health/health.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
+      envFilePath: ['.env', '../../.env'],
+    }),
+    LoggerModule.forRoot({
+      forRoutes: [{ path: '*path', method: RequestMethod.ALL }],
+      pinoHttp: {
+        level: process.env.NODE_ENV === 'test' ? 'silent' : (process.env.LOG_LEVEL ?? 'info'),
+      },
+    }),
+    MongooseModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        uri: config.getOrThrow<string>('MONGODB_URI'),
+      }),
+    }),
+    CryptoModule,
+    RedisModule,
+    HealthModule,
+  ],
+  providers: [ReplicaSetCheckService],
+})
+export class AppModule {}

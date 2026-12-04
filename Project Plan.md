@@ -3,7 +3,7 @@
 **Product Topology:** 1 Web Administration Dashboard · 1 Main Customer Telegram Bot · Multiple Group Order Fulfillment Bots  
 **Target Stack:** Next.js 15 (App Router) · NestJS 11 · MongoDB 7+ (Replica Set) · Redis 7+ (BullMQ & FSM State)  
 **Target Timeline:** 20 Days | **Language:** English-only v1 (centralized copy dictionary)  
-**Deployment Target:** Single Linux VPS via Docker Compose + Caddy TLS  
+**Deployment Target:** Single Linux VPS via Docker Compose + Pre-installed Traefik Reverse Proxy (TLS)  
 
 ---
 
@@ -52,7 +52,7 @@ flowchart TB
     end
 
     subgraph Edge["Reverse Proxy & TLS"]
-        Proxy["Caddy Reverse Proxy (HTTPS + Rate Limiting)"]
+        Proxy["Traefik Reverse Proxy (Pre-installed on Server: HTTPS + Rate Limiting)"]
     end
 
     subgraph Apps["Application Layer (pnpm Monorepo)"]
@@ -109,7 +109,7 @@ flowchart TB
 | **Database** | MongoDB 7+ (**Mandatory Replica Set `rs0`**) + `@nestjs/mongoose` (Mongoose 8) | **Replica Set is required** for MongoDB multi-document ACID transactions (`session.withTransaction`) across wallet debits, atomic stock claims, refunds, and referral clawbacks. |
 | **Queues & Cache** | Redis 7+ + BullMQ (`@nestjs/bullmq`) | Reliable retries/backoff for external top-up APIs, 15–20s Binance polling, BSC RPC confirmation checks, per-bot rate-limit pacing (`< 25 msg/sec`), and 20-min SLA timers. |
 | **Security & Crypto** | Argon2id (`argon2`), JWT (Access + Refresh in `httpOnly` cookies), AES-256-GCM (Node `crypto`), `ethers` v6 (BSC ABI decoding) | Industry-standard password hashing, XSS-resistant auth cookies, encrypted bot tokens, stock payloads & customer credentials at rest, and verified EVM log parsing. |
-| **Infra & Ops** | Docker & Docker Compose, Caddy (automatic TLS), automated encrypted `mongodump` backups to S3/R2, Sentry | Single-VPS containerized deployment, automatic HTTPS, point-in-time recovery, and critical error alerting. |
+| **Infra & Ops** | Docker & Docker Compose, Traefik (pre-installed reverse proxy + TLS), automated encrypted `mongodump` backups to S3/R2, Sentry | Single-VPS containerized deployment integrating with host Traefik via Docker labels, automatic HTTPS, point-in-time recovery, and critical error alerting. |
 
 ### 2.3 Monorepo Directory Structure
 
@@ -165,7 +165,8 @@ project-root/
 │   └── superpowers/
 │       └── plans/                    # Per-phase Superpowers TDD implementation plans
 ├── infra/
-│   ├── docker-compose.yml            # MongoDB (rs0), Redis, API, Worker, Admin, Caddy
+│   ├── docker-compose.yml            # Local dev MongoDB (rs0) + Redis (loopback-bound)
+│   ├── docker-compose.prod.yml       # Prod stack (rs0, Redis, API, Worker, Admin) + Traefik labels
 │   ├── mongo-init-rs.js              # Replica set initialization script
 │   └── scripts/backup-mongo.sh       # Encrypted daily mongodump upload
 ├── package.json
@@ -407,7 +408,7 @@ All three gateways operate **without custody of exchange withdrawal keys or hot-
 ## 6. 20-Day Phased Engineering Plan
 
 ### Phase 1 (Days 1–4): Foundation, Auth, RBAC & Catalog Core
-- **Day 1:** Initialize `pnpm` + Turborepo monorepo (`apps/api`, `apps/admin`, `packages/shared`); configure `infra/docker-compose.yml` (MongoDB 7+ `rs0` Replica Set, Redis 7+, Caddy); set up Mongoose `Decimal128`, `AES-256-GCM` utility, and `pino` logging.
+- **Day 1:** Initialize `pnpm` + Turborepo monorepo (`apps/api`, `apps/admin`, `packages/shared`); configure `infra/docker-compose.yml` & `infra/docker-compose.prod.yml` (MongoDB 7+ `rs0` Replica Set, Redis 7+, Traefik labels); set up Mongoose `Decimal128`, `AES-256-GCM` utility, and `pino` logging.
 - **Day 2:** Implement `staff_users`, Argon2id auth, JWT + rotating `httpOnly` refresh cookies, RBAC permission guard, `telegramUserId` whitelisting, `operatorAutoRefundCap`, `admin_audit_logs`, `system_settings`, and empty-DB `BootstrapService`.
 - **Day 3:** Build Next.js 15 Admin shell (first-party `/api/v1/*` proxy, login + optional TOTP, RBAC-gated sidebar, `/staff` management, `/audit-logs` viewer, `/settings` page).
 - **Day 4:** Build `catalog` module (`categories`, `products`, `packages`, `customEmojiId` + `fallbackEmoji`, `referralCommissionEnabled`, dynamic `inputSchema` builder) + Admin `/catalog` UI; seed full gaming product taxonomy.
@@ -438,7 +439,7 @@ All three gateways operate **without custody of exchange withdrawal keys or hot-
 ### Phase 5 (Days 18–20): Reports, Security Hardening & Production Deployment
 - **Day 18:** Build all 7 Reports (`/reports`) with MongoDB aggregation pipelines and CSV export + `/overview` KPI & Recharts dashboard.
 - **Day 19:** Security & load audit (rate limits, per-bot webhook secret checks, RBAC matrix checks, AES-256-GCM encryption checks, wallet/stock race tests, `mongodump` encrypted backup + restore drill).
-- **Day 20:** Production VPS deployment (`docker-compose.yml` + Caddy HTTPS + MongoDB `rs0` + Redis + Sentry + Ops alerts), register live Main Customer Bot + live Order Bots + fulfillment groups & custom emojis, and final smoke testing.
+- **Day 20:** Production VPS deployment (`infra/docker-compose.prod.yml` attached to pre-installed server Traefik HTTPS + MongoDB `rs0` + Redis + Sentry + Ops alerts), register live Main Customer Bot + live Order Bots + fulfillment groups & custom emojis, and final smoke testing.
 - **Verification Gate 5:** Production `/health` green across Admin, API, Worker, MongoDB RS, Redis, Main Customer Bot, and all active Order Bots; full live smoke test passes.
 
 ---

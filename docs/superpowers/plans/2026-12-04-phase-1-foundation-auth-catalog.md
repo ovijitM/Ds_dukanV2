@@ -35,7 +35,7 @@
 | Path | Responsibility |
 | :--- | :--- |
 | `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `tsconfig.base.json`, `.gitignore`, `.env.example` | Root monorepo scripts, workspace links, Turborepo pipeline, strict base TS config, and env template |
-| `infra/docker-compose.yml`, `infra/mongo-init-rs.js`, `infra/Caddyfile` | Local/VPS MongoDB `rs0` Replica Set, Redis 7+, and Caddy reverse proxy definitions |
+| `infra/docker-compose.yml`, `infra/docker-compose.prod.yml`, `infra/mongo-init-rs.js` | Local loopback-bound `rs0` + Redis dev stack and prod compose with pre-installed server Traefik labels |
 | `packages/shared/src/enums.ts` | Canonical platform enums (`StaffRole`, `Permission`, `OrderStatus`, `ProductType`, `FulfillmentMode`, `DepositMethod`, `DepositStatus`, `DepositExceptionCode`, `TicketTopic`, `TicketStatus`, `InputFieldType`) |
 | `packages/shared/src/rbac.ts` | `ROLE_PERMISSIONS` matrix across all 5 roles + `hasPermission()` |
 | `packages/shared/src/usdt.ts` | Exact `decimal.js` 4-decimal USDT math (`parseUsdt`, `formatUsdt4`, `roundDownUsdt4`, `multiplyUsdt`) and strict string schemas (`usdtAmountSchema`, `positiveUsdtAmountSchema`, `signedUsdtAmountSchema`) |
@@ -179,10 +179,10 @@ git commit -m "feat(shared): initialize monorepo and @dsdukan/shared core"
 
 ---
 
-### Task 2: Local Infrastructure (`rs0` + Redis + Caddy) & `apps/api` Core Foundation
+### Task 2: Local & Traefik Production Infrastructure (`rs0` + Redis + Traefik) & `apps/api` Core Foundation
 
 **Files:**
-- Create: `infra/docker-compose.yml`, `infra/mongo-init-rs.js`, `infra/Caddyfile`, `.env.example`
+- Create: `infra/docker-compose.yml`, `infra/docker-compose.prod.yml`, `infra/mongo-init-rs.js`, `.env.example`
 - Create: `apps/api/package.json`, `apps/api/tsconfig.json`, `apps/api/nest-cli.json`, `apps/api/vitest.config.ts`
 - Create: `apps/api/src/common/crypto/aes-gcm.service.ts`
 - Create: `apps/api/src/common/db/decimal128.util.ts`, `apps/api/src/common/db/replica-set-check.service.ts`
@@ -201,15 +201,15 @@ git commit -m "feat(shared): initialize monorepo and @dsdukan/shared core"
   - `ReplicaSetCheckService.verifyReplicaSetSupport(): Promise<void>`
   - `GET /api/v1/health` -> `{ status: 'ok', mongoReplicaSet: string, redis: 'ok' }`
 
-- [ ] **Step 1: Create `infra/` files (`docker-compose.yml` with `mongo:7 --replSet rs0`, `mongo-init-rs.js`, `Caddyfile`) and `.env.example`**
+- [x] **Step 1: Create `infra/` files (`docker-compose.yml` loopback dev `rs0` + Redis, `docker-compose.prod.yml` with Traefik labels, `mongo-init-rs.js`) and `.env.example`**
 
 Include env vars: `PORT`, `MONGODB_URI`, `REDIS_URL`, `DATA_ENCRYPTION_KEY` (64 hex chars), `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `COOKIE_SECURE`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`, `BOT_MODE` (`polling`), `INTERNAL_API_URL`.
 
-- [ ] **Step 2: Scaffold `apps/api` package manifest & NestJS Fastify config**
+- [x] **Step 2: Scaffold `apps/api` package manifest & NestJS Fastify config**
 
 Include scripts `build`, `lint`, `typecheck`, and `test`. Dependencies: `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-fastify`, `@nestjs/config`, `@nestjs/mongoose`, `@fastify/cookie`, `mongoose`, `ioredis`, `nestjs-pino`, `pino`, `argon2`, `otpauth`, `jose` (or `@nestjs/jwt`), `@dsdukan/shared`. DevDeps: `mongodb-memory-server`, `vitest`, `@nestjs/testing`, `supertest` (or `app.inject` from Fastify), `eslint`.
 
-- [ ] **Step 3: Write failing tests for `AesGcmService`, `decimal128.util`, and `ReplicaSetCheckService` + `/api/v1/health`**
+- [x] **Step 3: Write failing tests for `AesGcmService`, `decimal128.util`, and `ReplicaSetCheckService` + `/api/v1/health`**
 
 ```ts
 // apps/api/test/aes-gcm.spec.ts
@@ -266,24 +266,24 @@ describe('Health & Replica Set Probe', () => {
 });
 ```
 
-- [ ] **Step 4: Run tests to verify they fail**
+- [x] **Step 4: Run tests to verify they fail**
 
 Run: `pnpm --filter @dsdukan/api test`
 Expected: FAIL because `AesGcmService` and test helper do not exist yet.
 
-- [ ] **Step 5: Implement `AesGcmService`, `decimal128.util.ts`, `ReplicaSetCheckService`, `RedisModule`, `HealthController`, `AppModule`, and `mongo-test-env.ts`**
+- [x] **Step 5: Implement `AesGcmService`, `decimal128.util.ts`, `ReplicaSetCheckService`, `RedisModule`, `HealthController`, `AppModule`, and `mongo-test-env.ts`**
 
 - `AesGcmService`: validates 64-char hex key, uses Node `crypto` `aes-256-gcm`, 12-byte random IV, `v1:<iv>:<tag>:<cipher>` format.
 - `decimal128.util.ts`: converts string USDT to `Types.Decimal128.fromString(formatUsdt4(value))` and back via `formatUsdt4(docDecimal.toString())`.
 - `ReplicaSetCheckService` (`onModuleInit`): executes `connection.db.admin().command({ hello: 1 })` verifying `setName` exists and executes a dummy `session.withTransaction(async () => {})` probe (fail-fast error if MongoDB is standalone).
 - `mongo-test-env.ts`: starts `MongoMemoryReplSet.create({ replSet: { count: 1 } })` (or uses `TEST_MONGODB_URI` if provided) plus an in-memory Redis shim (`ioredis-mock` or `TEST_REDIS_URL`) so tests run reproducibly without external network.
 
-- [ ] **Step 6: Run tests & verify pass**
+- [x] **Step 6: Run tests & verify pass**
 
 Run: `pnpm --filter @dsdukan/api typecheck && pnpm --filter @dsdukan/api test`
 Expected: PASS (`aes-gcm.spec.ts` and `health-rs.e2e-spec.ts` pass).
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add infra .env.example apps/api
