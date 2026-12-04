@@ -6,6 +6,10 @@
     "node": ">=22.0.0"
   },
   "scripts": {
+    "dev": "pnpm --filter @dsdukan/shared build && pnpm --parallel --filter @dsdukan/api --filter @dsdukan/admin run dev",
+    "dev:api": "pnpm --filter @dsdukan/shared build && pnpm --filter @dsdukan/api run dev",
+    "dev:admin": "pnpm --filter @dsdukan/shared build && pnpm --filter @dsdukan/admin run dev",
+    "dev:worker": "pnpm --filter @dsdukan/shared build && pnpm --filter @dsdukan/api run dev:worker",
     "build": "pnpm -r run build",
     "lint": "pnpm -r run lint",
     "typecheck": "pnpm -r run typecheck",
