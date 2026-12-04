@@ -50,6 +50,7 @@ export class StockController {
   @Get()
   @RequirePermissions(Permission.STOCK_UPLOAD)
   async listItems(
+    @Query('productId') productId?: string,
     @Query('packageId') packageId?: string,
     @Query('status') statusStr?: string,
     @Query('orderId') orderId?: string,
@@ -75,6 +76,7 @@ export class StockController {
     }
 
     return this.stockService.listItems({
+      productId,
       packageId,
       status,
       orderId,

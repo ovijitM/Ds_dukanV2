@@ -343,8 +343,16 @@ describe('/stock Encrypted Vault page', () => {
         });
       }
       if (url.includes('/api/v1/stock')) {
+        const parsedUrl = new URL(url, 'http://localhost');
+        const productIdParam = parsedUrl.searchParams.get('productId');
+        const packageIdParam = parsedUrl.searchParams.get('packageId');
+        const filtered = twoStockItems.filter((item) => {
+          if (productIdParam && item.productId !== productIdParam) return false;
+          if (packageIdParam && item.packageId !== packageIdParam) return false;
+          return true;
+        });
         return new Response(
-          JSON.stringify({ items: twoStockItems, total: 2, page: 1, limit: 20 }),
+          JSON.stringify({ items: filtered, total: filtered.length, page: 1, limit: 20 }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       }
@@ -359,15 +367,20 @@ describe('/stock Encrypted Vault page', () => {
     expect(screen.getByText('Xbox $25 US')).toBeInTheDocument();
     expect(screen.getByText('Steam $10 Global')).toBeInTheDocument();
 
-    // Selecting Xbox Gift Card filters out Steam row even with "All packages" selected
+    // Selecting Xbox Gift Card (which has 2 packages) sends productId to GET /stock
     fireEvent.change(screen.getByLabelText(/Filter by product/i), {
       target: { value: AUTO_PRODUCT_2_ID },
     });
 
     await waitFor(() => {
-      expect(screen.queryByText('STEAM-****-9911')).not.toBeInTheDocument();
+      const productFilteredCall = fetchMock.mock.calls.find(([u]) =>
+        String(u).includes(`/api/v1/stock`) && String(u).includes(`productId=${AUTO_PRODUCT_2_ID}`),
+      );
+      expect(productFilteredCall).toBeDefined();
+      expect(String(productFilteredCall?.[0])).not.toContain('packageId=');
     });
-    expect(screen.getByText('XBOX-****-7788')).toBeInTheDocument();
+    expect(await screen.findByText('XBOX-****-7788')).toBeInTheDocument();
+    expect(screen.queryByText('STEAM-****-9911')).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Filter by package/i)).not.toHaveTextContent('Steam $10 Global');
   });
 

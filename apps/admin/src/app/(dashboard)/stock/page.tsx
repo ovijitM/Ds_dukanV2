@@ -107,22 +107,17 @@ export default function StockPage() {
     return map;
   }, [autoStockPackages]);
 
-  const effectivePackageId =
-    selectedPackageId ||
-    (selectedProductId && packagesForDropdown.length === 1
-      ? packagesForDropdown[0]!.id
-      : '');
-
   const queryParams = new URLSearchParams({
     page: String(page),
     limit: '20',
   });
-  if (effectivePackageId) queryParams.set('packageId', effectivePackageId);
+  if (selectedProductId) queryParams.set('productId', selectedProductId);
+  if (selectedPackageId) queryParams.set('packageId', selectedPackageId);
   if (statusFilter) queryParams.set('status', statusFilter);
   if (orderIdFilter.trim()) queryParams.set('orderId', orderIdFilter.trim());
 
   const stockQuery = useQuery({
-    queryKey: ['stock', effectivePackageId, statusFilter, orderIdFilter, page],
+    queryKey: ['stock', selectedProductId, selectedPackageId, statusFilter, orderIdFilter, page],
     enabled: allowed,
     queryFn: () => apiFetch<StockPageResponse>(`/stock?${queryParams.toString()}`),
   });
@@ -153,14 +148,7 @@ export default function StockPage() {
     return <AccessDenied requiredPermission={Permission.STOCK_UPLOAD} />;
   }
 
-  const rawItems = stockQuery.data?.items ?? [];
-  const items = useMemo(
-    () =>
-      selectedProductId
-        ? rawItems.filter((item) => item.productId === selectedProductId)
-        : rawItems,
-    [rawItems, selectedProductId],
-  );
+  const items = stockQuery.data?.items ?? [];
   const total = stockQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 20));
   const modalInitialProductId =

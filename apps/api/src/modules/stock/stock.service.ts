@@ -41,6 +41,7 @@ export interface StockItemPageResult {
 }
 
 export interface StockListQuery {
+  productId?: string;
   packageId?: string;
   status?: StockItemStatus;
   orderId?: string;
@@ -307,6 +308,13 @@ export class StockService {
     const limit = Math.min(100, Math.max(1, Math.trunc(query.limit ?? 25)));
 
     const filter: FilterQuery<StockItemDocument> = {};
+    if (query.productId?.trim()) {
+      const productId = query.productId.trim();
+      if (!Types.ObjectId.isValid(productId)) {
+        throw new BadRequestException('Invalid productId filter');
+      }
+      filter.productId = new Types.ObjectId(productId);
+    }
     if (query.packageId?.trim()) {
       const packageId = query.packageId.trim();
       if (!Types.ObjectId.isValid(packageId)) {

@@ -39,7 +39,9 @@ describe('Encrypted Stock Vault & Atomic Claim (e2e)', () => {
   let financeCookie: string;
   let uploaderOnlyCookie: string;
 
+  let autoStockProdId: string;
   let autoStockPackageId: string;
+  let autoApiProdId: string;
   let autoApiPackageId: string;
 
   async function runInTx<T>(fn: (session: ClientSession) => Promise<T>): Promise<T> {
@@ -166,7 +168,7 @@ describe('Encrypted Stock Vault & Atomic Claim (e2e)', () => {
       },
     });
     expect(autoStockProdRes.statusCode).toBe(201);
-    const autoStockProdId = (autoStockProdRes.json() as { id: string }).id;
+    autoStockProdId = (autoStockProdRes.json() as { id: string }).id;
 
     const autoStockPkgRes = await ctx.app.inject({
       method: 'POST',
@@ -205,7 +207,7 @@ describe('Encrypted Stock Vault & Atomic Claim (e2e)', () => {
       },
     });
     expect(autoApiProdRes.statusCode).toBe(201);
-    const autoApiProdId = (autoApiProdRes.json() as { id: string }).id;
+    autoApiProdId = (autoApiProdRes.json() as { id: string }).id;
 
     const autoApiPkgRes = await ctx.app.inject({
       method: 'POST',
@@ -404,6 +406,30 @@ describe('Encrypted Stock Vault & Atomic Claim (e2e)', () => {
       .lean();
     expect(revealAudit).not.toBeNull();
     expect(JSON.stringify(revealAudit)).not.toContain(revealJson.plaintext);
+
+    const byProdRes = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/stock?productId=${autoStockProdId}`,
+      headers: { cookie: managerCookie },
+    });
+    expect(byProdRes.statusCode).toBe(200);
+    expect((byProdRes.json() as { total: number }).total).toBe(3);
+
+    const emptyProdRes = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/stock?productId=${autoApiProdId}`,
+      headers: { cookie: managerCookie },
+    });
+    expect(emptyProdRes.statusCode).toBe(200);
+    expect((emptyProdRes.json() as { total: number; items: unknown[] }).total).toBe(0);
+    expect((emptyProdRes.json() as { items: unknown[] }).items).toHaveLength(0);
+
+    const invalidProdRes = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/stock?productId=not-a-valid-object-id',
+      headers: { cookie: managerCookie },
+    });
+    expect(invalidProdRes.statusCode).toBe(400);
   });
 
   it('toggles AVAILABLE <-> INVALID with stockCountCached sync and rejects SOLD status edits', async () => {
