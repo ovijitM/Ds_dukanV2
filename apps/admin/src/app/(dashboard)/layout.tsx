@@ -4,6 +4,7 @@ import { LogOut, Shield } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Sidebar } from '@/components/layout/sidebar';
+import { TotpSetupDialog } from '@/components/staff/totp-setup-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth-context';
@@ -11,7 +12,7 @@ import { useAuth } from '@/lib/auth-context';
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { staff, isLoading, logout } = useAuth();
-  const [show2FaHint, setShow2FaHint] = useState(false);
+  const [totpOpen, setTotpOpen] = useState(false);
 
   useEffect(() => {
     if (!isLoading && !staff) {
@@ -39,13 +40,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShow2FaHint((prev) => !prev)}
-            >
+            <Button variant="outline" size="sm" onClick={() => setTotpOpen(true)}>
               <Shield className="h-3.5 w-3.5" />
-              {staff.isTotpEnabled ? '2FA active' : '2FA off'}
+              {staff.isTotpEnabled ? '2FA active' : 'Setup 2FA'}
             </Button>
             <Button
               variant="ghost"
@@ -61,14 +58,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
         </header>
 
-        {show2FaHint && (
-          <div className="border-b border-border bg-blue-50 px-6 py-2 text-xs text-blue-900">
-            Configure two-factor authentication from the Staff page security modal.
-          </div>
-        )}
-
         <main className="flex-1 p-6">{children}</main>
       </div>
+
+      <TotpSetupDialog open={totpOpen} onOpenChange={setTotpOpen} />
     </div>
   );
 }

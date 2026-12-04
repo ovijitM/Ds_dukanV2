@@ -552,29 +552,29 @@ git commit -m "feat(admin): scaffold Next.js 15 dashboard, first-party cookie pr
 - Consumes: `apiFetch`, `usePermissions`, `@dsdukan/shared` (`Permission`, `StaffRole`, `createStaffSchema`, `updateStaffSchema`, `updateSettingsSchema`)
 - Produces: Admin management UIs for `/staff` (`SUPER_ADMIN`), `/audit-logs` (`SUPER_ADMIN`), and `/settings` (`SUPER_ADMIN`).
 
-- [ ] **Step 1: Write failing component tests for `/staff` and `/settings` RBAC & Zod validation**
+- [x] **Step 1: Write failing component tests for `/staff` and `/settings` RBAC & Zod validation**
 
 Test assertions:
 - Non-`SUPER_ADMIN` visiting `/settings` or `/staff` sees an explicit `"Access Denied"` notice without firing mutation requests.
 - `/settings` form blocks invalid `minDepositUsdt: "-1"` via `updateSettingsSchema` and submits valid `"2.5000"` to `PATCH /api/v1/settings`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/admin test -- settings-staff-pages.spec.tsx`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement `/staff`, `/audit-logs`, and `/settings` pages and modals/drawers**
+- [x] **Step 3: Implement `/staff`, `/audit-logs`, and `/settings` pages and modals/drawers**
 
 - `/staff`: TanStack Table listing `name`, `email`, `role`, `telegramUserId`, `operatorAutoRefundCap` (`USDT`), `isTotpEnabled`, `isActive`; Create/Edit modal + `Reset 2FA` confirmation + self-service `Enable 2FA` QR/secret modal.
 - `/audit-logs`: Filterable (`module`, `staffEmail`, date range) paginated table + side drawer comparing `beforeSnapshot` and `afterSnapshot`.
 - `/settings`: Form backed by React Hook Form + `updateSettingsSchema` editing `maintenanceMode`, `maintenanceMessage`, `minDepositUsdt`, `binanceNoteGraceMinutes`, `depositLookbackHours`, `binancePayId`, `bybitUid`, `bep20ReceivingAddress`, `manualSlaMinutes`, `customerOtpReminderMinutes`, `customerOtpTimeoutMinutes`, `maxOpenTicketsPerUser`, `staffSupportGroupChatId`, and `opsAlertChatId`.
 
-- [ ] **Step 4: Run tests to verify pass**
+- [x] **Step 4: Run tests to verify pass**
 
 Run: `pnpm --filter @dsdukan/admin test -- settings-staff-pages.spec.tsx`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/admin/src
