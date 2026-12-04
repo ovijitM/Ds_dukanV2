@@ -11,6 +11,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
 import { HealthModule } from './modules/health/health.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { StaffModule } from './modules/staff/staff.module';
+import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { StaffModule } from './modules/staff/staff.module';
     AuthModule,
     SettingsModule,
     CatalogModule,
+    UsersModule,
     HealthModule,
   ],
   providers: [ReplicaSetCheckService],

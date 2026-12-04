@@ -1,0 +1,429 @@
+import { randomBytes } from 'node:crypto';
+import { UpdateUserStatusDto, UserStatus } from '@dsdukan/shared';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Connection, FilterQuery, Model, Types } from 'mongoose';
+import { fromDecimal128, toDecimal128 } from '../../common/db/decimal128.util';
+import { AuditActorMeta, AuditService } from '../audit/audit.service';
+import { User, UserDocument } from './schemas/user.schema';
+
+export interface TelegramUserProfile {
+  telegramId: string;
+  username?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+}
+
+export interface UserReferralStatsView {
+  totalReferred: number;
+  totalEarned: string;
+}
+
+export interface UserView {
+  id: string;
+  telegramId: string;
+  username: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  walletBalance: string;
+  referralCode: string;
+  referredBy: string | null;
+  referralStats: UserReferralStatsView;
+  status: UserStatus;
+  restrictionReason: string | null;
+  lastActiveAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface UserRefSummary {
+  id: string;
+  telegramId: string;
+  username: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  referralCode: string;
+  status: UserStatus;
+  createdAt: Date;
+}
+
+export interface UserDetailView extends UserView {
+  referrer: UserRefSummary | null;
+  referredUsers: UserRefSummary[];
+}
+
+export interface UsersPageResult {
+  items: UserView[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface UsersListQuery {
+  search?: string;
+  status?: UserStatus;
+  negativeBalanceOnly?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+const REFERRAL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const REFERRAL_CODE_LENGTH = 8;
+
+function generateReferralCode(): string {
+  const bytes = randomBytes(REFERRAL_CODE_LENGTH);
+  let out = '';
+  for (let i = 0; i < REFERRAL_CODE_LENGTH; i += 1) {
+    out += REFERRAL_CODE_ALPHABET[bytes[i]! & 31]!;
+  }
+  return out;
+}
+
+function normalizeOptionalString(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isDuplicateKeyError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: number }).code === 11000
+  );
+}
+
+@Injectable()
+export class UsersService {
+  constructor(
+    @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
+    @InjectConnection() private readonly connection: Connection,
+    private readonly auditService: AuditService,
+  ) {}
+
+  /** Maps a User Mongoose document to a safe public/CRM DTO with 4-decimal USDT strings. */
+  toView(doc: UserDocument): UserView {
+    return {
+      id: doc._id.toString(),
+      telegramId: doc.telegramId,
+      username: doc.username ?? null,
+      firstName: doc.firstName ?? null,
+      lastName: doc.lastName ?? null,
+      walletBalance: fromDecimal128(doc.walletBalance),
+      referralCode: doc.referralCode,
+      referredBy: doc.referredBy ? doc.referredBy.toString() : null,
+      referralStats: {
+        totalReferred: doc.referralStats?.totalReferred ?? 0,
+        totalEarned: fromDecimal128(doc.referralStats?.totalEarned),
+      },
+      status: doc.status,
+      restrictionReason: doc.restrictionReason ?? null,
+      lastActiveAt: doc.lastActiveAt,
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    };
+  }
+
+  private toRefSummary(doc: UserDocument): UserRefSummary {
+    return {
+      id: doc._id.toString(),
+      telegramId: doc.telegramId,
+      username: doc.username ?? null,
+      firstName: doc.firstName ?? null,
+      lastName: doc.lastName ?? null,
+      referralCode: doc.referralCode,
+      status: doc.status,
+      createdAt: doc.createdAt,
+    };
+  }
+
+  private async refreshExistingUser(
+    existing: UserDocument,
+    profile: TelegramUserProfile,
+    session?: ClientSession,
+  ): Promise<UserDocument> {
+    const setPayload: Record<string, unknown> = {
+      lastActiveAt: new Date(),
+    };
+    if (profile.username !== undefined) {
+      setPayload.username = normalizeOptionalString(profile.username);
+    }
+    if (profile.firstName !== undefined) {
+      setPayload.firstName = normalizeOptionalString(profile.firstName);
+    }
+    if (profile.lastName !== undefined) {
+      setPayload.lastName = normalizeOptionalString(profile.lastName);
+    }
+
+    const updated = await this.userModel
+      .findByIdAndUpdate(
+        existing._id,
+        { $set: setPayload },
+        { new: true, ...(session ? { session } : {}) },
+      )
+      .exec();
+    return updated ?? existing;
+  }
+
+  /**
+   * Registers a new customer account with 0.0000 USDT balance and immutable referral attribution,
+   * or loads an existing customer while ignoring any incoming referral code.
+   */
+  async registerOrLoad(
+    profile: TelegramUserProfile,
+    referralCode?: string,
+  ): Promise<{ user: UserView; isNew: boolean; referralApplied: boolean }> {
+    const telegramId = profile.telegramId.trim();
+    if (!telegramId) {
+      throw new BadRequestException('telegramId is required');
+    }
+
+    const existing = await this.userModel.findOne({ telegramId }).exec();
+    if (existing) {
+      const updated = await this.refreshExistingUser(existing, profile);
+      return { user: this.toView(updated), isNew: false, referralApplied: false };
+    }
+
+    const normalizedIncomingCode = referralCode?.trim().toUpperCase() || undefined;
+    const maxAttempts = 5;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const session = await this.connection.startSession();
+      try {
+        let txResult: { doc: UserDocument; isNew: boolean; referralApplied: boolean } | null = null;
+
+        await session.withTransaction(async () => {
+          txResult = null;
+          const existingInTx = await this.userModel.findOne({ telegramId }).session(session).exec();
+          if (existingInTx) {
+            const refreshed = await this.refreshExistingUser(existingInTx, profile, session);
+            txResult = { doc: refreshed, isNew: false, referralApplied: false };
+            return;
+          }
+
+          let referrerId: Types.ObjectId | null = null;
+          if (normalizedIncomingCode) {
+            const referrer = await this.userModel
+              .findOne({ referralCode: normalizedIncomingCode })
+              .session(session)
+              .exec();
+            if (referrer && referrer.telegramId !== telegramId) {
+              referrerId = referrer._id;
+            }
+          }
+
+          const ownReferralCode = generateReferralCode();
+          const now = new Date();
+          const [created] = await this.userModel.create(
+            [
+              {
+                telegramId,
+                username: normalizeOptionalString(profile.username),
+                firstName: normalizeOptionalString(profile.firstName),
+                lastName: normalizeOptionalString(profile.lastName),
+                walletBalance: toDecimal128('0.0000'),
+                referralCode: ownReferralCode,
+                referredBy: referrerId,
+                referralStats: {
+                  totalReferred: 0,
+                  totalEarned: toDecimal128('0.0000'),
+                },
+                status: UserStatus.ACTIVE,
+                restrictionReason: null,
+                lastActiveAt: now,
+              },
+            ],
+            { session },
+          );
+
+          if (!created) {
+            throw new Error('Failed to insert new user document');
+          }
+
+          if (referrerId) {
+            await this.userModel
+              .updateOne(
+                { _id: referrerId },
+                { $inc: { 'referralStats.totalReferred': 1 } },
+                { session },
+              )
+              .exec();
+          }
+
+          txResult = {
+            doc: created,
+            isNew: true,
+            referralApplied: referrerId !== null,
+          };
+        });
+
+        if (!txResult) {
+          throw new Error('User registration transaction produced no result');
+        }
+        const resolved = txResult as { doc: UserDocument; isNew: boolean; referralApplied: boolean };
+        return {
+          user: this.toView(resolved.doc),
+          isNew: resolved.isNew,
+          referralApplied: resolved.referralApplied,
+        };
+      } catch (err: unknown) {
+        if (isDuplicateKeyError(err)) {
+          const raceExisting = await this.userModel.findOne({ telegramId }).exec();
+          if (raceExisting) {
+            const refreshed = await this.refreshExistingUser(raceExisting, profile);
+            return { user: this.toView(refreshed), isNew: false, referralApplied: false };
+          }
+          // Duplicate was on generated referralCode; retry with a fresh code.
+          if (attempt < maxAttempts - 1) {
+            continue;
+          }
+        }
+        throw err;
+      } finally {
+        await session.endSession();
+      }
+    }
+
+    throw new Error('Exhausted referralCode generation retries during user registration');
+  }
+
+  /** Lists customer accounts with search, status, negative-balance filter, and pagination. */
+  async findAll(query: UsersListQuery): Promise<UsersPageResult> {
+    const page = Math.max(1, Math.trunc(Number.isFinite(query.page) ? (query.page as number) : 1));
+    const limit = Math.min(
+      100,
+      Math.max(1, Math.trunc(Number.isFinite(query.limit) ? (query.limit as number) : 25)),
+    );
+
+    const filter: FilterQuery<UserDocument> = {};
+    if (query.status) {
+      filter.status = query.status;
+    }
+    if (query.negativeBalanceOnly) {
+      filter.walletBalance = { $lt: toDecimal128('0.0000') };
+    }
+    const search = query.search?.trim();
+    if (search) {
+      const regex = new RegExp(escapeRegex(search), 'i');
+      filter.$or = [
+        { telegramId: regex },
+        { username: regex },
+        { referralCode: regex },
+        { firstName: regex },
+        { lastName: regex },
+      ];
+    }
+
+    const [docs, total] = await Promise.all([
+      this.userModel
+        .find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .exec(),
+      this.userModel.countDocuments(filter),
+    ]);
+
+    return {
+      items: docs.map((doc) => this.toView(doc)),
+      total,
+      page,
+      limit,
+    };
+  }
+
+  /** Fetches a customer CRM detail view including referrer and direct referrals. */
+  async findById(id: string): Promise<UserDetailView> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid user id');
+    }
+
+    const doc = await this.userModel.findById(id).exec();
+    if (!doc) {
+      throw new NotFoundException('User not found');
+    }
+
+    const [referrerDoc, referredDocs] = await Promise.all([
+      doc.referredBy ? this.userModel.findById(doc.referredBy).exec() : Promise.resolve(null),
+      this.userModel
+        .find({ referredBy: doc._id })
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(50)
+        .exec(),
+    ]);
+
+    return {
+      ...this.toView(doc),
+      referrer: referrerDoc ? this.toRefSummary(referrerDoc) : null,
+      referredUsers: referredDocs.map((d) => this.toRefSummary(d)),
+    };
+  }
+
+  /** Finds a customer by Telegram user ID or returns null. */
+  async findByTelegramId(telegramId: string): Promise<UserView | null> {
+    const normalized = telegramId.trim();
+    if (!normalized) {
+      return null;
+    }
+    const doc = await this.userModel.findOne({ telegramId: normalized }).exec();
+    return doc ? this.toView(doc) : null;
+  }
+
+  /** Updates a customer's status (ACTIVE / RESTRICTED / BLOCKED) and records an audit entry. */
+  async updateStatus(
+    id: string,
+    dto: UpdateUserStatusDto,
+    actor: AuditActorMeta,
+  ): Promise<UserView> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid user id');
+    }
+
+    const existing = await this.userModel.findById(id).exec();
+    if (!existing) {
+      throw new NotFoundException('User not found');
+    }
+
+    const beforeSnapshot = this.toView(existing);
+    const restrictionReason =
+      dto.status === UserStatus.ACTIVE
+        ? normalizeOptionalString(dto.restrictionReason)
+        : (normalizeOptionalString(dto.restrictionReason) ?? existing.restrictionReason);
+
+    const updated = await this.userModel
+      .findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            status: dto.status,
+            restrictionReason,
+          },
+        },
+        { new: true },
+      )
+      .exec();
+
+    if (!updated) {
+      throw new NotFoundException('User not found');
+    }
+
+    const afterSnapshot = this.toView(updated);
+    await this.auditService.record({
+      ...actor,
+      action: 'USER_STATUS_UPDATED',
+      module: 'users',
+      targetId: afterSnapshot.id,
+      beforeSnapshot,
+      afterSnapshot,
+    });
+
+    return afterSnapshot;
+  }
+}
