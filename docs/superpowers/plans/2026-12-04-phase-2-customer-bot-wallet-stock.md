@@ -71,7 +71,7 @@
   - `bulkUploadStockSchema` / `BulkUploadStockDto`, `updateStockStatusSchema` / `UpdateStockStatusDto`
   - `createOrderCheckoutSchema` / `CreateOrderCheckoutDto`, `refundOrderSchema` / `RefundOrderDto`, `rejectOrderNoRefundSchema` / `RejectOrderNoRefundDto`
 
-- [ ] **Step 1: Write failing tests for Phase 2 USDT helpers and domain Zod schemas**
+- [x] **Step 1: Write failing tests for Phase 2 USDT helpers and domain Zod schemas**
 
 ```ts
 // Append to packages/shared/test/usdt.spec.ts
@@ -163,12 +163,12 @@ describe('Phase 2 shared schemas', () => {
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `pnpm --filter @dsdukan/shared test`
 Expected: FAIL (`addUsdt` and schema imports undefined).
 
-- [ ] **Step 3: Implement USDT functions and Phase 2 schemas, then export from `@dsdukan/shared`**
+- [x] **Step 3: Implement USDT functions and Phase 2 schemas, then export from `@dsdukan/shared`**
 
 Implement in `packages/shared/src/usdt.ts`:
 - `addUsdt(a, b)`: `roundDownUsdt4(parseUsdt(a).plus(parseUsdt(b)))`
@@ -183,12 +183,12 @@ Create schemas using `objectIdRegex = /^[a-fA-F0-9]{24}$/`:
 - `packages/shared/src/schemas/orders.schema.ts`: `createOrderCheckoutSchema` (`packageId` ObjectId, `quantity` int 1..100, `idempotencyKey` trim 8..128, `customerInputs` `z.record(z.string(), z.string()).default({})`), `refundOrderSchema` (`mode: z.enum(['FULL', 'PARTIAL_ITEMS'])`, `stockItemIds?: string[]` ObjectIds required non-empty when `PARTIAL_ITEMS`, `restockItems: z.boolean().default(false)`, `reason` trim 3..500), `rejectOrderNoRefundSchema` (`reason` trim 5..500).
 Re-export all 4 schema files from `packages/shared/src/index.ts`.
 
-- [ ] **Step 4: Build, typecheck, lint, and run `@dsdukan/shared` tests**
+- [x] **Step 4: Build, typecheck, lint, and run `@dsdukan/shared` tests**
 
 Run: `pnpm --filter @dsdukan/shared build && pnpm --filter @dsdukan/shared typecheck && pnpm --filter @dsdukan/shared lint && pnpm --filter @dsdukan/shared test`
 Expected: PASS (0 errors; all shared test specs green).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/shared
@@ -225,7 +225,7 @@ git commit -m "feat(shared): add phase 2 usdt arithmetic, referral math, and dom
     - `GET /api/v1/users` & `GET /api/v1/users/:id` (`@RequireAnyPermission(Permission.USERS_VIEW, Permission.WALLET_ADJUST_BALANCE)`)
     - `PATCH /api/v1/users/:id/status` (`@RequirePermissions(Permission.USERS_RESTRICT)`)
 
-- [ ] **Step 1: Write failing e2e tests covering registration, immutable referrals (Review Focus #2), and CRM RBAC**
+- [x] **Step 1: Write failing e2e tests covering registration, immutable referrals (Review Focus #2), and CRM RBAC**
 
 Write `apps/api/test/users.e2e.spec.ts` using `createTestApiApp()`:
 - Test `registerOrLoad({ telegramId: '1001', username: 'alice', firstName: 'Alice' })` creates `walletBalance: '0.0000'`, unique `referralCode`, `status: UserStatus.ACTIVE`, and `referralStats: { totalReferred: 0, totalEarned: '0.0000' }`.
@@ -235,24 +235,24 @@ Write `apps/api/test/users.e2e.spec.ts` using `createTestApiApp()`:
   - Self-referral or nonexistent code (`registerOrLoad({ telegramId: '1003' }, 'REF_DOES_NOT_EXIST')`, and attempting to set `referredBy` to own code) sets `referredBy: null`.
 - Test Admin REST RBAC & audit: `FINANCE` staff receives `200` on `GET /api/v1/users` and `GET /api/v1/users/:id`, and `403` on `PATCH /api/v1/users/:id/status`; `SUPPORT` receives `200` on `PATCH /api/v1/users/:id/status` (`RESTRICTED` + `restrictionReason`), writing `USER_STATUS_UPDATED` in `AuditService`.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `pnpm --filter @dsdukan/api test -- test/users.e2e.spec.ts`
 Expected: FAIL (`UsersModule` not defined).
 
-- [ ] **Step 3: Implement `@RequireAnyPermission`, `User` schema, `UsersService`, and `UsersController`**
+- [x] **Step 3: Implement `@RequireAnyPermission`, `User` schema, `UsersService`, and `UsersController`**
 
 - In `require-permissions.decorator.ts` & `permissions.guard.ts`: export `ANY_PERMISSIONS_KEY = 'required_any_permissions'` and `RequireAnyPermission`; fail with `ForbiddenException` if `requiredAll` fails (`!every`) OR (`requiredAny?.length && !requiredAny.some(...)`).
 - In `user.schema.ts`: match `Project Plan.md` Section 3.2 (`referralStats: { totalReferred: Number (default 0), totalEarned: Decimal128 (default 0.0000) }`, `restrictionReason: String | null`, `lastActiveAt: Date`).
 - In `users.service.ts`: `registerOrLoad` validates incoming `referralCode` case-insensitively, ensures `referrer.telegramId !== profile.telegramId`, uses `session.withTransaction` to insert the new user and `$inc: { 'referralStats.totalReferred': 1 }` on referrer cleanly, catching `E11000` on concurrent `/start` for the same `telegramId` by loading the existing doc.
 - Register `UsersModule` (exporting `MongooseModule` + `UsersService`) and import into `AppModule`.
 
-- [ ] **Step 4: Run `users.e2e.spec.ts` to verify pass**
+- [x] **Step 4: Run `users.e2e.spec.ts` to verify pass**
 
 Run: `pnpm --filter @dsdukan/api test -- test/users.e2e.spec.ts` (`BypassSandbox: true` if sandbox blocks `MongoMemoryReplSet` localhost TCP)
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/common/auth apps/api/src/modules/users apps/api/src/app.module.ts apps/api/test/users.e2e.spec.ts
@@ -291,7 +291,7 @@ git commit -m "feat(api): add customer users module, immutable referrals, and an
     - `POST /api/v1/wallet/adjustments` (`@RequirePermissions(Permission.WALLET_ADJUST_BALANCE)`)
     - `GET /api/v1/wallet/users/:userId/transactions` (`@RequireAnyPermission(Permission.USERS_VIEW, Permission.WALLET_ADJUST_BALANCE)`)
 
-- [ ] **Step 1: Write failing tests for ledger invariants, negative-balance clawbacks (Review Focus #3), and idempotency (Review Focus #4)**
+- [x] **Step 1: Write failing tests for ledger invariants, negative-balance clawbacks (Review Focus #3), and idempotency (Review Focus #4)**
 
 Write `apps/api/test/wallet-referrals.e2e.spec.ts`:
 - `FINANCE` posts `ADMIN_CREDIT` `25.0000` -> `walletBalance === '25.0000'`, ledger stores `balanceBefore: '0.0000'`, `amount: '25.0000'`, `balanceAfter: '25.0000'`, `WALLET_ADJUSTED` audit record exists; `MANAGER` receives `403`.
@@ -300,24 +300,24 @@ Write `apps/api/test/wallet-referrals.e2e.spec.ts`:
 - `ReferralsService.creditCommissionForCompletedOrder` (`20.0000` -> `0.2000`) updates referrer `walletBalance` and `referralStats.totalEarned`; `referralCommissionEnabled: false` skips ledger write.
 - **Review Focus #3:** Referrer spends `'0.2000'` (`balance === '0.0000'`), then `clawbackForRefundedOrder` (`refundAmount: '20.0000'`, `alreadyPaid: true`, `refundSeq: '1'`) succeeds and sets referrer `walletBalance === '-0.2000'` (`REFERRAL_CLAWBACK`, ledger `amount === '-0.2000'`). Next `ADMIN_CREDIT` of `'1.0000'` settles negative balance cleanly to `'0.8000'`. Tiny order `orderTotalAmount: '0.0050'` produces `0.0000` commission and writes zero ledger documents.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `pnpm --filter @dsdukan/api test -- test/wallet-referrals.e2e.spec.ts`
 Expected: FAIL (`WalletModule` / `ReferralsModule` missing).
 
-- [ ] **Step 3: Implement `wallet` and `referrals` modules and wire into `AppModule`**
+- [x] **Step 3: Implement `wallet` and `referrals` modules and wire into `AppModule`**
 
 Key implementation rules:
 - Check `walletTxModel.findOne({ idempotencyKey }).session(session)` at the start of every ledger mutation inside the session (returning existing doc immediately with current balance if already recorded).
 - Always compute `balanceBefore = fromDecimal128(user.walletBalance)`, signed delta (`+amount` for credits, `-${amount}` for debits), `balanceAfter = addUsdt(balanceBefore, signedDelta)`, and persist `walletBalance: toDecimal128(balanceAfter)` plus the `WalletTransaction` inside the same `ClientSession` (`debitForPurchase` matches `{ _id: userId, status: UserStatus.ACTIVE, $expr: { $gte: ['$walletBalance', toDecimal128(amount)] } }` via `findOneAndUpdate` inside the transaction so `decimal.js` `balanceAfter` is exact down to 4 decimals).
 - Mark `WalletModule` and `ReferralsModule` clean exports and import in `AppModule`.
 
-- [ ] **Step 4: Run `wallet-referrals.e2e.spec.ts` to verify pass**
+- [x] **Step 4: Run `wallet-referrals.e2e.spec.ts` to verify pass**
 
 Run: `pnpm --filter @dsdukan/api test -- test/wallet-referrals.e2e.spec.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/wallet apps/api/src/modules/referrals apps/api/src/app.module.ts apps/api/test/wallet-referrals.e2e.spec.ts
@@ -359,7 +359,7 @@ git commit -m "feat(api): add decimal128 wallet ledger and 1% referral commissio
     - `GET /api/v1/stock/:id/reveal` (`@RequirePermissions(Permission.STOCK_VIEW_SECRET)`)
     - `PATCH /api/v1/stock/:id/status` (`@RequirePermissions(Permission.STOCK_UPLOAD)`)
 
-- [ ] **Step 1: Write failing tests for encryption at rest, `payloadHash` dedup (Review Focus #4), gated reveal, and count sync**
+- [x] **Step 1: Write failing tests for encryption at rest, `payloadHash` dedup (Review Focus #4), gated reveal, and count sync**
 
 Write `apps/api/test/stock.e2e.spec.ts`:
 - Rejects `POST /api/v1/stock/preview` or `/upload` on a non-`AUTO_STOCK` package (`400 Bad Request`).
@@ -367,24 +367,24 @@ Write `apps/api/test/stock.e2e.spec.ts`:
 - `GET /api/v1/stock` returns `maskedPreview` (no plaintext). `GET /api/v1/stock/:id/reveal` requires `STOCK_VIEW_SECRET` (`OPERATOR`/`FINANCE` -> `403`, `MANAGER` -> `200` + decrypted plaintext + `STOCK_SECRET_REVEALED` audit log).
 - `PATCH /api/v1/stock/:id/status` switches `AVAILABLE <-> INVALID` updating `stockCountCached`, and rejects switching a `SOLD` item (`400`).
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `pnpm --filter @dsdukan/api test -- test/stock.e2e.spec.ts`
 Expected: FAIL (`StockModule` not found).
 
-- [ ] **Step 3: Extend `CatalogModule` and implement `StockModule`**
+- [x] **Step 3: Extend `CatalogModule` and implement `StockModule`**
 
 Important details:
 - On unassigned `StockItem` creation, omit `orderId` (so sparse index `{ orderId: 1 }` stays sparse; never write `orderId: null`!).
 - `claimAvailableForOrder` executes `quantity` sequential FIFO `stockItemModel.findOneAndUpdate({ packageId, status: StockItemStatus.AVAILABLE }, { $set: { status: StockItemStatus.SOLD, orderId, assignedAt: new Date() } }, { sort: { createdAt: 1, _id: 1 }, new: true, session })`; if any iteration returns `null`, throw `ConflictException({ code: 'INSUFFICIENT_STOCK', message: ... })` so the caller transaction aborts cleanly.
 - `handleRefundedStockItems` sets refunded `SOLD` items to `restockItems ? AVAILABLE : INVALID` (`$unset: { orderId: 1, assignedAt: 1 }` when restocked; keep `orderId` when `INVALID` so order audit history stays traceable), updates only non-already-refunded items, and calls `syncPackageStockCount`.
 
-- [ ] **Step 4: Run `stock.e2e.spec.ts` to verify pass**
+- [x] **Step 4: Run `stock.e2e.spec.ts` to verify pass**
 
 Run: `pnpm --filter @dsdukan/api test -- test/stock.e2e.spec.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/catalog apps/api/src/modules/stock apps/api/src/app.module.ts apps/api/test/stock.e2e.spec.ts
@@ -420,7 +420,7 @@ git commit -m "feat(api): add aes-256-gcm stock vault with payloadHash dedup and
     - `POST /api/v1/orders/:id/refund` (`@RequirePermissions(Permission.ORDERS_REFUND)`)
     - `POST /api/v1/orders/:id/reject-no-refund` (`@RequirePermissions(Permission.ORDERS_REFUND)` + role check `SUPER_ADMIN | MANAGER | FINANCE`)
 
-- [ ] **Step 1: Write failing functional and concurrency stress tests (Review Focus #1, #3, #4, #5)**
+- [x] **Step 1: Write failing functional and concurrency stress tests (Review Focus #1, #3, #4, #5)**
 
 Write `apps/api/test/orders.e2e.spec.ts`:
 - Multi-qty `AUTO_STOCK` checkout (`quantity: 2` on `$3.0000` package): validates required `inputSchema` regexes, encrypts sensitive fields, debits `6.0000` USDT, claims 2 FIFO items, marks `COMPLETED`, encrypts `deliveryDataEncrypted`, credits User A (`referrer`) exact `0.0600` (`1%`), decrements `stockCountCached`.
@@ -432,24 +432,24 @@ Write `apps/api/test/orders-concurrency.e2e.spec.ts`:
 - **Review Focus #1:** Seed `3` `AVAILABLE` stock items, give Buyer B & Buyer C `20.0000 USDT` each, launch `Promise.allSettled([buy(B, qty=2), buy(C, qty=2)])`. Assert exactly `1` succeeds (claiming `2` distinct items, debited once) and `1` fails (`409` / insufficient stock, `walletBalance` untouched at `20.0000`), and `package.stockCountCached === 1`. Run 2nd stress test: `5` parallel buyers each ordering `qty=1` against `2` stock items -> exactly `2` fulfilled, `3` cleanly rejected, zero shared `stockItemId`s, `stockCountCached === 0`.
 - **Review Focus #4:** Launch `Promise.all([buy(B, qty=1, key='same-key'), buy(B, qty=1, key='same-key')])` -> both return the SAME `orderCode`, wallet debited once, stock claimed once.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `pnpm --filter @dsdukan/api test -- test/orders.e2e.spec.ts test/orders-concurrency.e2e.spec.ts`
 Expected: FAIL (`OrdersModule` not defined).
 
-- [ ] **Step 3: Implement `order.schema.ts`, `orders.service.ts`, `orders.controller.ts`, and `orders.module.ts`**
+- [x] **Step 3: Implement `order.schema.ts`, `orders.service.ts`, `orders.controller.ts`, and `orders.module.ts`**
 
 Key concurrency & math rules:
 - Use `executeTransactionWithRetry` helper wrapping `connection.startSession()` + `session.withTransaction(...)` and retrying up to 5 times on MongoDB `TransientTransactionError` / `UnknownTransactionCommitResult` / `WriteConflict` (`code === 112`), so `Promise.all` WiredTiger write conflicts cleanly retry and observe updated stock state (causing losing buyers to fail with `INSUFFICIENT_STOCK` cleanly instead of uncaught code `112`).
 - Idempotency check happens at start of `createAutoStockOrder` (and inside `E11000` `idempotencyKey` catch) returning `{ order, deliveredItems, duplicateReplay: true }`.
 - When pre-syncing stock on abort (`INSUFFICIENT_STOCK`), run `syncPackageStockCount(packageId)` **outside** the aborted transaction so `packages.stockCountCached` self-heals accurately!
 
-- [ ] **Step 4: Run both order test suites to verify pass**
+- [x] **Step 4: Run both order test suites to verify pass**
 
 Run: `pnpm --filter @dsdukan/api test -- test/orders.e2e.spec.ts test/orders-concurrency.e2e.spec.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/orders apps/api/src/app.module.ts apps/api/test/orders.e2e.spec.ts apps/api/test/orders-concurrency.e2e.spec.ts
@@ -488,11 +488,11 @@ git commit -m "feat(api): add orders module with atomic auto-stock checkout, par
   - `NotificationsService`: `enqueueCustomerMessage(...)`, `enqueueBotMessage(...)`
   - `apps/api/src/worker.ts` booting `WorkerModule`
 
-- [ ] **Step 1: Install `grammy` and `bullmq` in `@dsdukan/api` and update `.env.example` & `apps/api/package.json`**
+- [x] **Step 1: Install `grammy` and `bullmq` in `@dsdukan/api` and update `.env.example` & `apps/api/package.json`**
 
 Run: `pnpm --filter @dsdukan/api add grammy bullmq` (attempt sandboxed first; if npm registry fails offline, re-run ONLY that `pnpm` command with `BypassSandbox: true` keeping the same `toolSummary`). Add `"start:worker": "node dist/worker.js"` to `apps/api/package.json` and document `CUSTOMER_BOT_TOKEN`, `CUSTOMER_BOT_WEBHOOK_SECRET`, `CUSTOMER_BOT_WEBHOOK_URL` in `.env.example` (never inspect or alter `.env`).
 
-- [ ] **Step 2: Write failing tests in `apps/api/test/telegram-html-notifications.spec.ts`**
+- [x] **Step 2: Write failing tests in `apps/api/test/telegram-html-notifications.spec.ts`**
 
 Test assertions:
 - `escapeHtml('<script>&"')` -> `'&lt;script&gt;&amp;&quot;'`.
@@ -502,21 +502,21 @@ Test assertions:
 - `NotificationsWorker.dispatchJob` completes cleanly without rethrow on simulated Telegram `403 Forbidden: bot was blocked by the user`, and translates `429` `retry_after: 5` into a rate-limit signal.
 - Completing an `AUTO_STOCK` order in `OrdersService` and refunding/adjusting wallet triggers enqueued notifications on the test `NOTIFICATION_TRANSPORT` (asserting customer delivery notification, 1% referrer commission alert, refund alert, and referrer clawback alert without blocking or corrupting the DB transaction).
 
-- [ ] **Step 3: Run tests to verify they fail**
+- [x] **Step 3: Run tests to verify they fail**
 
 Run: `pnpm --filter @dsdukan/api test -- test/telegram-html-notifications.spec.ts`
 Expected: FAIL (`telegram-html.util` / `NotificationsModule` missing).
 
-- [ ] **Step 4: Implement safe HTML helper, English copy dictionary, `NotificationsModule`, `worker.ts`, and post-commit hooks**
+- [x] **Step 4: Implement safe HTML helper, English copy dictionary, `NotificationsModule`, `worker.ts`, and post-commit hooks**
 
 Make `NotificationsModule` `@Global()` (or optional `@Optional() NotificationsService` in `OrdersService` and `WalletService`) so existing Phase 1/2 unit tests work cleanly while full `AppModule` enqueues post-commit messages **after** `session.withTransaction` commits (never inside the uncommitted tx). Implement `OnModuleDestroy` on `BullMqNotificationTransport` and `NotificationsWorker` to close queues and workers cleanly on shutdown. In `worker.module.ts`, import `ConfigModule`, `MongooseModule`, `CryptoModule`, `RedisModule`, `NotificationsModule`. Ensure `pnpm --filter @dsdukan/api build` emits `apps/api/dist/worker.js`.
 
-- [ ] **Step 5: Run tests and API build to verify pass**
+- [x] **Step 5: Run tests and API build to verify pass**
 
 Run: `pnpm --filter @dsdukan/api test -- test/telegram-html-notifications.spec.ts && pnpm --filter @dsdukan/api build`
 Expected: PASS and `apps/api/dist/worker.js` exists.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add .env.example pnpm-lock.yaml apps/api
@@ -544,7 +544,7 @@ git commit -m "feat(api): add per-bot bullmq notification queue, tg-emoji fallba
   - `CustomerBotService`: `getBot(): Bot<CustomerBotContext> | null`, `processUpdate(update: Update): Promise<void>`, `onModuleInit` / `onModuleDestroy` obeying `BOT_MODE=polling|webhook` (does not start live network polling/webhook calls when `NODE_ENV === 'test'` or `CUSTOMER_BOT_TOKEN` is blank)
   - Webhook Controller (`@Controller('webhooks/telegram/customer')`): `POST /` verifying `X-Telegram-Bot-Api-Secret-Token` with `crypto.timingSafeEqual`, returning `401` on mismatch and `{ ok: true }` on valid update.
 
-- [ ] **Step 1: Write failing e2e tests using `grammY` bot API transformer + real Mongo/Redis mock state**
+- [x] **Step 1: Write failing e2e tests using `grammY` bot API transformer + real Mongo/Redis mock state**
 
 Write `apps/api/test/customer-bot.e2e.spec.ts` passing `CUSTOMER_BOT_TOKEN='123456:TEST_TOKEN'` & `CUSTOMER_BOT_WEBHOOK_SECRET='wh-secret-32chars'` via `createTestApiApp({ env: ... })`, attaching `bot.api.config.use(...)` to intercept outgoing Telegram API calls (returning synthetic `{ ok: true, result: ... }`, or throwing `400 CUSTOM_EMOJI_INVALID` on the 1st `sendMessage`/`editMessageText` when testing Review Focus #5):
 - Webhook `POST /webhooks/telegram/customer` rejects wrong/missing secret token (`401`) and accepts valid secret (`200`).
@@ -554,24 +554,24 @@ Write `apps/api/test/customer-bot.e2e.spec.ts` passing `CUSTOMER_BOT_TOKEN='1234
 - **Review Focus #5:** Turning `maintenanceMode: true` or restricting User B blocks confirmation checkout cleanly without deducting balance or claiming stock.
 - Dynamic `inputSchema` Redis FSM step test: invalid text fails `validationRegex` and re-prompts; valid value advances; `isSensitive: true` displays `••••••` on confirmation summary; confirming `2x` `AUTO_STOCK` executes atomic checkout and replies with both decrypted stock payloads; `📦 My Orders`, `💳 Wallet`, and User A's `🤝 Referral Program` (`1%` earned) render accurate live state.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `pnpm --filter @dsdukan/api test -- test/customer-bot.e2e.spec.ts`
 Expected: FAIL (`CustomerBotModule` not defined).
 
-- [ ] **Step 3: Implement Redis session storage, handlers, service (`polling|webhook`), and webhook controller**
+- [x] **Step 3: Implement Redis session storage, handlers, service (`polling|webhook`), and webhook controller**
 
 Clean design details:
 - Callback data uses compact prefixes under Telegram's 64-byte limit (`nav:home`, `cat:root`, `cat:<id>:<page>`, `prod:<id>`, `pkg:<id>`, `qty:<id>:<n>`, `buy:confirm`, `buy:cancel`, `orders:<page>`, `ord:<id>`, `wallet:home`, `wallet:ledger:<page>`, `ref:home`, `topup:coming_soon`).
 - `qty` step clamps strictly between `pkg.minQuantity` and `Math.min(pkg.maxQuantity, availableCount)` (`maxQuantity` locked `=== 1` for non-`AUTO_STOCK`).
 - Non-`AUTO_STOCK` products gracefully reply `"This fulfillment mode opens in Phase 3/4 — check back soon."` after browse preview so admins/testers never hit unhandled exceptions on seeded catalog items.
 
-- [ ] **Step 4: Run `customer-bot.e2e.spec.ts` to verify pass**
+- [x] **Step 4: Run `customer-bot.e2e.spec.ts` to verify pass**
 
 Run: `pnpm --filter @dsdukan/api test -- test/customer-bot.e2e.spec.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/bots apps/api/src/app.module.ts apps/api/test/customer-bot.e2e.spec.ts
@@ -602,27 +602,27 @@ git commit -m "feat(api): add main customer telegram bot with redis fsm, webhook
   - `/users` CRM & Wallet Ledger page (highlights negative balances with warning badge & filter toggle; gates Restrict/Block modal to `USERS_RESTRICT` and Balance Adjustment modal to `WALLET_ADJUST_BALANCE`)
   - `/stock` Vault page (filters catalog to `AUTO_STOCK` packages, 2-step bulk upload preview -> upload modal showing `alreadyInVaultCount` & `duplicateInBatchCount`, `STOCK_VIEW_SECRET`-gated reveal dialog)
 
-- [ ] **Step 1: Write failing React Testing Library tests in `users-page.spec.tsx` and `stock-page.spec.tsx`**
+- [x] **Step 1: Write failing React Testing Library tests in `users-page.spec.tsx` and `stock-page.spec.tsx`**
 
 Test assertions:
 - `users-page.spec.tsx`: renders users table, highlights `-0.2500 USDT` balance in negative warning styling; when signed in as `FINANCE`, shows `[Adjust Balance]` button and hides `[Change Status]`, submitting `POST /wallet/adjustments` with generated `idempotencyKey`; when signed in as `SUPPORT`, shows `[Change Status]` and hides `[Adjust Balance]`.
 - `stock-page.spec.tsx`: loads `AUTO_STOCK` products/packages, opens Bulk Upload modal, runs `POST /stock/preview`, renders duplicate breakdown (`1 already in vault`), confirms `POST /stock/upload`; hides `[Reveal Secret]` when user lacks `STOCK_VIEW_SECRET`, shows & fetches `GET /stock/:id/reveal` when permission present.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `pnpm --filter @dsdukan/admin test -- test/users-page.spec.tsx test/stock-page.spec.tsx`
 Expected: FAIL (pages/components missing).
 
-- [ ] **Step 3: Implement `canAny`, Sidebar/Nav updates, `/users`, and `/stock` UI**
+- [x] **Step 3: Implement `canAny`, Sidebar/Nav updates, `/users`, and `/stock` UI**
 
 Match Phase 1 visual design language (Tailwind tokens, monospace USDT figures, `AccessDenied` fallback when user lacks page permissions, optimistic query invalidation after mutations).
 
-- [ ] **Step 4: Run `@dsdukan/admin` test, typecheck, and lint**
+- [x] **Step 4: Run `@dsdukan/admin` test, typecheck, and lint**
 
 Run: `pnpm --filter @dsdukan/admin test && pnpm --filter @dsdukan/admin typecheck && pnpm --filter @dsdukan/admin lint`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/admin
@@ -649,7 +649,7 @@ git commit -m "feat(admin): add users crm, balance adjustment modal, and encrypt
   - `RejectOrderModal` (visible only for `SUPER_ADMIN | MANAGER | FINANCE` with `ORDERS_REFUND`, mandatory reason `>= 5` chars)
   - `apps/api/test/phase2-gate.e2e.spec.ts` implementing the complete `Project Plan.md` Verification Gate 2 journey end-to-end.
 
-- [ ] **Step 1: Write failing `/orders` UI tests and Gate 2 end-to-end API/Bot test**
+- [x] **Step 1: Write failing `/orders` UI tests and Gate 2 end-to-end API/Bot test**
 
 Write `apps/admin/test/orders-page.spec.tsx`:
 - Opens Order Detail Drawer on a `2x` `AUTO_STOCK` order, opens Refund Modal, selects `1` of `2` items in `PARTIAL_ITEMS` mode, verifies live preview shows `unitPrice` refund + `1%` clawback + `"Refunded stock items will be marked INVALID"`, and submits `POST /orders/:id/refund` with `{ mode: 'PARTIAL_ITEMS', stockItemIds: [item1], restockItems: false, reason: '...' }`.
@@ -665,16 +665,16 @@ Write `apps/api/test/phase2-gate.e2e.spec.ts` exercising the exact `Project Plan
 7. Admin issues item-level partial refund for `GATE-CODE-1` (`restockItems: false`) -> Order `PARTIALLY_REFUNDED`, User B balance `15.0000`, `GATE-CODE-1` `INVALID`, `$10.0000` package `stockCountCached` remains `1` (not restocked), User A clawed back to `-0.1000`.
 8. Admin issues full remaining refund (`GATE-CODE-2`, `restockItems: false`) -> Order `REFUNDED`, User B balance `25.0000`, `GATE-CODE-2` `INVALID`, `$10.0000` package `stockCountCached` remains `1`, User A balance `-0.2000`, all `admin_audit_logs` & `wallet_transactions` invariants verified.
 
-- [ ] **Step 2: Run failing tests**
+- [x] **Step 2: Run failing tests**
 
 Run: `pnpm --filter @dsdukan/admin test -- test/orders-page.spec.tsx` and `pnpm --filter @dsdukan/api test -- test/phase2-gate.e2e.spec.ts`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement `/orders` console, detail drawer, refund modal, and reject-no-refund modal**
+- [x] **Step 3: Implement `/orders` console, detail drawer, refund modal, and reject-no-refund modal**
 
 Keep partial item selection reactive using `multiplyUsdt(order.unitPrice, selectedIds.length)` and `computeReferralCommission1Pct(...)`; never duplicate API formatting helpers in React components.
 
-- [ ] **Step 4: Run complete Phase 2 Verification Gate 2 across the entire workspace**
+- [x] **Step 4: Run complete Phase 2 Verification Gate 2 across the entire workspace**
 
 Run sequentially and verify every command exits `0`:
 1. `pnpm build` (must build `@dsdukan/shared`, `@dsdukan/api` + `dist/worker.js`, and `@dsdukan/admin` including `/users`, `/stock`, `/orders` routes)
@@ -684,7 +684,7 @@ Run sequentially and verify every command exits `0`:
 5. `pnpm --filter @dsdukan/admin test`
 6. `pnpm --filter @dsdukan/api test` (run sandboxed first; if `MongoMemoryReplSet` localhost TCP hits `EPERM`, re-run ONLY `pnpm --filter @dsdukan/api test` with `BypassSandbox: true`)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/admin apps/api/test/phase2-gate.e2e.spec.ts
