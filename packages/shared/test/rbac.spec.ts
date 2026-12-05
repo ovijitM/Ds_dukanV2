@@ -13,6 +13,8 @@ describe('RBAC permission matrix', () => {
   it('enforces exact boundaries for MANAGER, FINANCE, OPERATOR, and SUPPORT', () => {
     expect(hasPermission(StaffRole.MANAGER, [], Permission.CATALOG_MANAGE)).toBe(true);
     expect(hasPermission(StaffRole.MANAGER, [], Permission.ORDER_BOTS_MANAGE)).toBe(true);
+    expect(hasPermission(StaffRole.MANAGER, [], Permission.REPORTS_VIEW_EXPORT)).toBe(true);
+    expect(hasPermission(StaffRole.MANAGER, [], Permission.AUDIT_VIEW)).toBe(false);
     expect(hasPermission(StaffRole.MANAGER, [], Permission.SETTINGS_MANAGE)).toBe(false);
     expect(hasPermission(StaffRole.MANAGER, [], Permission.WALLET_ADJUST_BALANCE)).toBe(false);
 

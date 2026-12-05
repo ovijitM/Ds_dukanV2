@@ -16,6 +16,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
     Permission.ORDER_BOTS_MANAGE,
     Permission.FULFILLMENT_GROUPS_MANAGE,
     Permission.SUPPORT_MANAGE,
+    Permission.REPORTS_VIEW_EXPORT,
   ],
   [StaffRole.FINANCE]: [
     Permission.DASHBOARD_VIEW,
