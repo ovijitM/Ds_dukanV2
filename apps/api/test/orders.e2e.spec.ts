@@ -418,6 +418,10 @@ describe('Orders Module: AUTO_STOCK Multi-Qty Checkout, Partial Refunds & Guards
     // Raw DB invariants: encrypted blobs at rest, sparse externalApiRef omitted
     const rawOrder = await orderModel.findById(checkout.order.id).lean();
     expect(rawOrder).not.toBeNull();
+    expect(rawOrder?.unitCostPrice?.toString()).toBe('2.5000');
+    await packageModel.findByIdAndUpdate(stockPkg3Id, { costPrice: '1.0000' });
+    expect((await orderModel.findById(checkout.order.id).lean())?.unitCostPrice?.toString()).toBe('2.5000');
+    await packageModel.findByIdAndUpdate(stockPkg3Id, { costPrice: '2.5000' });
     expect('externalApiRef' in (rawOrder ?? {})).toBe(false);
     expect(rawOrder?.customerInputsEncrypted?.startsWith('v1:')).toBe(true);
     expect(rawOrder?.customerInputsEncrypted).not.toContain('TOP-SECRET-PIN');

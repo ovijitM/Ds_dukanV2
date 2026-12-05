@@ -11,3 +11,4 @@ export * from './schemas/stock.schema';
 export * from './schemas/orders.schema';
 export * from './schemas/payments.schema';
 export * from './schemas/fulfillment.schema';
+export * from './schemas/reports.schema';

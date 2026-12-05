@@ -43,6 +43,9 @@ export class Order {
   @Prop({ type: MongooseSchema.Types.Decimal128, required: true })
   unitPrice!: Types.Decimal128;
 
+  @Prop({ type: MongooseSchema.Types.Decimal128, required: false })
+  unitCostPrice?: Types.Decimal128;
+
   @Prop({ type: MongooseSchema.Types.Decimal128, required: true })
   totalAmount!: Types.Decimal128;
 
