@@ -12,6 +12,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OrdersModule } from './modules/orders/orders.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 import { ReferralsModule } from './modules/referrals/referrals.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { StaffModule } from './modules/staff/staff.module';
@@ -60,6 +61,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     WalletModule,
     ReferralsModule,
     OrdersModule,
+    PaymentsModule,
     CustomerBotModule,
     HealthModule,
   ],

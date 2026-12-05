@@ -1,8 +1,22 @@
+import { DepositExceptionCode, DepositMethod } from '@dsdukan/shared';
 import { escapeHtml } from './telegram-html.util';
 
 function formatDeliveredItem(item: string): string {
   const escaped = escapeHtml(item);
   return item.includes('\n') ? `<pre>${escaped}</pre>` : `<code>${escaped}</code>`;
+}
+
+function formatDepositMethodLabel(method: DepositMethod | string): string {
+  switch (method) {
+    case DepositMethod.BINANCE_PAY_RO:
+      return 'Binance Pay';
+    case DepositMethod.BYBIT_PAY_RO:
+      return 'Bybit Pay';
+    case DepositMethod.BEP20_USDT:
+      return 'BEP-20 (BSC USDT)';
+    default:
+      return method;
+  }
 }
 
 export const CUSTOMER_COPY = {
@@ -35,7 +49,7 @@ export const CUSTOMER_COPY = {
 
   restricted(reason?: string | null): string {
     const base =
-      '⛔ <b>Account Restricted</b>\n\nYour account is currently unable to place orders.';
+      '⛔ <b>Account Restricted</b>\n\nYour account is currently unable to place orders or deposits.';
     if (reason?.trim()) {
       return `${base}\n<b>Reason:</b> ${escapeHtml(reason.trim())}`;
     }
@@ -262,5 +276,67 @@ export const CUSTOMER_COPY = {
       lines.push(`🔖 <b>Ref:</b> <code>${escapeHtml(params.txCode)}</code>`);
     }
     return lines.join('\n');
+  },
+
+  depositCredited(params: {
+    depositCode: string;
+    method: DepositMethod | string;
+    creditedAmount: string;
+    newBalance: string;
+    txRef?: string | null;
+  }): string {
+    const lines = [
+      '✅ <b>Wallet Deposit Credited</b>',
+      '',
+      `🔖 <b>Deposit:</b> <code>${escapeHtml(params.depositCode)}</code>`,
+      `💳 <b>Method:</b> ${escapeHtml(formatDepositMethodLabel(params.method))}`,
+      `💵 <b>Credited:</b> <code>+${escapeHtml(params.creditedAmount)} USDT</code>`,
+      `💰 <b>New Balance:</b> <code>${escapeHtml(params.newBalance)} USDT</code>`,
+    ];
+    if (params.txRef?.trim()) {
+      lines.push(`🧾 <b>Reference:</b> <code>${escapeHtml(params.txRef.trim())}</code>`);
+    }
+    return lines.join('\n');
+  },
+
+  depositException(params: {
+    depositCode: string;
+    method: DepositMethod | string;
+    exceptionCode: DepositExceptionCode | string;
+    observedAmount?: string | null;
+    reason: string;
+  }): string {
+    const lines = [
+      '⚠️ <b>Deposit Needs Manual Review</b>',
+      '',
+      `🔖 <b>Deposit:</b> <code>${escapeHtml(params.depositCode)}</code>`,
+      `💳 <b>Method:</b> ${escapeHtml(formatDepositMethodLabel(params.method))}`,
+      `🏷 <b>Code:</b> <code>${escapeHtml(params.exceptionCode)}</code>`,
+    ];
+    if (params.observedAmount?.trim()) {
+      lines.push(
+        `💵 <b>Observed Amount:</b> <code>${escapeHtml(params.observedAmount.trim())} USDT</code>`,
+      );
+    }
+    lines.push(
+      `📝 <b>Details:</b> ${escapeHtml(params.reason)}`,
+      '',
+      'Our Finance team will review this deposit shortly.',
+    );
+    return lines.join('\n');
+  },
+
+  depositRejected(params: {
+    depositCode: string;
+    method: DepositMethod | string;
+    reason: string;
+  }): string {
+    return [
+      '❌ <b>Deposit Closed / Not Credited</b>',
+      '',
+      `🔖 <b>Deposit:</b> <code>${escapeHtml(params.depositCode)}</code>`,
+      `💳 <b>Method:</b> ${escapeHtml(formatDepositMethodLabel(params.method))}`,
+      `📝 <b>Reason:</b> ${escapeHtml(params.reason)}`,
+    ].join('\n');
   },
 } as const;
