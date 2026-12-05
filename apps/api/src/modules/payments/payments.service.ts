@@ -12,6 +12,7 @@ import {
   roundDownUsdt4,
   UserStatus,
   verifyBinanceFallbackSchema,
+  verifyBybitDepositSchema,
   WalletReferenceType,
   WalletTxType,
 } from '@dsdukan/shared';
@@ -880,41 +881,35 @@ export class PaymentsService {
     return collected;
   }
 
-  private async settleBinanceTransfer(params: {
+  private async settleProviderTransfer(params: {
     depositId: string;
-    depositCode: string;
-    tx: BinancePayTransactionRecord;
+    providerLabel: string;
+    currency: string;
+    timestampMs: number;
     truncatedAmount4: string;
+    senderAccountId: string | null;
+    providerOrderId?: string;
+    providerTxId?: string;
+    providerMeta: Record<string, unknown>;
     settings: SystemSettingsView;
     now: Date;
-    source: 'binance_poll' | 'binance_fallback';
     checkLookback: boolean;
     creditNote: string;
   }): Promise<DepositVerificationResult> {
-    const normalizedCurrency = params.tx.currency.trim().toUpperCase();
-    const providerOrderId = normalizeNonEmpty(params.tx.orderId);
-    const providerTxId = normalizeNonEmpty(params.tx.transactionId);
-    const senderAccountId = normalizeNonEmpty(params.tx.payerBinanceId) ?? null;
-    const providerTimestamp = new Date(params.tx.transactionTime);
-    const baseMeta: Record<string, unknown> = {
-      source: params.source,
-      currency: normalizedCurrency,
-      rawAmount: params.tx.amount,
-      note: params.tx.note,
-      raw: params.tx.raw ?? null,
-    };
+    const normalizedCurrency = params.currency.trim().toUpperCase();
+    const providerTimestamp = new Date(params.timestampMs);
 
     if (normalizedCurrency !== 'USDT') {
       const excDeposit = await this.recordDepositException({
         depositId: params.depositId,
         exceptionCode: DepositExceptionCode.NON_USDT_ASSET,
-        exceptionReason: `Received ${normalizedCurrency || 'UNKNOWN'} instead of USDT via Binance Pay`,
+        exceptionReason: `Received ${normalizedCurrency || 'UNKNOWN'} instead of USDT via ${params.providerLabel}`,
         observedAmount: params.truncatedAmount4,
-        senderAccountId,
-        providerOrderId,
-        providerTxId,
+        senderAccountId: params.senderAccountId,
+        providerOrderId: params.providerOrderId,
+        providerTxId: params.providerTxId,
         providerTimestamp,
-        providerMeta: baseMeta,
+        providerMeta: params.providerMeta,
         notifyCustomer: true,
       });
       return {
@@ -926,21 +921,21 @@ export class PaymentsService {
 
     if (params.checkLookback) {
       const lookbackMs = params.settings.depositLookbackHours * 3_600_000;
-      const ageMs = params.now.getTime() - params.tx.transactionTime;
+      const ageMs = params.now.getTime() - params.timestampMs;
       if (ageMs > lookbackMs) {
         const excDeposit = await this.recordDepositException({
           depositId: params.depositId,
           exceptionCode: DepositExceptionCode.EXPIRED_LOOKBACK,
-          exceptionReason: `Binance Pay transfer occurred outside the ${params.settings.depositLookbackHours}h lookback window`,
+          exceptionReason: `${params.providerLabel} transfer occurred outside the ${params.settings.depositLookbackHours}h lookback window`,
           observedAmount: params.truncatedAmount4,
-          senderAccountId,
-          providerOrderId,
-          providerTxId,
+          senderAccountId: params.senderAccountId,
+          providerOrderId: params.providerOrderId,
+          providerTxId: params.providerTxId,
           providerTimestamp,
           providerMeta: {
-            ...baseMeta,
+            ...params.providerMeta,
             lookbackHours: params.settings.depositLookbackHours,
-            transactionTime: params.tx.transactionTime,
+            transactionTime: params.timestampMs,
           },
           notifyCustomer: true,
         });
@@ -961,12 +956,12 @@ export class PaymentsService {
         exceptionCode: DepositExceptionCode.BELOW_MIN_DEPOSIT,
         exceptionReason: `Arrived ${params.truncatedAmount4} USDT is below minimum deposit ${params.settings.minDepositUsdt} USDT`,
         observedAmount: params.truncatedAmount4,
-        senderAccountId,
-        providerOrderId,
-        providerTxId,
+        senderAccountId: params.senderAccountId,
+        providerOrderId: params.providerOrderId,
+        providerTxId: params.providerTxId,
         providerTimestamp,
         providerMeta: {
-          ...baseMeta,
+          ...params.providerMeta,
           minDepositUsdt: params.settings.minDepositUsdt,
         },
         notifyCustomer: true,
@@ -982,11 +977,11 @@ export class PaymentsService {
       depositId: params.depositId,
       creditedAmount: params.truncatedAmount4,
       observedAmount: params.truncatedAmount4,
-      senderAccountId,
-      providerOrderId,
-      providerTxId,
+      senderAccountId: params.senderAccountId,
+      providerOrderId: params.providerOrderId,
+      providerTxId: params.providerTxId,
       providerTimestamp,
-      providerMeta: baseMeta,
+      providerMeta: params.providerMeta,
       verifiedAt: params.now,
       note: params.creditNote,
     });
@@ -996,7 +991,7 @@ export class PaymentsService {
       deposit: creditRes.deposit,
       balanceAfter: creditRes.balanceAfter,
       newlyCredited: creditRes.newlyCredited,
-      message: 'Binance Pay deposit verified and credited',
+      message: `${params.providerLabel} deposit verified and credited`,
     };
   }
 
@@ -1075,14 +1070,24 @@ export class PaymentsService {
       unmatchedDeposits.splice(matchIdx, 1);
 
       try {
-        const result = await this.settleBinanceTransfer({
+        const result = await this.settleProviderTransfer({
           depositId: matchedDeposit._id.toString(),
-          depositCode: matchedDeposit.depositCode,
-          tx,
+          providerLabel: 'Binance Pay',
+          currency: tx.currency,
+          timestampMs: tx.transactionTime,
           truncatedAmount4: amount4,
+          senderAccountId: normalizeNonEmpty(tx.payerBinanceId) ?? null,
+          providerOrderId: normalizeNonEmpty(tx.orderId),
+          providerTxId: normalizeNonEmpty(tx.transactionId),
+          providerMeta: {
+            source: 'binance_poll',
+            currency: tx.currency.trim().toUpperCase(),
+            rawAmount: tx.amount,
+            note: tx.note,
+            raw: tx.raw ?? null,
+          },
           settings,
           now: pollNow,
-          source: 'binance_poll',
           checkLookback: false,
           creditNote: `Binance Pay auto-poll deposit ${matchedDeposit.depositCode}`,
         });
@@ -1112,10 +1117,10 @@ export class PaymentsService {
     };
   }
 
-  private resolveAlreadyClaimedFallback(params: {
+  private resolveAlreadyClaimedTransfer(params: {
     claim: DepositDocument;
     depositId?: string;
-    orderId: string;
+    claimLabel: string;
     submittedSenderId: string;
     user: UserDocument;
     userInfo: UserSummaryInfo;
@@ -1140,8 +1145,90 @@ export class PaymentsService {
     }
     throw new ConflictException({
       code: 'ALREADY_CLAIMED',
-      message: `Binance Pay Order ID ${params.orderId} has already been claimed`,
+      message: `${params.claimLabel} has already been claimed`,
     });
+  }
+
+  private async loadVerificationContext(params: {
+    userId: string;
+    depositId?: string;
+    expectedMethod: DepositMethod;
+    methodLabel: string;
+    providerRefField: 'providerOrderId' | 'providerTxId';
+    providerRefValue: string;
+    claimLabel: string;
+    submittedSenderId: string;
+  }): Promise<{
+    settings: SystemSettingsView;
+    user: UserDocument;
+    userInfo: UserSummaryInfo;
+    existingTarget: DepositDocument | null;
+    idempotentResult?: DepositVerificationResult;
+  }> {
+    const settings = await this.settingsService.getFreshSettings();
+
+    const user = await this.userModel.findById(params.userId).exec();
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    if (user.status === UserStatus.RESTRICTED || user.status === UserStatus.BLOCKED) {
+      throw new ForbiddenException(
+        user.restrictionReason
+          ? `Account is ${user.status}: ${user.restrictionReason}`
+          : `Account is ${user.status} and cannot verify deposits`,
+      );
+    }
+    if (settings.maintenanceMode) {
+      throw new ServiceUnavailableException(
+        settings.maintenanceMessage || 'Store is temporarily under maintenance.',
+      );
+    }
+
+    const userInfo: UserSummaryInfo = {
+      telegramId: user.telegramId,
+      username: user.username ?? null,
+    };
+
+    let existingTarget: DepositDocument | null = null;
+    if (params.depositId) {
+      existingTarget = await this.depositModel.findById(params.depositId).exec();
+      if (!existingTarget) {
+        throw new NotFoundException('Deposit not found');
+      }
+      if (existingTarget.userId.toString() !== params.userId) {
+        throw new ForbiddenException('Deposit does not belong to this user');
+      }
+      if (existingTarget.method !== params.expectedMethod) {
+        throw new BadRequestException(`Deposit method is not ${params.methodLabel}`);
+      }
+      if (existingTarget.status === DepositStatus.VERIFIED_CREDITED) {
+        if (existingTarget[params.providerRefField] === params.providerRefValue) {
+          return {
+            settings,
+            user,
+            userInfo,
+            existingTarget,
+            idempotentResult: this.resolveAlreadyClaimedTransfer({
+              claim: existingTarget,
+              depositId: params.depositId,
+              claimLabel: params.claimLabel,
+              submittedSenderId: params.submittedSenderId,
+              user,
+              userInfo,
+            }),
+          };
+        }
+        throw new ConflictException('Deposit is already verified and credited');
+      }
+      if (
+        existingTarget.status !== DepositStatus.PENDING &&
+        existingTarget.status !== DepositStatus.EXPIRED
+      ) {
+        throw new ConflictException(`Deposit in status ${existingTarget.status} cannot be verified`);
+      }
+    }
+
+    return { settings, user, userInfo, existingTarget };
   }
 
   /**
@@ -1174,61 +1261,21 @@ export class PaymentsService {
     const now = params.now ?? new Date();
     const normalizedOrderId = parsed.data.orderId;
     const submittedSenderId = parsed.data.senderBinanceId;
-    const settings = await this.settingsService.getFreshSettings();
+    const claimLabel = `Binance Pay Order ID ${normalizedOrderId}`;
 
-    const user = await this.userModel.findById(params.userId).exec();
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-    if (user.status === UserStatus.RESTRICTED || user.status === UserStatus.BLOCKED) {
-      throw new ForbiddenException(
-        user.restrictionReason
-          ? `Account is ${user.status}: ${user.restrictionReason}`
-          : `Account is ${user.status} and cannot verify deposits`,
-      );
-    }
-    if (settings.maintenanceMode) {
-      throw new ServiceUnavailableException(
-        settings.maintenanceMessage || 'Store is temporarily under maintenance.',
-      );
-    }
-
-    const userInfo: UserSummaryInfo = {
-      telegramId: user.telegramId,
-      username: user.username ?? null,
-    };
-
-    let existingTarget: DepositDocument | null = null;
-    if (parsed.data.depositId) {
-      existingTarget = await this.depositModel.findById(parsed.data.depositId).exec();
-      if (!existingTarget) {
-        throw new NotFoundException('Deposit not found');
-      }
-      if (existingTarget.userId.toString() !== params.userId) {
-        throw new ForbiddenException('Deposit does not belong to this user');
-      }
-      if (existingTarget.method !== DepositMethod.BINANCE_PAY_RO) {
-        throw new BadRequestException('Deposit method is not Binance Pay');
-      }
-      if (existingTarget.status === DepositStatus.VERIFIED_CREDITED) {
-        if (existingTarget.providerOrderId === normalizedOrderId) {
-          return this.resolveAlreadyClaimedFallback({
-            claim: existingTarget,
-            depositId: parsed.data.depositId,
-            orderId: normalizedOrderId,
-            submittedSenderId,
-            user,
-            userInfo,
-          });
-        }
-        throw new ConflictException('Deposit is already verified and credited');
-      }
-      if (
-        existingTarget.status !== DepositStatus.PENDING &&
-        existingTarget.status !== DepositStatus.EXPIRED
-      ) {
-        throw new ConflictException(`Deposit in status ${existingTarget.status} cannot be verified`);
-      }
+    const { settings, user, userInfo, existingTarget, idempotentResult } =
+      await this.loadVerificationContext({
+        userId: params.userId,
+        depositId: parsed.data.depositId,
+        expectedMethod: DepositMethod.BINANCE_PAY_RO,
+        methodLabel: 'Binance Pay',
+        providerRefField: 'providerOrderId',
+        providerRefValue: normalizedOrderId,
+        claimLabel,
+        submittedSenderId,
+      });
+    if (idempotentResult) {
+      return idempotentResult;
     }
 
     const existingByOrderId = await this.findClaimedDepositByProviderRefs(
@@ -1236,10 +1283,10 @@ export class PaymentsService {
       undefined,
     );
     if (existingByOrderId) {
-      return this.resolveAlreadyClaimedFallback({
+      return this.resolveAlreadyClaimedTransfer({
         claim: existingByOrderId,
         depositId: parsed.data.depositId,
-        orderId: normalizedOrderId,
+        claimLabel,
         submittedSenderId,
         user,
         userInfo,
@@ -1285,10 +1332,10 @@ export class PaymentsService {
       matchedTx.transactionId,
     );
     if (existingClaim) {
-      return this.resolveAlreadyClaimedFallback({
+      return this.resolveAlreadyClaimedTransfer({
         claim: existingClaim,
         depositId: parsed.data.depositId,
-        orderId: normalizedOrderId,
+        claimLabel,
         submittedSenderId,
         user,
         userInfo,
@@ -1335,16 +1382,225 @@ export class PaymentsService {
         };
       }
 
-      return await this.settleBinanceTransfer({
+      return await this.settleProviderTransfer({
         depositId: targetDepositView.id,
-        depositCode: targetDepositView.depositCode,
-        tx: matchedTx,
+        providerLabel: 'Binance Pay',
+        currency: matchedTx.currency,
+        timestampMs: matchedTx.transactionTime,
         truncatedAmount4: matchedAmount4,
+        senderAccountId: actualSender,
+        providerOrderId: normalizeNonEmpty(matchedTx.orderId),
+        providerTxId: normalizeNonEmpty(matchedTx.transactionId),
+        providerMeta: {
+          source: 'binance_fallback',
+          currency: matchedTx.currency.trim().toUpperCase(),
+          rawAmount: matchedTx.amount,
+          note: matchedTx.note,
+          raw: matchedTx.raw ?? null,
+        },
         settings,
         now,
-        source: 'binance_fallback',
         checkLookback: true,
         creditNote: `Binance Pay Order ID fallback ${normalizedOrderId}`,
+      });
+    } catch (err: unknown) {
+      if (createdFreshDepositId && err instanceof ConflictException) {
+        await this.depositModel
+          .deleteOne({ _id: createdFreshDepositId, status: DepositStatus.PENDING })
+          .exec();
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Verifies a Bybit Master Read-Only V5 internal transfer via `txID` + `senderBybitUid` (24h lookback).
+   * Enforces sender matching before writing unique `providerTxId` so hijack attempts never lock out the real owner.
+   */
+  async verifyBybitDeposit(params: {
+    userId: string;
+    depositId?: string;
+    senderBybitUid: string;
+    txId: string;
+    now?: Date;
+  }): Promise<DepositVerificationResult> {
+    if (!Types.ObjectId.isValid(params.userId)) {
+      throw new BadRequestException('Invalid user id');
+    }
+
+    const parsed = verifyBybitDepositSchema.safeParse({
+      depositId: params.depositId,
+      txId: params.txId,
+      senderBybitUid: params.senderBybitUid,
+    });
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: parsed.error.flatten(),
+      });
+    }
+
+    const now = params.now ?? new Date();
+    const normalizedTxId = parsed.data.txId;
+    const submittedSenderUid = parsed.data.senderBybitUid;
+    const claimLabel = `Bybit Pay TxID ${normalizedTxId}`;
+
+    const { settings, user, userInfo, existingTarget, idempotentResult } =
+      await this.loadVerificationContext({
+        userId: params.userId,
+        depositId: parsed.data.depositId,
+        expectedMethod: DepositMethod.BYBIT_PAY_RO,
+        methodLabel: 'Bybit Pay',
+        providerRefField: 'providerTxId',
+        providerRefValue: normalizedTxId,
+        claimLabel,
+        submittedSenderId: submittedSenderUid,
+      });
+    if (idempotentResult) {
+      return idempotentResult;
+    }
+
+    const existingClaim = await this.findClaimedDepositByProviderRefs(undefined, normalizedTxId);
+    if (existingClaim) {
+      return this.resolveAlreadyClaimedTransfer({
+        claim: existingClaim,
+        depositId: parsed.data.depositId,
+        claimLabel,
+        submittedSenderId: submittedSenderUid,
+        user,
+        userInfo,
+      });
+    }
+
+    if (!this.bybitPayClient || !this.bybitPayClient.isConfigured()) {
+      throw new ServiceUnavailableException('Bybit Pay verification is not configured');
+    }
+
+    const record = await this.bybitPayClient.queryInternalDepositByTxId(normalizedTxId);
+    if (!record) {
+      return {
+        outcome: 'NOT_FOUND',
+        deposit: existingTarget ? this.toView(existingTarget, userInfo) : null,
+        message: 'No matching Bybit internal transfer was found for that TxID',
+      };
+    }
+
+    if (record.status === 1) {
+      let currentView = existingTarget ? this.toView(existingTarget, userInfo) : null;
+      if (existingTarget && existingTarget.status === DepositStatus.PENDING) {
+        const updatedPending = await this.depositModel
+          .findOneAndUpdate(
+            { _id: existingTarget._id, status: DepositStatus.PENDING },
+            {
+              $set: {
+                providerMeta: mergeProviderMeta(existingTarget.providerMeta, {
+                  source: 'bybit_ro',
+                  attemptedTxId: normalizedTxId,
+                  submittedSenderBybitUid: submittedSenderUid,
+                  bybitStatus: record.status,
+                  coin: record.coin.trim().toUpperCase(),
+                  rawAmount: record.amount,
+                }),
+              },
+            },
+            { new: true },
+          )
+          .exec();
+        if (updatedPending) {
+          currentView = this.toView(updatedPending, userInfo);
+        }
+      }
+      return {
+        outcome: 'PROCESSING',
+        deposit: currentView,
+        message: 'Bybit internal transfer is still processing; please check again shortly',
+      };
+    }
+
+    if (record.status !== 2) {
+      return {
+        outcome: 'REJECTED',
+        deposit: existingTarget ? this.toView(existingTarget, userInfo) : null,
+        message:
+          record.status === 3
+            ? 'Bybit internal transfer failed and cannot be credited'
+            : `Bybit internal transfer has non-creditable status (${record.status})`,
+      };
+    }
+
+    let truncatedAmount4: string;
+    try {
+      const rawDec = parseUsdt(record.amount.trim());
+      if (rawDec.lt(0)) {
+        return {
+          outcome: 'REJECTED',
+          deposit: existingTarget ? this.toView(existingTarget, userInfo) : null,
+          message: 'Bybit internal transfer amount is negative and cannot be credited',
+        };
+      }
+      truncatedAmount4 = roundDownUsdt4(rawDec);
+    } catch {
+      throw new ServiceUnavailableException('Bybit Pay API returned an invalid transfer amount');
+    }
+
+    let createdFreshDepositId: string | null = null;
+    let targetDepositView: DepositView;
+    if (existingTarget) {
+      targetDepositView = this.toView(existingTarget, userInfo);
+    } else {
+      targetDepositView = await this.createDepositIntent({
+        userId: params.userId,
+        method: DepositMethod.BYBIT_PAY_RO,
+        now,
+      });
+      createdFreshDepositId = targetDepositView.id;
+    }
+
+    try {
+      const actualSender = normalizeNonEmpty(record.fromMemberId);
+      if (!actualSender || actualSender.toLowerCase() !== submittedSenderUid.toLowerCase()) {
+        const excDeposit = await this.recordDepositException({
+          depositId: targetDepositView.id,
+          exceptionCode: DepositExceptionCode.SENDER_MISMATCH,
+          exceptionReason: `Submitted Sender Bybit UID ${submittedSenderUid} does not match Bybit transfer ${normalizedTxId}`,
+          observedAmount: truncatedAmount4,
+          senderAccountId: submittedSenderUid,
+          providerTimestamp: new Date(record.createdTime),
+          providerMeta: {
+            source: 'bybit_ro',
+            attemptedTxId: normalizedTxId,
+            submittedSenderBybitUid: submittedSenderUid,
+            actualSenderRedacted: actualSender ? `***${actualSender.slice(-3)}` : null,
+            coin: record.coin.trim().toUpperCase(),
+          },
+          notifyCustomer: true,
+        });
+        return {
+          outcome: 'EXCEPTION',
+          deposit: excDeposit,
+          message: 'Sender Bybit UID does not match this TxID',
+        };
+      }
+
+      return await this.settleProviderTransfer({
+        depositId: targetDepositView.id,
+        providerLabel: 'Bybit Pay',
+        currency: record.coin,
+        timestampMs: record.createdTime,
+        truncatedAmount4,
+        senderAccountId: actualSender,
+        providerTxId: normalizedTxId,
+        providerMeta: {
+          source: 'bybit_ro',
+          coin: record.coin.trim().toUpperCase(),
+          rawAmount: record.amount,
+          bybitStatus: record.status,
+          raw: record.raw ?? null,
+        },
+        settings,
+        now,
+        checkLookback: true,
+        creditNote: `Bybit Pay TxID ${normalizedTxId}`,
       });
     } catch (err: unknown) {
       if (createdFreshDepositId && err instanceof ConflictException) {
@@ -1626,6 +1882,27 @@ export class PaymentsService {
       this.binancePayClient?.isConfigured()
     ) {
       await this.pollBinancePayDeposits();
+    } else if (
+      beforeSnapshot.method === DepositMethod.BYBIT_PAY_RO &&
+      beforeSnapshot.status === DepositStatus.PENDING &&
+      this.bybitPayClient?.isConfigured()
+    ) {
+      const attemptedTxId =
+        typeof beforeSnapshot.providerMeta?.attemptedTxId === 'string'
+          ? beforeSnapshot.providerMeta.attemptedTxId.trim()
+          : '';
+      const submittedSenderUid =
+        typeof beforeSnapshot.providerMeta?.submittedSenderBybitUid === 'string'
+          ? beforeSnapshot.providerMeta.submittedSenderBybitUid.trim()
+          : (beforeSnapshot.senderAccountId?.trim() ?? '');
+      if (attemptedTxId && submittedSenderUid) {
+        await this.verifyBybitDeposit({
+          userId: beforeSnapshot.userId,
+          depositId: beforeSnapshot.id,
+          txId: attemptedTxId,
+          senderBybitUid: submittedSenderUid,
+        });
+      }
     }
     const afterSnapshot = await this.findById(id);
 
