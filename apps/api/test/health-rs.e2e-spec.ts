@@ -19,11 +19,13 @@ describe('Health & Replica Set ACID Transaction Probe', () => {
   it('returns 200 with active rs0 replica set and redis status on GET /api/v1/health', async () => {
     const res = await ctx.app.inject({ method: 'GET', url: '/api/v1/health' });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({
+    expect(res.json()).toMatchObject({
       status: 'ok',
       mongoReplicaSet: 'rs0',
       redis: 'ok',
+      customerBot: { configured: false, initialized: false },
       orderBots: { total: 0, active: 0, webhookError: 0 },
+      worker: { status: 'unknown', lastSeenAt: null },
     });
   });
 

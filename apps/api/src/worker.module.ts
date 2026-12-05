@@ -12,6 +12,8 @@ import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { FulfillmentWorker } from './modules/fulfillment/fulfillment.worker';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { NotificationsWorker } from './modules/notifications/notifications.worker';
+import { ObservabilityModule } from './modules/observability/observability.module';
+import { WorkerHeartbeatService } from './modules/observability/worker-heartbeat.service';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PaymentsWorker } from './modules/payments/payments.worker';
 import { SettingsModule } from './modules/settings/settings.module';
@@ -49,6 +51,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     CryptoModule,
     RedisModule,
     NotificationsModule,
+    ObservabilityModule,
     AuditModule,
     StaffModule,
     AuthModule,
@@ -68,6 +71,16 @@ import { WalletModule } from './modules/wallet/wallet.module';
       inject: [OrderBotRegistryService, NotificationsWorker],
       useFactory: (registry: OrderBotRegistryService, worker: NotificationsWorker): true => {
         registry.attachNotificationsWorker(worker);
+        return true;
+      },
+    },
+    {
+      provide: 'WORKER_HEARTBEAT_BOOT',
+      inject: [WorkerHeartbeatService],
+      useFactory: (heartbeat: WorkerHeartbeatService): true => {
+        if (process.env.NODE_ENV !== 'test') {
+          heartbeat.startPublishing();
+        }
         return true;
       },
     },

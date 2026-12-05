@@ -14,6 +14,7 @@ import { HealthModule } from './modules/health/health.module';
 import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { SupportModule } from './modules/support/support.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { ObservabilityModule } from './modules/observability/observability.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { ReferralsModule } from './modules/referrals/referrals.module';
@@ -55,6 +56,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     CryptoModule,
     RedisModule,
     NotificationsModule,
+    ObservabilityModule,
     AuditModule,
     StaffModule,
     AuthModule,
