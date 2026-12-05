@@ -50,6 +50,8 @@ services:
       NODE_ENV: production
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/dsdukan?replicaSet=rs0}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-https://dukan2.dsdukan.cloud}
+      ADMIN_PUBLIC_URL: ${ADMIN_PUBLIC_URL:-https://dukan2.dsdukan.cloud}
     depends_on:
       mongo:
         condition: service_healthy
@@ -67,7 +69,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=${TRAEFIK_NETWORK:-traefik}"
-      - "traefik.http.routers.dsdukan-api.rule=Host(`${API_DOMAIN}`) || (Host(`${ADMIN_DOMAIN}`) && PathPrefix(`/webhooks`))"
+      - "traefik.http.routers.dsdukan-api.rule=Host(`${API_DOMAIN:-dukan2.dsdukan.cloud}`) && (PathPrefix(`/api/v1`) || PathPrefix(`/webhooks`))"
+      - "traefik.http.routers.dsdukan-api.priority=100"
       - "traefik.http.routers.dsdukan-api.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.dsdukan-api.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
       - "traefik.http.middlewares.dsdukan-api-ratelimit.ratelimit.average=120"
@@ -122,7 +125,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=${TRAEFIK_NETWORK:-traefik}"
-      - "traefik.http.routers.dsdukan-admin.rule=Host(`${ADMIN_DOMAIN}`)"
+      - "traefik.http.routers.dsdukan-admin.rule=Host(`${ADMIN_DOMAIN:-dukan2.dsdukan.cloud}`)"
+      - "traefik.http.routers.dsdukan-admin.priority=10"
       - "traefik.http.routers.dsdukan-admin.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.dsdukan-admin.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
       - "traefik.http.services.dsdukan-admin.loadbalancer.server.port=3000"

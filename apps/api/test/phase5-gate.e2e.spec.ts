@@ -209,6 +209,9 @@ describe('Phase 5 Verification Gate (e2e + deployment artifacts)', () => {
     expect(nextConfig).toContain("output: 'standalone'");
 
     expect(prodCompose).toContain('traefik.enable=true');
+    expect(prodCompose).toContain('PathPrefix(`/api/v1`) || PathPrefix(`/webhooks`)');
+    expect(prodCompose).toContain('dsdukan-api.priority=100');
+    expect(prodCompose).toContain('dsdukan-admin.priority=10');
     expect(prodCompose).toContain('http://127.0.0.1:4000/api/v1/health');
     expect(prodCompose).toContain('["node", "dist/worker.js"]');
     expect(prodCompose.toLowerCase()).not.toContain('caddy');

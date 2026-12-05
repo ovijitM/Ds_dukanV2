@@ -7,9 +7,9 @@ This runbook deploys the **1 Web Admin Dashboard (`apps/admin`) + 1 Main Custome
 - Ubuntu 24.04 / Debian 12 VPS (minimum 4 vCPU, 8 GB RAM, 80 GB NVMe SSD)
 - Docker Engine `>= 26` and Docker Compose plugin (`docker compose`)
 - Host Traefik running on external Docker network `traefik` (`TRAEFIK_NETWORK`) with `websecure` entrypoint and Let's Encrypt cert resolver (`letsencrypt`)
-- DNS `A` records pointing to the VPS IP:
-  - `ADMIN_DOMAIN` (e.g., `admin.example.com`)
-  - `API_DOMAIN` (e.g., `api.example.com`)
+- DNS `A` record pointing to the VPS IP (`187.127.133.161`):
+  - `ADMIN_DOMAIN=dukan2.dsdukan.cloud`
+  - `API_DOMAIN=dukan2.dsdukan.cloud` (single-domain Traefik routing: `/api/v1/*` and `/webhooks/*` route at priority `100` to `api:4000`, while `/` routes at priority `10` to `admin:3000`)
 
 Verify the Traefik network exists before starting:
 
@@ -45,10 +45,11 @@ openssl rand -base64 32
 
 Required production values in `.env`:
 - `NODE_ENV=production`
+- `COOKIE_SECURE=true`
 - `BOT_MODE=webhook`
-- `API_PUBLIC_URL=https://<API_DOMAIN>`
-- `ADMIN_DOMAIN=<ADMIN_DOMAIN>`, `API_DOMAIN=<API_DOMAIN>`
-- `CUSTOMER_BOT_TOKEN=<@BotFather token>` and `CUSTOMER_BOT_WEBHOOK_SECRET=<generated>`
+- `ADMIN_DOMAIN=dukan2.dsdukan.cloud` and `API_DOMAIN=dukan2.dsdukan.cloud`
+- `API_PUBLIC_URL=https://dukan2.dsdukan.cloud` and `ADMIN_PUBLIC_URL=https://dukan2.dsdukan.cloud`
+- `CUSTOMER_BOT_TOKEN=<@BotFather token>`, `CUSTOMER_BOT_WEBHOOK_URL=https://dukan2.dsdukan.cloud/webhooks/telegram/customer`, and `CUSTOMER_BOT_WEBHOOK_SECRET=<generated>`
 - `BINANCE_READONLY_API_KEY`, `BINANCE_READONLY_API_SECRET`, `BYBIT_READONLY_API_KEY`, `BYBIT_READONLY_API_SECRET` (Read-Only permissions, VPS static IP whitelisted)
 - `BSC_RPC_URL_PRIMARY` (+ `BSC_RPC_URL_FALLBACK`)
 - Optional `SENTRY_DSN` for scrubbed error tracking
