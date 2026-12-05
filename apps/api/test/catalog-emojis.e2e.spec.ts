@@ -259,6 +259,56 @@ describe('TelegramEmojiService (unit)', () => {
     await expect(svc.getCustomEmojiImage('5368324170671207777')).rejects.toThrow(NotFoundException);
     expect(fetcher).toHaveBeenCalledTimes(2); // did NOT call /file/bot...
   });
+
+  it('maps Telegram 401/429/5xx errors in getEmojiPack, getCustomEmojiStickers, and getFile to 503 ServiceUnavailableException (not 404)', async () => {
+    const unauthorizedFetcher = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/getStickerSet')) {
+        return makeJsonResponse({ ok: false, error_code: 401, description: 'Unauthorized' }, 401);
+      }
+      if (url.includes('/getCustomEmojiStickers')) {
+        return makeJsonResponse(
+          { ok: false, error_code: 429, description: 'Too Many Requests: retry after 5' },
+          429,
+        );
+      }
+      return makeJsonResponse({ ok: false, error_code: 502, description: 'Bad Gateway' }, 502);
+    }) as unknown as typeof fetch;
+
+    const svc = createService(unauthorizedFetcher);
+    await expect(svc.getEmojiPack('GamingIcons')).rejects.toThrow(ServiceUnavailableException);
+    await expect(svc.getCustomEmojiImage('5368324170671205555')).rejects.toThrow(
+      ServiceUnavailableException,
+    );
+
+    const getFileFailFetcher = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/getCustomEmojiStickers')) {
+        return makeJsonResponse({
+          ok: true,
+          result: [
+            {
+              custom_emoji_id: '5368324170671206666',
+              emoji: '🔥',
+              file_id: 'rate_limited_file',
+            },
+          ],
+        });
+      }
+      if (url.includes('/getFile')) {
+        return makeJsonResponse(
+          { ok: false, error_code: 401, description: 'Unauthorized' },
+          401,
+        );
+      }
+      return makeJsonResponse({ ok: false }, 500);
+    }) as unknown as typeof fetch;
+
+    const svc2 = createService(getFileFailFetcher);
+    await expect(svc2.getCustomEmojiImage('5368324170671206666')).rejects.toThrow(
+      ServiceUnavailableException,
+    );
+  });
 });
 
 describe('Catalog Telegram Emoji HTTP Endpoints & RBAC (e2e)', () => {
@@ -353,6 +403,15 @@ describe('Catalog Telegram Emoji HTTP Endpoints & RBAC (e2e)', () => {
           400,
         );
       }
+      if (url.includes('/getStickerSet?name=UnauthorizedPack')) {
+        return makeJsonResponse({ ok: false, error_code: 401, description: 'Unauthorized' }, 401);
+      }
+      if (url.includes('/getStickerSet?name=RateLimitedPack')) {
+        return makeJsonResponse(
+          { ok: false, error_code: 429, description: 'Too Many Requests' },
+          429,
+        );
+      }
       if (url.includes('/getFile?file_id=e2e_file_1')) {
         return makeJsonResponse({
           ok: true,
@@ -418,6 +477,23 @@ describe('Catalog Telegram Emoji HTTP Endpoints & RBAC (e2e)', () => {
     });
     expect(brokenRes.statusCode).toBe(404);
     expect(brokenRes.body).not.toContain(SECRET_TOKEN);
+
+    // Telegram 401 / 429 failures return 503 (not 404) without exposing bot token
+    const unauthBotRes = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/catalog/emojis/pack?name=UnauthorizedPack',
+      headers: { cookie: managerCookie },
+    });
+    expect(unauthBotRes.statusCode).toBe(503);
+    expect(unauthBotRes.body).not.toContain(SECRET_TOKEN);
+
+    const rateLimitRes = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/catalog/emojis/pack?name=RateLimitedPack',
+      headers: { cookie: managerCookie },
+    });
+    expect(rateLimitRes.statusCode).toBe(503);
+    expect(rateLimitRes.body).not.toContain(SECRET_TOKEN);
 
     // Invalid customEmojiId returns 400
     const badIdRes = await ctx.app.inject({

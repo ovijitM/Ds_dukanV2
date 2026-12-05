@@ -157,13 +157,7 @@ export class TelegramEmojiService {
     }
 
     if (!res.ok || !payload?.ok || !payload.result) {
-      if (
-        res.status === 400 ||
-        res.status === 404 ||
-        payload?.error_code === 400 ||
-        payload?.error_code === 404 ||
-        payload?.ok === false
-      ) {
+      if (this.isTelegramNotFound(res, payload)) {
         throw new NotFoundException(`Telegram emoji pack "${name}" was not found`);
       }
       throw new ServiceUnavailableException('Telegram Bot API returned an unexpected error');
@@ -245,7 +239,10 @@ export class TelegramEmojiService {
     }
 
     if (!downloadRes.ok) {
-      throw new NotFoundException('Custom emoji image could not be downloaded');
+      if (downloadRes.status === 400 || downloadRes.status === 404) {
+        throw new NotFoundException('Custom emoji image could not be downloaded');
+      }
+      throw new ServiceUnavailableException('Unable to download Telegram emoji file');
     }
 
     const bytes = Buffer.from(await downloadRes.arrayBuffer());
@@ -254,6 +251,15 @@ export class TelegramEmojiService {
 
     this.setCachedImage(trimmedId, entry, now + IMAGE_CACHE_TTL_MS);
     return entry;
+  }
+
+  private isTelegramNotFound(res: Response, payload?: { error_code?: number } | null): boolean {
+    return (
+      res.status === 400 ||
+      res.status === 404 ||
+      payload?.error_code === 400 ||
+      payload?.error_code === 404
+    );
   }
 
   private pickPreferredFileId(sticker: TelegramStickerRaw): string | null {
@@ -288,7 +294,14 @@ export class TelegramEmojiService {
       payload = null;
     }
 
-    if (!res.ok || !payload?.ok || !Array.isArray(payload.result) || payload.result.length === 0) {
+    if (!res.ok || !payload?.ok) {
+      if (this.isTelegramNotFound(res, payload)) {
+        throw new NotFoundException('Custom emoji not found');
+      }
+      throw new ServiceUnavailableException('Telegram Bot API returned an unexpected error');
+    }
+
+    if (!Array.isArray(payload.result) || payload.result.length === 0) {
       throw new NotFoundException('Custom emoji not found');
     }
 
@@ -322,10 +335,15 @@ export class TelegramEmojiService {
       payload = null;
     }
 
-    const filePath = payload?.result?.file_path?.trim();
+    if (!res.ok || !payload?.ok) {
+      if (this.isTelegramNotFound(res, payload)) {
+        throw new NotFoundException('Custom emoji file path not found');
+      }
+      throw new ServiceUnavailableException('Telegram Bot API returned an unexpected error');
+    }
+
+    const filePath = payload.result?.file_path?.trim();
     if (
-      !res.ok ||
-      !payload?.ok ||
       !filePath ||
       filePath.startsWith('/') ||
       filePath.includes('..') ||
