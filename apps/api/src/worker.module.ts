@@ -4,8 +4,16 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { LoggerModule } from 'nestjs-pino';
 import { CryptoModule } from './common/crypto/crypto.module';
 import { RedisModule } from './common/redis/redis.module';
+import { AuditModule } from './modules/audit/audit.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { NotificationsWorker } from './modules/notifications/notifications.worker';
+import { PaymentsModule } from './modules/payments/payments.module';
+import { PaymentsWorker } from './modules/payments/payments.worker';
+import { SettingsModule } from './modules/settings/settings.module';
+import { StaffModule } from './modules/staff/staff.module';
+import { UsersModule } from './modules/users/users.module';
+import { WalletModule } from './modules/wallet/wallet.module';
 
 @Module({
   imports: [
@@ -37,8 +45,15 @@ import { NotificationsWorker } from './modules/notifications/notifications.worke
     CryptoModule,
     RedisModule,
     NotificationsModule,
+    AuditModule,
+    StaffModule,
+    AuthModule,
+    SettingsModule,
+    UsersModule,
+    WalletModule,
+    PaymentsModule,
   ],
-  providers: [NotificationsWorker],
-  exports: [NotificationsWorker],
+  providers: [NotificationsWorker, PaymentsWorker],
+  exports: [NotificationsWorker, PaymentsWorker],
 })
 export class WorkerModule {}

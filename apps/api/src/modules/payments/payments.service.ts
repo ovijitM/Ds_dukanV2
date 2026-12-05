@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
+  BSC_MIN_CONFIRMATIONS,
   BSC_USDT_CONTRACT,
   compareUsdt,
   createDepositIntentSchema,
@@ -10,6 +11,7 @@ import {
   ReconcileDepositDto,
   reconcileDepositSchema,
   roundDownUsdt4,
+  submitBep20TxHashSchema,
   UserStatus,
   verifyBinanceFallbackSchema,
   verifyBybitDepositSchema,
@@ -27,6 +29,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, FilterQuery, Model, Types } from 'mongoose';
 import { fromDecimal128, toDecimal128 } from '../../common/db/decimal128.util';
@@ -57,6 +60,8 @@ import {
   RecordDepositExceptionParams,
 } from './payments.types';
 import { Deposit, DepositDocument } from './schemas/deposit.schema';
+
+const BEP20_RECHECK_DELAY_MS = 15_000;
 
 export type { BinancePollSummary } from './payments.types';
 
@@ -256,7 +261,35 @@ export class PaymentsService {
     @Optional()
     @Inject(PAYMENTS_QUEUE_TRANSPORT)
     protected readonly paymentsQueueTransport?: IPaymentsQueueTransport,
+    @Optional()
+    private readonly configService?: ConfigService,
   ) {}
+
+  private getMinBscConfirmations(): number {
+    const raw =
+      this.configService?.get<string | number>('BSC_MIN_CONFIRMATIONS') ??
+      process.env.BSC_MIN_CONFIRMATIONS;
+    if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+      const parsed = Number(String(raw).trim());
+      if (Number.isInteger(parsed) && parsed >= 1) {
+        return parsed;
+      }
+    }
+    return BSC_MIN_CONFIRMATIONS;
+  }
+
+  private isBscRpcAvailable(): boolean {
+    if (!this.bscRpcClient) {
+      return false;
+    }
+    const maybeConfigurable = this.bscRpcClient as IBscRpcClient & {
+      isConfigured?: () => boolean;
+    };
+    if (typeof maybeConfigurable.isConfigured === 'function') {
+      return maybeConfigurable.isConfigured();
+    }
+    return true;
+  }
 
   private async enqueuePostCommitNotification(
     contextLabel: string,
@@ -888,8 +921,14 @@ export class PaymentsService {
     timestampMs: number;
     truncatedAmount4: string;
     senderAccountId: string | null;
+    network?: string | null;
+    tokenContract?: string | null;
+    receivingAddress?: string | null;
     providerOrderId?: string;
     providerTxId?: string;
+    txHash?: string;
+    blockNumber?: number | null;
+    confirmations?: number | null;
     providerMeta: Record<string, unknown>;
     settings: SystemSettingsView;
     now: Date;
@@ -898,6 +937,22 @@ export class PaymentsService {
   }): Promise<DepositVerificationResult> {
     const normalizedCurrency = params.currency.trim().toUpperCase();
     const providerTimestamp = new Date(params.timestampMs);
+    const confirmationExtras =
+      params.confirmations !== undefined && params.confirmations !== null
+        ? { confirmations: params.confirmations }
+        : {};
+    const sharedMetadata = {
+      network: params.network,
+      tokenContract: params.tokenContract,
+      receivingAddress: params.receivingAddress,
+      senderAccountId: params.senderAccountId,
+      providerOrderId: params.providerOrderId,
+      providerTxId: params.providerTxId,
+      txHash: params.txHash,
+      blockNumber: params.blockNumber,
+      confirmations: params.confirmations,
+      providerTimestamp,
+    };
 
     if (normalizedCurrency !== 'USDT') {
       const excDeposit = await this.recordDepositException({
@@ -905,16 +960,14 @@ export class PaymentsService {
         exceptionCode: DepositExceptionCode.NON_USDT_ASSET,
         exceptionReason: `Received ${normalizedCurrency || 'UNKNOWN'} instead of USDT via ${params.providerLabel}`,
         observedAmount: params.truncatedAmount4,
-        senderAccountId: params.senderAccountId,
-        providerOrderId: params.providerOrderId,
-        providerTxId: params.providerTxId,
-        providerTimestamp,
+        ...sharedMetadata,
         providerMeta: params.providerMeta,
         notifyCustomer: true,
       });
       return {
         outcome: 'EXCEPTION',
         deposit: excDeposit,
+        ...confirmationExtras,
         message: `Non-USDT asset (${normalizedCurrency || 'UNKNOWN'}) recorded for Finance review`,
       };
     }
@@ -928,10 +981,7 @@ export class PaymentsService {
           exceptionCode: DepositExceptionCode.EXPIRED_LOOKBACK,
           exceptionReason: `${params.providerLabel} transfer occurred outside the ${params.settings.depositLookbackHours}h lookback window`,
           observedAmount: params.truncatedAmount4,
-          senderAccountId: params.senderAccountId,
-          providerOrderId: params.providerOrderId,
-          providerTxId: params.providerTxId,
-          providerTimestamp,
+          ...sharedMetadata,
           providerMeta: {
             ...params.providerMeta,
             lookbackHours: params.settings.depositLookbackHours,
@@ -942,6 +992,7 @@ export class PaymentsService {
         return {
           outcome: 'EXCEPTION',
           deposit: excDeposit,
+          ...confirmationExtras,
           message: `Transfer is older than the ${params.settings.depositLookbackHours}h lookback window and has been queued for Finance review`,
         };
       }
@@ -956,10 +1007,7 @@ export class PaymentsService {
         exceptionCode: DepositExceptionCode.BELOW_MIN_DEPOSIT,
         exceptionReason: `Arrived ${params.truncatedAmount4} USDT is below minimum deposit ${params.settings.minDepositUsdt} USDT`,
         observedAmount: params.truncatedAmount4,
-        senderAccountId: params.senderAccountId,
-        providerOrderId: params.providerOrderId,
-        providerTxId: params.providerTxId,
-        providerTimestamp,
+        ...sharedMetadata,
         providerMeta: {
           ...params.providerMeta,
           minDepositUsdt: params.settings.minDepositUsdt,
@@ -969,6 +1017,7 @@ export class PaymentsService {
       return {
         outcome: 'EXCEPTION',
         deposit: excDeposit,
+        ...confirmationExtras,
         message: `Arrived amount (${params.truncatedAmount4} USDT) is below minimum deposit (${params.settings.minDepositUsdt} USDT)`,
       };
     }
@@ -977,10 +1026,7 @@ export class PaymentsService {
       depositId: params.depositId,
       creditedAmount: params.truncatedAmount4,
       observedAmount: params.truncatedAmount4,
-      senderAccountId: params.senderAccountId,
-      providerOrderId: params.providerOrderId,
-      providerTxId: params.providerTxId,
-      providerTimestamp,
+      ...sharedMetadata,
       providerMeta: params.providerMeta,
       verifiedAt: params.now,
       note: params.creditNote,
@@ -991,6 +1037,7 @@ export class PaymentsService {
       deposit: creditRes.deposit,
       balanceAfter: creditRes.balanceAfter,
       newlyCredited: creditRes.newlyCredited,
+      ...confirmationExtras,
       message: `${params.providerLabel} deposit verified and credited`,
     };
   }
@@ -1612,6 +1659,420 @@ export class PaymentsService {
     }
   }
 
+  /**
+   * Customer submission of a BEP-20 transaction hash against a PENDING deposit intent.
+   * Enforces UserStatus.ACTIVE, !maintenanceMode, deposit ownership, and global lowercased `txHash` replay lock,
+   * transitions PENDING -> CONFIRMING, and enqueues asynchronous verification on `payments-bep20`.
+   */
+  async submitBep20TxHash(params: {
+    userId: string;
+    depositId: string;
+    txHash: string;
+  }): Promise<DepositView> {
+    if (!Types.ObjectId.isValid(params.userId)) {
+      throw new BadRequestException('Invalid user id');
+    }
+
+    const parsed = submitBep20TxHashSchema.safeParse({
+      depositId: params.depositId,
+      txHash: params.txHash,
+    });
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: parsed.error.flatten(),
+      });
+    }
+
+    const settings = await this.settingsService.getFreshSettings();
+    const user = await this.userModel.findById(params.userId).exec();
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new ForbiddenException(
+        user.restrictionReason
+          ? `Account is ${user.status}: ${user.restrictionReason}`
+          : `Account is ${user.status} and cannot submit deposits`,
+      );
+    }
+    if (settings.maintenanceMode) {
+      throw new ServiceUnavailableException(
+        settings.maintenanceMessage || 'Store is temporarily under maintenance.',
+      );
+    }
+
+    const userInfo: UserSummaryInfo = {
+      telegramId: user.telegramId,
+      username: user.username ?? null,
+    };
+
+    const deposit = await this.depositModel.findById(parsed.data.depositId).exec();
+    if (!deposit) {
+      throw new NotFoundException('Deposit not found');
+    }
+    if (deposit.userId.toString() !== params.userId) {
+      throw new ForbiddenException('Deposit does not belong to this user');
+    }
+    if (deposit.method !== DepositMethod.BEP20_USDT) {
+      throw new BadRequestException('Deposit method is not BEP-20 USDT');
+    }
+
+    const normalizedTxHash = parsed.data.txHash;
+    const existingClaim = await this.depositModel.findOne({ txHash: normalizedTxHash }).exec();
+    if (existingClaim && existingClaim._id.toString() !== deposit._id.toString()) {
+      throw new ConflictException({
+        code: 'ALREADY_CLAIMED',
+        message: 'Transaction hash has already been claimed by another deposit',
+      });
+    }
+
+    if (deposit.txHash === normalizedTxHash) {
+      if (
+        deposit.status === DepositStatus.CONFIRMING ||
+        deposit.status === DepositStatus.VERIFIED_CREDITED
+      ) {
+        return this.toView(deposit, userInfo);
+      }
+    }
+
+    if (deposit.status !== DepositStatus.PENDING) {
+      throw new ConflictException(
+        `Deposit in status ${deposit.status} cannot accept a transaction hash`,
+      );
+    }
+    if (deposit.txHash && deposit.txHash !== normalizedTxHash) {
+      throw new ConflictException('Deposit already has a different transaction hash attached');
+    }
+
+    let updated: DepositDocument | null = null;
+    try {
+      updated = await this.depositModel
+        .findOneAndUpdate(
+          {
+            _id: deposit._id,
+            userId: new Types.ObjectId(params.userId),
+            method: DepositMethod.BEP20_USDT,
+            status: DepositStatus.PENDING,
+            $or: [{ txHash: { $exists: false } }, { txHash: null }, { txHash: normalizedTxHash }],
+          },
+          {
+            $set: {
+              txHash: normalizedTxHash,
+              status: DepositStatus.CONFIRMING,
+              network: deposit.network ?? 'BSC',
+              tokenContract: deposit.tokenContract ?? BSC_USDT_CONTRACT,
+              receivingAddress:
+                deposit.receivingAddress ?? (settings.bep20ReceivingAddress.trim() || null),
+              confirmations: 0,
+            },
+          },
+          { new: true },
+        )
+        .exec();
+    } catch (err: unknown) {
+      if (isDuplicateKeyError(err)) {
+        throw new ConflictException({
+          code: 'ALREADY_CLAIMED',
+          message: 'Transaction hash has already been claimed by another deposit',
+        });
+      }
+      throw err;
+    }
+
+    if (!updated) {
+      const raced = await this.depositModel.findById(deposit._id).exec();
+      if (
+        raced &&
+        raced.txHash === normalizedTxHash &&
+        (raced.status === DepositStatus.CONFIRMING ||
+          raced.status === DepositStatus.VERIFIED_CREDITED)
+      ) {
+        return this.toView(raced, userInfo);
+      }
+      throw new ConflictException('Deposit cannot accept a transaction hash in its current state');
+    }
+
+    await this.paymentsQueueTransport?.enqueueBep20Verification(updated._id.toString());
+    return this.toView(updated, userInfo);
+  }
+
+  /**
+   * Verifies a BEP-20 BSC USDT deposit via read-only BSC JSON-RPC (`>= 15` confirmations, 24h lookback,
+   * official BSC-USD `Transfer` ABI decoding). Intentionally bypasses `maintenanceMode` and customer
+   * restriction gates so already-submitted `CONFIRMING` deposits still settle cleanly.
+   */
+  async verifyBep20Deposit(
+    depositId: string,
+    now?: Date,
+    options?: { scheduleRecheck?: boolean },
+  ): Promise<DepositVerificationResult> {
+    if (!Types.ObjectId.isValid(depositId)) {
+      throw new BadRequestException('Invalid deposit id');
+    }
+
+    const deposit = await this.depositModel.findById(depositId).exec();
+    if (!deposit) {
+      return {
+        outcome: 'NOT_FOUND',
+        deposit: null,
+        message: 'Deposit not found',
+      };
+    }
+
+    const userInfo = await this.loadSingleUserInfo(deposit.userId);
+    if (deposit.method !== DepositMethod.BEP20_USDT) {
+      throw new BadRequestException('Deposit method is not BEP-20 USDT');
+    }
+
+    if (deposit.status === DepositStatus.VERIFIED_CREDITED) {
+      const userDoc = await this.userModel
+        .findById(deposit.userId)
+        .select('walletBalance')
+        .lean()
+        .exec();
+      return {
+        outcome: 'CREDITED',
+        deposit: this.toView(deposit, userInfo),
+        balanceAfter: userDoc ? fromDecimal128(userDoc.walletBalance) : undefined,
+        newlyCredited: false,
+        confirmations: deposit.confirmations ?? undefined,
+        message: 'Deposit already verified and credited',
+      };
+    }
+
+    if (deposit.status === DepositStatus.EXPIRED) {
+      return {
+        outcome: 'REJECTED',
+        deposit: this.toView(deposit, userInfo),
+        message: 'Deposit is expired and cannot be verified',
+      };
+    }
+
+    const txHash = normalizeTxHash(deposit.txHash);
+    if (!txHash) {
+      return {
+        outcome: 'REJECTED',
+        deposit: this.toView(deposit, userInfo),
+        message: 'Deposit does not have a submitted transaction hash',
+      };
+    }
+
+    if (!this.bscRpcClient) {
+      throw new ServiceUnavailableException('BSC RPC verification is not configured');
+    }
+
+    const settings = await this.settingsService.getFreshSettings();
+    const receivingAddress = (
+      settings.bep20ReceivingAddress.trim() ||
+      deposit.receivingAddress?.trim() ||
+      ''
+    ).toLowerCase();
+    if (!receivingAddress) {
+      throw new ServiceUnavailableException('BEP-20 receiving address is not configured');
+    }
+
+    const verificationNow = now ?? new Date();
+    const minConfirmations = this.getMinBscConfirmations();
+    const shouldScheduleRecheck = options?.scheduleRecheck !== false;
+
+    const receipt = await this.bscRpcClient.getTransactionReceipt(txHash);
+    if (!receipt) {
+      const updated = await this.depositModel
+        .findOneAndUpdate(
+          {
+            _id: deposit._id,
+            status: { $nin: [DepositStatus.VERIFIED_CREDITED, DepositStatus.EXPIRED] },
+          },
+          {
+            $set: {
+              status: DepositStatus.CONFIRMING,
+              network: 'BSC',
+              receivingAddress,
+              confirmations: 0,
+            },
+          },
+          { new: true },
+        )
+        .exec();
+
+      if (shouldScheduleRecheck) {
+        await this.paymentsQueueTransport?.enqueueBep20Verification(
+          deposit._id.toString(),
+          BEP20_RECHECK_DELAY_MS,
+        );
+      }
+
+      return {
+        outcome: 'CONFIRMING',
+        deposit: this.toView(updated ?? deposit, userInfo),
+        confirmations: 0,
+        message: 'Transaction is pending confirmation on BSC',
+      };
+    }
+
+    const latestBlock = await this.bscRpcClient.getLatestBlockNumber();
+    const confirmations =
+      latestBlock >= receipt.blockNumber ? latestBlock - receipt.blockNumber + 1 : 0;
+
+    if (receipt.status !== 1) {
+      const excDeposit = await this.recordDepositException({
+        depositId: deposit._id.toString(),
+        exceptionCode: DepositExceptionCode.OTHER,
+        exceptionReason: `BSC transaction ${txHash} reverted on-chain (status=${receipt.status})`,
+        network: 'BSC',
+        receivingAddress,
+        senderAccountId: receipt.from?.trim().toLowerCase() ?? null,
+        txHash,
+        blockNumber: receipt.blockNumber,
+        confirmations,
+        providerMeta: {
+          source: 'bep20_bsc',
+          txHash,
+          receiptStatus: receipt.status,
+          blockNumber: receipt.blockNumber,
+          confirmations,
+        },
+        notifyCustomer: true,
+      });
+      return {
+        outcome: 'EXCEPTION',
+        deposit: excDeposit,
+        confirmations,
+        message: 'BSC transaction reverted on-chain and cannot be credited',
+      };
+    }
+
+    if (confirmations < minConfirmations) {
+      const updated = await this.depositModel
+        .findOneAndUpdate(
+          {
+            _id: deposit._id,
+            status: { $nin: [DepositStatus.VERIFIED_CREDITED, DepositStatus.EXPIRED] },
+          },
+          {
+            $set: {
+              status: DepositStatus.CONFIRMING,
+              network: 'BSC',
+              receivingAddress,
+              blockNumber: receipt.blockNumber,
+              confirmations,
+            },
+          },
+          { new: true },
+        )
+        .exec();
+
+      if (shouldScheduleRecheck) {
+        await this.paymentsQueueTransport?.enqueueBep20Verification(
+          deposit._id.toString(),
+          BEP20_RECHECK_DELAY_MS,
+        );
+      }
+
+      return {
+        outcome: 'CONFIRMING',
+        deposit: this.toView(updated ?? deposit, userInfo),
+        confirmations,
+        message: `Waiting for BSC confirmations (${confirmations}/${minConfirmations})`,
+      };
+    }
+
+    const blockTimestampMs = await this.bscRpcClient.getBlockTimestampMs(receipt.blockNumber);
+    const providerTimestamp = new Date(blockTimestampMs);
+    const decoded = this.bscRpcClient.decodeUsdtTransfersTo(receipt, receivingAddress);
+    const senderAccountId = decoded.senderAddress ?? receipt.from?.trim().toLowerCase() ?? null;
+    const hasPositiveUsdt = compareUsdt(decoded.usdtTotal, '0.0000') > 0;
+
+    if (!hasPositiveUsdt) {
+      if (decoded.nonUsdtContracts.length > 0) {
+        const observedContract = decoded.nonUsdtContracts[0]!;
+        const excDeposit = await this.recordDepositException({
+          depositId: deposit._id.toString(),
+          exceptionCode: DepositExceptionCode.NON_USDT_ASSET,
+          exceptionReason: `Received non-USDT BEP-20 token contract ${observedContract} instead of BSC-USD (${BSC_USDT_CONTRACT})`,
+          observedAmount: null,
+          network: 'BSC',
+          tokenContract: observedContract,
+          receivingAddress,
+          senderAccountId,
+          txHash,
+          blockNumber: receipt.blockNumber,
+          confirmations,
+          providerTimestamp,
+          providerMeta: {
+            source: 'bep20_bsc',
+            txHash,
+            blockNumber: receipt.blockNumber,
+            confirmations,
+            nonUsdtContracts: decoded.nonUsdtContracts,
+          },
+          notifyCustomer: true,
+        });
+        return {
+          outcome: 'EXCEPTION',
+          deposit: excDeposit,
+          confirmations,
+          message: `Non-USDT BEP-20 contract (${observedContract}) recorded for Finance review`,
+        };
+      }
+
+      if (decoded.senderAddress === null) {
+        const excDeposit = await this.recordDepositException({
+          depositId: deposit._id.toString(),
+          exceptionCode: DepositExceptionCode.OTHER,
+          exceptionReason: 'No BEP-20 transfer to receiving address found in transaction',
+          network: 'BSC',
+          receivingAddress,
+          senderAccountId,
+          txHash,
+          blockNumber: receipt.blockNumber,
+          confirmations,
+          providerTimestamp,
+          providerMeta: {
+            source: 'bep20_bsc',
+            txHash,
+            blockNumber: receipt.blockNumber,
+            confirmations,
+          },
+          notifyCustomer: true,
+        });
+        return {
+          outcome: 'EXCEPTION',
+          deposit: excDeposit,
+          confirmations,
+          message: 'No BEP-20 transfer to receiving address found in transaction',
+        };
+      }
+    }
+
+    return this.settleProviderTransfer({
+      depositId: deposit._id.toString(),
+      providerLabel: 'BEP-20 BSC',
+      currency: 'USDT',
+      timestampMs: blockTimestampMs,
+      truncatedAmount4: decoded.usdtTotal,
+      senderAccountId,
+      network: 'BSC',
+      tokenContract: BSC_USDT_CONTRACT,
+      receivingAddress,
+      txHash,
+      blockNumber: receipt.blockNumber,
+      confirmations,
+      providerMeta: {
+        source: 'bep20_bsc',
+        txHash,
+        blockNumber: receipt.blockNumber,
+        confirmations,
+        nonUsdtContracts: decoded.nonUsdtContracts,
+      },
+      settings,
+      now: verificationNow,
+      checkLookback: true,
+      creditNote: `BEP-20 USDT deposit ${deposit.depositCode} (${txHash})`,
+    });
+  }
+
   /** Searches and paginates deposits for the Admin Payments console along with global status KPIs. */
   async listDeposits(query: ListDepositsQuery): Promise<DepositsPageResult> {
     const page = Math.max(1, Math.trunc(Number.isFinite(query.page) ? (query.page as number) : 1));
@@ -1903,6 +2364,15 @@ export class PaymentsService {
           senderBybitUid: submittedSenderUid,
         });
       }
+    } else if (
+      beforeSnapshot.method === DepositMethod.BEP20_USDT &&
+      Boolean(beforeSnapshot.txHash) &&
+      (beforeSnapshot.status === DepositStatus.PENDING ||
+        beforeSnapshot.status === DepositStatus.CONFIRMING ||
+        beforeSnapshot.status === DepositStatus.EXCEPTION) &&
+      this.isBscRpcAvailable()
+    ) {
+      await this.verifyBep20Deposit(beforeSnapshot.id);
     }
     const afterSnapshot = await this.findById(id);
 
