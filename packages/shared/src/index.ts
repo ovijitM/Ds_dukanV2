@@ -9,3 +9,4 @@ export * from './schemas/users.schema';
 export * from './schemas/wallet.schema';
 export * from './schemas/stock.schema';
 export * from './schemas/orders.schema';
+export * from './schemas/payments.schema';

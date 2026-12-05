@@ -4,8 +4,10 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdminAuditLog } from '../src/modules/audit/schemas/admin-audit-log.schema';
+import { toDecimal128 } from '../src/common/db/decimal128.util';
 import { BootstrapService } from '../src/modules/settings/bootstrap.service';
 import { SystemSettings } from '../src/modules/settings/schemas/system-settings.schema';
+import { SettingsService } from '../src/modules/settings/settings.service';
 import { StaffUser } from '../src/modules/staff/schemas/staff-user.schema';
 import { StaffService } from '../src/modules/staff/staff.service';
 import { createTestApiApp, TestApiContext } from './helpers/mongo-test-env';
@@ -22,6 +24,7 @@ function getCookieHeader(res: InjectResponse): string {
 describe('SystemSettings & BootstrapService (e2e)', () => {
   let ctx: TestApiContext;
   let bootstrapService: BootstrapService;
+  let settingsService: SettingsService;
   let staffService: StaffService;
   let staffModel: Model<StaffUser>;
   let settingsModel: Model<SystemSettings>;
@@ -35,6 +38,7 @@ describe('SystemSettings & BootstrapService (e2e)', () => {
       },
     });
     bootstrapService = ctx.app.get(BootstrapService);
+    settingsService = ctx.app.get(SettingsService);
     staffService = ctx.app.get(StaffService);
     staffModel = ctx.app.get<Model<StaffUser>>(getModelToken(StaffUser.name));
     settingsModel = ctx.app.get<Model<SystemSettings>>(getModelToken(SystemSettings.name));
@@ -132,5 +136,31 @@ describe('SystemSettings & BootstrapService (e2e)', () => {
     expect(audit).toBeTruthy();
     expect((audit?.beforeSnapshot as Record<string, unknown>)?.minDepositUsdt).toBe('1.0000');
     expect((audit?.afterSnapshot as Record<string, unknown>)?.minDepositUsdt).toBe('2.5000');
+  });
+
+  it('bypasses stale in-process cache in getFreshSettings() after direct MongoDB writes', async () => {
+    const cachedBefore = await settingsService.getSettings();
+    expect(cachedBefore.minDepositUsdt).toBe('2.5000');
+    expect(cachedBefore.bep20ReceivingAddress).toBe('0x1111111111111111111111111111111111111111');
+
+    await settingsModel
+      .updateOne(
+        { key: 'global' },
+        {
+          $set: {
+            minDepositUsdt: toDecimal128('7.2500'),
+            bep20ReceivingAddress: '0x2222222222222222222222222222222222222222',
+          },
+        },
+      )
+      .exec();
+
+    // Cached read still reflects previous snapshot until refreshed
+    expect((await settingsService.getSettings()).minDepositUsdt).toBe('2.5000');
+
+    const fresh = await settingsService.getFreshSettings();
+    expect(fresh.minDepositUsdt).toBe('7.2500');
+    expect(fresh.bep20ReceivingAddress).toBe('0x2222222222222222222222222222222222222222');
+    expect((await settingsService.getSettings()).minDepositUsdt).toBe('7.2500');
   });
 });

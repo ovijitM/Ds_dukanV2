@@ -79,6 +79,11 @@ export class SettingsService {
     return this.ensureDefaults();
   }
 
+  /** Queries MongoDB directly and refreshes the in-process cache for cross-process workers. */
+  async getFreshSettings(): Promise<SystemSettingsView> {
+    return this.ensureDefaults();
+  }
+
   /** Updates live operational parameters, refreshes cache, and logs before/after snapshots. */
   async updateSettings(
     dto: UpdateSettingsDto,
