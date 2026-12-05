@@ -30,7 +30,10 @@ import {
   InMemoryPaymentsQueueTransport,
   PaymentsQueueService,
 } from '../src/modules/payments/payments-queue.service';
-import { PaymentsService } from '../src/modules/payments/payments.service';
+import {
+  MAX_BEP20_UNMINED_POLLS,
+  PaymentsService,
+} from '../src/modules/payments/payments.service';
 import {
   BSC_RPC_CLIENT,
   BscTxReceipt,
@@ -168,6 +171,38 @@ describe('BscRpcClient & ethers v6 ABI Decoder (unit)', () => {
       status: 1,
       from: SENDER_ADDRESS,
     });
+
+    // Primary returning HTTP 200 { result: null } on eth_getBlockByNumber / eth_blockNumber fails over to fallback
+    const nullResultFailoverFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const body = JSON.parse(String(init?.body ?? '{}')) as { id: number; method: string };
+      if (url === 'https://primary.bsc.test') {
+        return makeJsonResponse({ jsonrpc: '2.0', id: body.id, result: null });
+      }
+      if (url === 'https://fallback1.bsc.test') {
+        if (body.method === 'eth_getBlockByNumber') {
+          return makeJsonResponse({
+            jsonrpc: '2.0',
+            id: body.id,
+            result: { timestamp: '0x6751a100' },
+          });
+        }
+        return makeJsonResponse({ jsonrpc: '2.0', id: body.id, result: '0x400' });
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    });
+    const nullFailoverClient = new BscRpcClient(
+      makeConfigService({
+        BSC_RPC_PRIMARY_URL: 'https://primary.bsc.test',
+        BSC_RPC_FALLBACK_URLS: 'https://fallback1.bsc.test',
+      }),
+      nullResultFailoverFetch as unknown as typeof fetch,
+    );
+    await expect(nullFailoverClient.getBlockTimestampMs(1000)).resolves.toBe(
+      parseInt('0x6751a100', 16) * 1000,
+    );
+    await expect(nullFailoverClient.getLatestBlockNumber()).resolves.toBe(1024);
+    expect(nullResultFailoverFetch).toHaveBeenCalledTimes(4);
 
     const allFailClient = new BscRpcClient(
       makeConfigService({
@@ -514,6 +549,21 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
     });
     expect(submitted.status).toBe(DepositStatus.CONFIRMING);
     expect(submitted.txHash).toBe(lowerHash);
+    expect(paymentsQueueTransport.getJobs()).toHaveLength(1);
+    expect(paymentsQueueTransport.getJobs()[0]).toMatchObject({
+      depositId: depositA.id,
+      delayMs: undefined,
+    });
+
+    // Idempotent retry by same user on CONFIRMING deposit re-enqueues verification job to recover dropped initial enqueue
+    paymentsQueueTransport.clear();
+    const retried = await paymentsService.submitBep20TxHash({
+      userId: userA.id,
+      depositId: depositA.id,
+      txHash: mixedHash.toUpperCase().replace('0X', '0x'),
+    });
+    expect(retried.status).toBe(DepositStatus.CONFIRMING);
+    expect(retried.txHash).toBe(lowerHash);
     expect(paymentsQueueTransport.getJobs()).toHaveLength(1);
     expect(paymentsQueueTransport.getJobs()[0]).toMatchObject({
       depositId: depositA.id,
@@ -988,6 +1038,208 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       })
       .exec();
     expect(recheckAudit).toHaveLength(2);
+  });
+
+  it('caps unmined BEP-20 rechecks at MAX_BEP20_UNMINED_POLLS, stops worker rescheduling, and clears exceptionCode/exceptionReason on recheck recovery', async () => {
+    const { user } = await usersService.registerOrLoad({
+      telegramId: '600106',
+      username: 'bep20_cap_and_clear',
+    });
+
+    const now = new Date('2026-12-05T20:00:00Z');
+    const unminedDep = await paymentsService.createDepositIntent({
+      userId: user.id,
+      method: DepositMethod.BEP20_USDT,
+      now,
+    });
+    const unminedHash = `0x${'12345678'.repeat(8)}`;
+    await paymentsService.submitBep20TxHash({
+      userId: user.id,
+      depositId: unminedDep.id,
+      txHash: unminedHash,
+    });
+
+    // Seed near cap (MAX_BEP20_UNMINED_POLLS - 2) -> next poll stays CONFIRMING, then hitting cap transitions to EXCEPTION (OTHER)
+    await depositModel.updateOne(
+      { _id: unminedDep.id },
+      { $set: { providerMeta: { bep20UnminedPolls: MAX_BEP20_UNMINED_POLLS - 2 } } },
+    );
+    rpcByTxHash.set(unminedHash, {
+      latestBlock: 6000,
+      blockTimestampsSec: {},
+      receipt: null,
+    });
+
+    paymentsQueueTransport.clear();
+    const paymentsWorker = new PaymentsWorker(
+      makeConfigService({ NODE_ENV: 'test' }),
+      paymentsService,
+      ctx.app.get(PaymentsQueueService),
+    );
+
+    const beforeCap = await paymentsWorker.processBep20Job({
+      id: 'cap-before',
+      data: { depositId: unminedDep.id },
+    });
+    expect(beforeCap.outcome).toBe('CONFIRMING');
+    expect((await paymentsService.findById(unminedDep.id)).providerMeta?.bep20UnminedPolls).toBe(
+      MAX_BEP20_UNMINED_POLLS - 1,
+    );
+    expect(paymentsQueueTransport.getJobs()).toHaveLength(1);
+
+    // Poll reaching MAX_BEP20_UNMINED_POLLS records EXCEPTION (OTHER) and stops PaymentsWorker rescheduling
+    paymentsQueueTransport.clear();
+    const atCap = await paymentsWorker.processBep20Job({
+      id: 'cap-hit',
+      data: { depositId: unminedDep.id },
+    });
+    expect(atCap.outcome).toBe('EXCEPTION');
+    expect(atCap.deposit?.status).toBe(DepositStatus.EXCEPTION);
+    expect(atCap.deposit?.exceptionCode).toBe(DepositExceptionCode.OTHER);
+    expect(atCap.deposit?.exceptionReason).toContain(
+      'Transaction was not mined on BSC within the verification window',
+    );
+    expect(paymentsQueueTransport.getJobs()).toHaveLength(0);
+
+    // Manual Finance recheckDeposit resets unmined poll counter:
+    // Case A: still unmined -> clears exceptionCode/exceptionReason back to CONFIRMING with fresh poll count = 1
+    paymentsQueueTransport.clear();
+    const recheckedUnmined = await paymentsService.recheckDeposit(unminedDep.id, {
+      staffId: 'fin-bep20',
+      staffEmail: 'fin@dsdukan.local',
+    });
+    expect(recheckedUnmined.status).toBe(DepositStatus.CONFIRMING);
+    expect(recheckedUnmined.exceptionCode).toBeNull();
+    expect(recheckedUnmined.exceptionReason).toBeNull();
+    expect(recheckedUnmined.observedAmount).toBeNull();
+    expect(recheckedUnmined.providerMeta?.bep20UnminedPolls).toBe(1);
+    expect(paymentsQueueTransport.getJobs()).toHaveLength(1);
+
+    // Case B: EXCEPTION (BELOW_MIN_DEPOSIT) -> recheck after lowering minDepositUsdt transitions to VERIFIED_CREDITED and clears exceptionCode/Reason
+    const belowMinDep = await paymentsService.createDepositIntent({
+      userId: user.id,
+      method: DepositMethod.BEP20_USDT,
+      now,
+    });
+    const belowMinHash = `0x${'87654321'.repeat(8)}`;
+    await paymentsService.submitBep20TxHash({
+      userId: user.id,
+      depositId: belowMinDep.id,
+      txHash: belowMinHash,
+    });
+    const recentTsSec = Math.floor(Date.now() / 1000) - 60;
+    const minState: MockRpcReceiptState = {
+      latestBlock: 6020,
+      blockTimestampsSec: { 6000: recentTsSec },
+      receipt: {
+        transactionHash: belowMinHash,
+        blockNumber: toHexBlock(6000),
+        status: '0x1',
+        from: SENDER_ADDRESS,
+        to: BSC_USDT_CONTRACT,
+        logs: [
+          encodeTransferLog({
+            contractAddress: BSC_USDT_CONTRACT,
+            from: SENDER_ADDRESS,
+            to: RECEIVING_ADDRESS,
+            rawValue: parseUnits('0.6', 18),
+          }),
+        ],
+      },
+    };
+    rpcByTxHash.set(belowMinHash, minState);
+
+    const excRes = await paymentsService.verifyBep20Deposit(belowMinDep.id);
+    expect(excRes.outcome).toBe('EXCEPTION');
+    expect(excRes.deposit?.exceptionCode).toBe(DepositExceptionCode.BELOW_MIN_DEPOSIT);
+
+    await settingsService.updateSettings({ minDepositUsdt: '0.5000' }, seedActor);
+    const recovered = await paymentsService.recheckDeposit(belowMinDep.id, {
+      staffId: 'fin-bep20',
+      staffEmail: 'fin@dsdukan.local',
+    });
+    expect(recovered.status).toBe(DepositStatus.VERIFIED_CREDITED);
+    expect(recovered.creditedAmount).toBe('0.6000');
+    expect(recovered.exceptionCode).toBeNull();
+    expect(recovered.exceptionReason).toBeNull();
+    expect(recovered.providerMeta?.previousExceptionCode).toBe(
+      DepositExceptionCode.BELOW_MIN_DEPOSIT,
+    );
+    expect((await usersService.findById(user.id)).walletBalance).toBe('0.6000');
+  });
+
+  it('pins in-flight verification to deposit.receivingAddress across settings rotation and rejects empty/malformed receivingAddress with 503', async () => {
+    const { user } = await usersService.registerOrLoad({
+      telegramId: '600107',
+      username: 'bep20_addr_pin',
+    });
+
+    const now = new Date('2026-12-05T21:00:00Z');
+    const pinnedDeposit = await paymentsService.createDepositIntent({
+      userId: user.id,
+      method: DepositMethod.BEP20_USDT,
+      now,
+    });
+    expect(pinnedDeposit.receivingAddress).toBe(RECEIVING_ADDRESS);
+
+    const txHash = `0x${'abcdef99'.repeat(8)}`;
+    await paymentsService.submitBep20TxHash({
+      userId: user.id,
+      depositId: pinnedDeposit.id,
+      txHash,
+    });
+
+    // Admin rotates settings.bep20ReceivingAddress AFTER deposit creation
+    const rotatedAddress = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    await settingsService.updateSettings({ bep20ReceivingAddress: rotatedAddress }, seedActor);
+
+    const recentTsSec = Math.floor((now.getTime() - 60_000) / 1000);
+    rpcByTxHash.set(txHash, {
+      latestBlock: 7020,
+      blockTimestampsSec: { 7000: recentTsSec },
+      receipt: {
+        transactionHash: txHash,
+        blockNumber: toHexBlock(7000),
+        status: '0x1',
+        from: SENDER_ADDRESS,
+        to: BSC_USDT_CONTRACT,
+        logs: [
+          encodeTransferLog({
+            contractAddress: BSC_USDT_CONTRACT,
+            from: SENDER_ADDRESS,
+            to: RECEIVING_ADDRESS,
+            rawValue: parseUnits('11.25', 18),
+          }),
+        ],
+      },
+    });
+
+    const verified = await paymentsService.verifyBep20Deposit(pinnedDeposit.id, now);
+    expect(verified.outcome).toBe('CREDITED');
+    expect(verified.deposit?.receivingAddress).toBe(RECEIVING_ADDRESS);
+    expect(verified.deposit?.creditedAmount).toBe('11.2500');
+    expect((await usersService.findById(user.id)).walletBalance).toBe('11.2500');
+
+    // Empty or malformed receivingAddress on deposit & settings throws 503 ServiceUnavailableException (never records false EXCEPTION)
+    await settingsService.updateSettings({ bep20ReceivingAddress: 'not-a-valid-address' }, seedActor);
+    const badAddrDeposit = await paymentsService.createDepositIntent({
+      userId: user.id,
+      method: DepositMethod.BEP20_USDT,
+      now,
+    });
+    const badAddrHash = `0x${'99fedcba'.repeat(8)}`;
+    await paymentsService.submitBep20TxHash({
+      userId: user.id,
+      depositId: badAddrDeposit.id,
+      txHash: badAddrHash,
+    });
+
+    await expect(paymentsService.verifyBep20Deposit(badAddrDeposit.id, now)).rejects.toThrow(
+      ServiceUnavailableException,
+    );
+    expect((await paymentsService.findById(badAddrDeposit.id)).status).toBe(
+      DepositStatus.CONFIRMING,
+    );
   });
 
   it('compiles and boots WorkerModule cleanly with NotificationsWorker and PaymentsWorker', async () => {

@@ -147,7 +147,11 @@ export class BscRpcClient implements IBscRpcClient {
     return this.getEndpoints().length > 0;
   }
 
-  private async callRpc<T>(method: string, params: unknown[]): Promise<T> {
+  private async callRpc<T>(
+    method: string,
+    params: unknown[],
+    options: { allowNullResult?: boolean } = {},
+  ): Promise<T> {
     const endpoints = this.getEndpoints();
     if (endpoints.length === 0) {
       throw new ServiceUnavailableException('No BSC RPC endpoints are configured');
@@ -213,6 +217,14 @@ export class BscRpcClient implements IBscRpcClient {
         continue;
       }
 
+      if (payload.result === null && !options.allowNullResult) {
+        lastError = 'Null JSON-RPC result';
+        this.logger.warn(
+          `BSC RPC returned null result on ${label} (${method}); trying next endpoint`,
+        );
+        continue;
+      }
+
       return payload.result as T;
     }
 
@@ -228,9 +240,11 @@ export class BscRpcClient implements IBscRpcClient {
       return null;
     }
 
-    const raw = await this.callRpc<RawRpcReceipt | null>('eth_getTransactionReceipt', [
-      normalizedHash,
-    ]);
+    const raw = await this.callRpc<RawRpcReceipt | null>(
+      'eth_getTransactionReceipt',
+      [normalizedHash],
+      { allowNullResult: true },
+    );
     if (!raw || typeof raw !== 'object') {
       return null;
     }
@@ -285,7 +299,7 @@ export class BscRpcClient implements IBscRpcClient {
 
   /** Queries `eth_blockNumber` with automatic endpoint failover. */
   async getLatestBlockNumber(): Promise<number> {
-    const raw = await this.callRpc<unknown>('eth_blockNumber', []);
+    const raw = await this.callRpc<unknown>('eth_blockNumber', [], { allowNullResult: false });
     const blockNumber = parseRpcQuantity(raw);
     if (blockNumber === null) {
       throw new ServiceUnavailableException('BSC RPC returned invalid eth_blockNumber result');
@@ -299,7 +313,11 @@ export class BscRpcClient implements IBscRpcClient {
       throw new ServiceUnavailableException(`Invalid BSC block number: ${blockNumber}`);
     }
     const hexBlock = `0x${blockNumber.toString(16)}`;
-    const block = await this.callRpc<RawRpcBlock | null>('eth_getBlockByNumber', [hexBlock, false]);
+    const block = await this.callRpc<RawRpcBlock | null>(
+      'eth_getBlockByNumber',
+      [hexBlock, false],
+      { allowNullResult: false },
+    );
     const timestampMs = parseRpcTimestampMs(block?.timestamp);
     if (timestampMs === null) {
       throw new ServiceUnavailableException(

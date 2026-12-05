@@ -1,4 +1,4 @@
-import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConnectionOptions, JobsOptions, Queue } from 'bullmq';
 import { parseRedisConnectionOptions } from '../notifications/notifications.types';
 import { IPaymentsQueueTransport, PAYMENTS_QUEUE_TRANSPORT } from './payments.types';
@@ -41,6 +41,7 @@ export class InMemoryPaymentsQueueTransport implements IPaymentsQueueTransport {
 
 /** BullMQ queue transport scheduling BEP-20 BSC verification & delayed confirmation rechecks. */
 export class BullMqPaymentsQueueTransport implements IPaymentsQueueTransport, OnModuleDestroy {
+  private readonly logger = new Logger(BullMqPaymentsQueueTransport.name);
   private queue: Queue<Bep20VerificationJobData> | null = null;
   private readonly connection: ConnectionOptions;
 
@@ -60,6 +61,9 @@ export class BullMqPaymentsQueueTransport implements IPaymentsQueueTransport, On
         removeOnComplete: 500,
         removeOnFail: 1000,
       },
+    });
+    this.queue.on('error', (err) => {
+      this.logger.error(`BullMQ queue error queue=${PAYMENTS_BEP20_QUEUE}: ${err.message}`);
     });
     return this.queue;
   }

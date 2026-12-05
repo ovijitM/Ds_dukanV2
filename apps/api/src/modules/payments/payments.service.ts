@@ -62,6 +62,7 @@ import {
 import { Deposit, DepositDocument } from './schemas/deposit.schema';
 
 const BEP20_RECHECK_DELAY_MS = 15_000;
+export const MAX_BEP20_UNMINED_POLLS = 120;
 
 export type { BinancePollSummary } from './payments.types';
 
@@ -610,14 +611,31 @@ export class PaymentsService {
         };
         const beforeSnapshot = params.audit ? this.toDetailView(existing, userInfo) : undefined;
 
+        const effectiveParams: CreditDepositParams =
+          !params.reconciledByStaffId && existing.exceptionCode
+            ? {
+                ...params,
+                providerMeta: {
+                  ...(params.providerMeta ?? {}),
+                  previousExceptionCode: existing.exceptionCode,
+                  ...(existing.exceptionReason
+                    ? { previousExceptionReason: existing.exceptionReason }
+                    : {}),
+                },
+              }
+            : params;
+
         const setPayload: Record<string, unknown> = {
           status: DepositStatus.VERIFIED_CREDITED,
           creditedAmount: toDecimal128(normalizedAmount),
           verifiedAt: params.verifiedAt ?? new Date(),
-          ...buildOptionalDepositSetFields(existing.providerMeta, params),
+          ...buildOptionalDepositSetFields(existing.providerMeta, effectiveParams),
         };
-        if (params.reconciledByStaffId !== undefined) {
+        if (params.reconciledByStaffId) {
           setPayload.reconciledByStaffId = params.reconciledByStaffId;
+        } else {
+          setPayload.exceptionCode = null;
+          setPayload.exceptionReason = null;
         }
 
         const updated = await this.depositModel
@@ -1728,10 +1746,11 @@ export class PaymentsService {
     }
 
     if (deposit.txHash === normalizedTxHash) {
-      if (
-        deposit.status === DepositStatus.CONFIRMING ||
-        deposit.status === DepositStatus.VERIFIED_CREDITED
-      ) {
+      if (deposit.status === DepositStatus.CONFIRMING) {
+        await this.paymentsQueueTransport?.enqueueBep20Verification(deposit._id.toString());
+        return this.toView(deposit, userInfo);
+      }
+      if (deposit.status === DepositStatus.VERIFIED_CREDITED) {
         return this.toView(deposit, userInfo);
       }
     }
@@ -1782,13 +1801,14 @@ export class PaymentsService {
 
     if (!updated) {
       const raced = await this.depositModel.findById(deposit._id).exec();
-      if (
-        raced &&
-        raced.txHash === normalizedTxHash &&
-        (raced.status === DepositStatus.CONFIRMING ||
-          raced.status === DepositStatus.VERIFIED_CREDITED)
-      ) {
-        return this.toView(raced, userInfo);
+      if (raced && raced.txHash === normalizedTxHash) {
+        if (raced.status === DepositStatus.CONFIRMING) {
+          await this.paymentsQueueTransport?.enqueueBep20Verification(raced._id.toString());
+          return this.toView(raced, userInfo);
+        }
+        if (raced.status === DepositStatus.VERIFIED_CREDITED) {
+          return this.toView(raced, userInfo);
+        }
       }
       throw new ConflictException('Deposit cannot accept a transaction hash in its current state');
     }
@@ -1805,7 +1825,7 @@ export class PaymentsService {
   async verifyBep20Deposit(
     depositId: string,
     now?: Date,
-    options?: { scheduleRecheck?: boolean },
+    options?: { scheduleRecheck?: boolean; resetUnminedPolls?: boolean },
   ): Promise<DepositVerificationResult> {
     if (!Types.ObjectId.isValid(depositId)) {
       throw new BadRequestException('Invalid deposit id');
@@ -1864,12 +1884,10 @@ export class PaymentsService {
 
     const settings = await this.settingsService.getFreshSettings();
     const receivingAddress = (
-      settings.bep20ReceivingAddress.trim() ||
-      deposit.receivingAddress?.trim() ||
-      ''
+      deposit.receivingAddress?.trim() || settings.bep20ReceivingAddress.trim()
     ).toLowerCase();
-    if (!receivingAddress) {
-      throw new ServiceUnavailableException('BEP-20 receiving address is not configured');
+    if (!/^0x[a-f0-9]{40}$/.test(receivingAddress)) {
+      throw new ServiceUnavailableException('Invalid or unconfigured BEP-20 receiving address');
     }
 
     const verificationNow = now ?? new Date();
@@ -1878,6 +1896,39 @@ export class PaymentsService {
 
     const receipt = await this.bscRpcClient.getTransactionReceipt(txHash);
     if (!receipt) {
+      const currentPollsRaw = options?.resetUnminedPolls
+        ? 0
+        : Number(deposit.providerMeta?.bep20UnminedPolls ?? 0);
+      const currentPolls =
+        Number.isFinite(currentPollsRaw) && currentPollsRaw >= 0
+          ? Math.trunc(currentPollsRaw)
+          : 0;
+      const nextPolls = currentPolls + 1;
+
+      if (nextPolls >= MAX_BEP20_UNMINED_POLLS) {
+        const excDeposit = await this.recordDepositException({
+          depositId: deposit._id.toString(),
+          exceptionCode: DepositExceptionCode.OTHER,
+          exceptionReason: 'Transaction was not mined on BSC within the verification window',
+          network: 'BSC',
+          receivingAddress,
+          txHash,
+          confirmations: 0,
+          providerMeta: {
+            source: 'bep20_bsc',
+            txHash,
+            bep20UnminedPolls: nextPolls,
+          },
+          notifyCustomer: true,
+        });
+        return {
+          outcome: 'EXCEPTION',
+          deposit: excDeposit,
+          confirmations: 0,
+          message: 'Transaction was not mined on BSC within the verification window',
+        };
+      }
+
       const updated = await this.depositModel
         .findOneAndUpdate(
           {
@@ -1887,9 +1938,20 @@ export class PaymentsService {
           {
             $set: {
               status: DepositStatus.CONFIRMING,
+              exceptionCode: null,
+              exceptionReason: null,
+              observedAmount: null,
               network: 'BSC',
               receivingAddress,
               confirmations: 0,
+              providerMeta: mergeProviderMeta(deposit.providerMeta, {
+                source: 'bep20_bsc',
+                txHash,
+                bep20UnminedPolls: nextPolls,
+                ...(deposit.exceptionCode
+                  ? { previousExceptionCode: deposit.exceptionCode }
+                  : {}),
+              }),
             },
           },
           { new: true },
@@ -1953,10 +2015,21 @@ export class PaymentsService {
           {
             $set: {
               status: DepositStatus.CONFIRMING,
+              exceptionCode: null,
+              exceptionReason: null,
+              observedAmount: null,
               network: 'BSC',
               receivingAddress,
               blockNumber: receipt.blockNumber,
               confirmations,
+              providerMeta: mergeProviderMeta(deposit.providerMeta, {
+                source: 'bep20_bsc',
+                txHash,
+                bep20UnminedPolls: 0,
+                ...(deposit.exceptionCode
+                  ? { previousExceptionCode: deposit.exceptionCode }
+                  : {}),
+              }),
             },
           },
           { new: true },
@@ -2372,7 +2445,9 @@ export class PaymentsService {
         beforeSnapshot.status === DepositStatus.EXCEPTION) &&
       this.isBscRpcAvailable()
     ) {
-      await this.verifyBep20Deposit(beforeSnapshot.id);
+      await this.verifyBep20Deposit(beforeSnapshot.id, undefined, {
+        resetUnminedPolls: true,
+      });
     }
     const afterSnapshot = await this.findById(id);
 
