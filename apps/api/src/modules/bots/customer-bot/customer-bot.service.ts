@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Bot, session } from 'grammy';
 import type { BotFullInfo, Update } from 'grammy/types';
@@ -8,6 +8,7 @@ import { CategoriesService } from '../../catalog/categories.service';
 import { PackagesService } from '../../catalog/packages.service';
 import { ProductsService } from '../../catalog/products.service';
 import { OrdersService } from '../../orders/orders.service';
+import { PaymentsService } from '../../payments/payments.service';
 import { SettingsService } from '../../settings/settings.service';
 import { UsersService } from '../../users/users.service';
 import { WalletService } from '../../wallet/wallet.service';
@@ -54,6 +55,7 @@ export class CustomerBotService implements OnModuleInit, OnModuleDestroy {
     private readonly packagesService: PackagesService,
     private readonly ordersService: OrdersService,
     private readonly settingsService: SettingsService,
+    @Optional() private readonly paymentsService?: PaymentsService,
   ) {
     this.sessionStorage = new RedisSessionStorage<CustomerSessionData>(redis);
   }
@@ -124,6 +126,7 @@ export class CustomerBotService implements OnModuleInit, OnModuleDestroy {
       packagesService: this.packagesService,
       ordersService: this.ordersService,
       settingsService: this.settingsService,
+      paymentsService: this.paymentsService!,
     });
 
     this.bot = bot;

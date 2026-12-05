@@ -691,14 +691,15 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
 
     const markup = last.payload.reply_markup as InlineKeyboardMarkup;
     expect(flattenKeyboardTexts(markup)).toContain('💳 Top Up Wallet');
-    expect(flattenCallbackData(markup)).toContain('topup:coming_soon');
+    expect(flattenCallbackData(markup)).toContain('topup:home');
 
     const afterOrders = await orderModel.countDocuments({ userId: new Types.ObjectId(userB.id) });
     expect(afterOrders).toBe(beforeOrders);
 
-    await sendWebhook(makeCallbackUpdate(userBTgId, 'topup:coming_soon'));
+    await sendWebhook(makeCallbackUpdate(userBTgId, 'topup:home'));
     const topupText = String(getLastMessageCall()!.payload.text);
-    expect(topupText).toContain('coming soon');
+    expect(topupText).toContain('Top Up Wallet');
+    expect(topupText).not.toContain('coming soon');
     expect(topupText).not.toContain('Phase 4');
   });
 
