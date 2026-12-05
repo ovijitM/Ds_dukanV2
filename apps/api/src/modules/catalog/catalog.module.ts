@@ -8,6 +8,7 @@ import { ProductsService } from './products.service';
 import { Category, CategorySchema } from './schemas/category.schema';
 import { Package, PackageSchema } from './schemas/package.schema';
 import { Product, ProductSchema } from './schemas/product.schema';
+import { TelegramEmojiService } from './telegram-emoji.service';
 
 @Module({
   imports: [
@@ -18,7 +19,20 @@ import { Product, ProductSchema } from './schemas/product.schema';
     ]),
   ],
   controllers: [CatalogController],
-  providers: [CategoriesService, ProductsService, PackagesService, CatalogSeedService],
-  exports: [MongooseModule, CategoriesService, ProductsService, PackagesService, CatalogSeedService],
+  providers: [
+    CategoriesService,
+    ProductsService,
+    PackagesService,
+    CatalogSeedService,
+    TelegramEmojiService,
+  ],
+  exports: [
+    MongooseModule,
+    CategoriesService,
+    ProductsService,
+    PackagesService,
+    CatalogSeedService,
+    TelegramEmojiService,
+  ],
 })
 export class CatalogModule {}

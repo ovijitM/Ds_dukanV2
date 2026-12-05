@@ -1,5 +1,10 @@
 import { GrammyError } from 'grammy';
-import type { InlineKeyboardMarkup, LinkPreviewOptions, MessageEntity } from 'grammy/types';
+import type {
+  InlineKeyboardButton,
+  InlineKeyboardMarkup,
+  LinkPreviewOptions,
+  MessageEntity,
+} from 'grammy/types';
 
 export interface TelegramSendExtra {
   parse_mode?: 'HTML';
@@ -29,7 +34,9 @@ export interface TelegramErrorInfo {
 }
 
 const EMOJI_OR_ENTITY_400_PATTERN =
-  /CUSTOM_EMOJI_INVALID|custom emoji|can't parse entities|Bad Request: entity/i;
+  /CUSTOM_EMOJI_INVALID|custom emoji|icon_custom_emoji|BUTTON_CUSTOM_EMOJI|can't parse entities|Bad Request: entity/i;
+
+const buttonFallbackLabels = new WeakMap<object, string>();
 
 /** Escapes special HTML characters for safe Telegram Bot API HTML formatting. */
 export function escapeHtml(text: string): string {
@@ -111,25 +118,100 @@ export function isTelegramEmojiOrEntity400(err: unknown): boolean {
   return info.errorCode === 400 && EMOJI_OR_ENTITY_400_PATTERN.test(info.description);
 }
 
+/**
+ * Builds an inline callback button using `icon_custom_emoji_id` when a custom emoji ID is set,
+ * or prefixes `fallbackEmoji` directly onto `text` when omitted.
+ */
+export function buildEmojiCallbackButton(params: {
+  text: string;
+  callbackData: string;
+  customEmojiId?: string | null;
+  fallbackEmoji: string;
+}): InlineKeyboardButton.CallbackButton {
+  const trimmedId = params.customEmojiId?.trim();
+  const fallbackLabel = `${params.fallbackEmoji} ${params.text}`;
+  if (trimmedId) {
+    const btn: InlineKeyboardButton.CallbackButton = {
+      text: params.text,
+      callback_data: params.callbackData,
+      icon_custom_emoji_id: trimmedId,
+    };
+    buttonFallbackLabels.set(btn, fallbackLabel);
+    return btn;
+  }
+  return {
+    text: fallbackLabel,
+    callback_data: params.callbackData,
+  };
+}
+
+/**
+ * Clones `extra` and strips `icon_custom_emoji_id` from any inline keyboard buttons,
+ * restoring fallback Unicode emoji labels recorded by `buildEmojiCallbackButton`.
+ */
+export function stripReplyMarkupCustomEmojis(extra?: TelegramSendExtra): {
+  extra: TelegramSendExtra | undefined;
+  changed: boolean;
+} {
+  if (!extra) {
+    return { extra: undefined, changed: false };
+  }
+  const inlineKeyboard = extra.reply_markup?.inline_keyboard;
+  if (!Array.isArray(inlineKeyboard)) {
+    return { extra, changed: false };
+  }
+
+  let changed = false;
+  const clonedRows: InlineKeyboardButton[][] = inlineKeyboard.map((row) =>
+    row.map((btn) => {
+      if ('icon_custom_emoji_id' in btn && btn.icon_custom_emoji_id !== undefined) {
+        changed = true;
+        const copy = { ...btn };
+        delete copy.icon_custom_emoji_id;
+        copy.text = buttonFallbackLabels.get(btn) ?? btn.text;
+        return copy;
+      }
+      return { ...btn };
+    }),
+  );
+
+  if (!changed) {
+    return { extra, changed: false };
+  }
+
+  return {
+    extra: {
+      ...extra,
+      reply_markup: {
+        ...extra.reply_markup,
+        inline_keyboard: clonedRows,
+      },
+    },
+    changed: true,
+  };
+}
+
 async function executeWithEmojiFallback(
   html: string,
-  invoke: (text: string) => Promise<unknown>,
+  extra: TelegramSendExtra | undefined,
+  invoke: (text: string, resolvedExtra: TelegramSendExtra | undefined) => Promise<unknown>,
 ): Promise<unknown> {
   try {
-    return await invoke(html);
+    return await invoke(html, extra);
   } catch (err: unknown) {
     if (!isTelegramEmojiOrEntity400(err)) {
       throw err;
     }
     const strippedHtml = stripTgEmojiTags(html);
-    if (strippedHtml === html) {
+    const strippedMarkup = stripReplyMarkupCustomEmojis(extra);
+    if (strippedHtml === html && !strippedMarkup.changed) {
       throw err;
     }
-    return await invoke(strippedHtml);
+    return await invoke(strippedHtml, strippedMarkup.extra);
   }
 }
 
-/** Sends an HTML message and retries once with `<tg-emoji>` stripped to fallback emoji on HTTP 400 entity/emoji errors. */
+/** Sends an HTML message and retries once with custom emojis stripped to fallback emoji on HTTP 400 entity/emoji errors. */
 export async function sendHtmlWithEmojiFallback(
   api: TelegramHtmlApi,
   chatId: string | number,
@@ -137,10 +219,12 @@ export async function sendHtmlWithEmojiFallback(
   extra?: TelegramSendExtra,
 ): Promise<unknown> {
   const payload: TelegramSendExtra = { ...(extra ?? {}), parse_mode: 'HTML' };
-  return executeWithEmojiFallback(html, (text) => api.sendMessage(chatId, text, payload));
+  return executeWithEmojiFallback(html, payload, (text, resolvedExtra) =>
+    api.sendMessage(chatId, text, resolvedExtra),
+  );
 }
 
-/** Edits an HTML message and retries once with `<tg-emoji>` stripped to fallback emoji on HTTP 400 entity/emoji errors. */
+/** Edits an HTML message and retries once with custom emojis stripped to fallback emoji on HTTP 400 entity/emoji errors. */
 export async function editHtmlWithEmojiFallback(
   api: TelegramHtmlApi,
   chatId: string | number,
@@ -149,7 +233,7 @@ export async function editHtmlWithEmojiFallback(
   extra?: TelegramSendExtra,
 ): Promise<unknown> {
   const payload: TelegramSendExtra = { ...(extra ?? {}), parse_mode: 'HTML' };
-  return executeWithEmojiFallback(html, (text) =>
-    api.editMessageText(chatId, messageId, text, payload),
+  return executeWithEmojiFallback(html, payload, (text, resolvedExtra) =>
+    api.editMessageText(chatId, messageId, text, resolvedExtra),
   );
 }

@@ -21,6 +21,7 @@ import { PackagesService, PackageView } from '../../catalog/packages.service';
 import { ProductsService, ProductView } from '../../catalog/products.service';
 import { CUSTOMER_COPY } from '../../notifications/customer-copy';
 import {
+  buildEmojiCallbackButton,
   editHtmlWithEmojiFallback,
   escapeHtml,
   extractTelegramErrorInfo,
@@ -530,7 +531,16 @@ async function showCatalogRoot(
 
   const keyboard = new InlineKeyboard();
   for (const cat of rootCategories) {
-    keyboard.text(`${cat.fallbackEmoji} ${cat.name}`, `cat:${cat.id}:1`).row();
+    keyboard
+      .add(
+        buildEmojiCallbackButton({
+          text: cat.name,
+          callbackData: `cat:${cat.id}:1`,
+          customEmojiId: cat.customEmojiId,
+          fallbackEmoji: cat.fallbackEmoji,
+        }),
+      )
+      .row();
   }
   keyboard.text('🏠 Home', 'nav:home');
 
@@ -605,7 +615,16 @@ async function showCategoryPage(
   const keyboard = new InlineKeyboard();
   for (const entry of pageEntries) {
     const cb = entry.kind === 'category' ? `cat:${entry.item.id}:1` : `prod:${entry.item.id}`;
-    keyboard.text(`${entry.item.fallbackEmoji} ${entry.item.name}`, cb).row();
+    keyboard
+      .add(
+        buildEmojiCallbackButton({
+          text: entry.item.name,
+          callbackData: cb,
+          customEmojiId: entry.item.customEmojiId,
+          fallbackEmoji: entry.item.fallbackEmoji,
+        }),
+      )
+      .row();
   }
   if (totalPages > 1) {
     if (safePage > 1) {
@@ -662,7 +681,16 @@ async function showProductDetail(
 
   const keyboard = new InlineKeyboard();
   for (const pkg of activePackages) {
-    keyboard.text(`${pkg.fallbackEmoji} ${pkg.name} — ${pkg.price} USDT`, `pkg:${pkg.id}`).row();
+    keyboard
+      .add(
+        buildEmojiCallbackButton({
+          text: `${pkg.name} — ${pkg.price} USDT`,
+          callbackData: `pkg:${pkg.id}`,
+          customEmojiId: pkg.customEmojiId,
+          fallbackEmoji: pkg.fallbackEmoji,
+        }),
+      )
+      .row();
   }
   keyboard.text('⬅️ Back', `cat:${product.categoryId}:1`).text('🏠 Home', 'nav:home');
 

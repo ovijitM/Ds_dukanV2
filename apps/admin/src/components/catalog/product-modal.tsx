@@ -20,6 +20,7 @@ import { ApiError, apiFetch } from '@/lib/api-client';
 import { CategoryView } from './category-modal';
 import { EmojiPreview } from './emoji-preview';
 import { InputSchemaBuilder } from './input-schema-builder';
+import { TelegramEmojiPicker } from './telegram-emoji-picker';
 
 export interface ProductView {
   id: string;
@@ -306,6 +307,15 @@ export function ProductModal({
             />
           </div>
         </div>
+
+        <TelegramEmojiPicker
+          selectedCustomEmojiId={customEmojiId}
+          onSelect={(sel) => {
+            setCustomEmojiId(sel.customEmojiId);
+            setFallbackEmoji(sel.fallbackEmoji);
+          }}
+          onClear={() => setCustomEmojiId('')}
+        />
 
         <EmojiPreview
           customEmojiId={customEmojiId}

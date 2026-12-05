@@ -14,6 +14,7 @@ import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { ApiError, apiFetch } from '@/lib/api-client';
 import { EmojiPreview } from './emoji-preview';
+import { TelegramEmojiPicker } from './telegram-emoji-picker';
 
 export interface CategoryView {
   id: string;
@@ -220,6 +221,15 @@ export function CategoryModal({
             />
           </div>
         </div>
+
+        <TelegramEmojiPicker
+          selectedCustomEmojiId={customEmojiId}
+          onSelect={(sel) => {
+            setCustomEmojiId(sel.customEmojiId);
+            setFallbackEmoji(sel.fallbackEmoji);
+          }}
+          onClear={() => setCustomEmojiId('')}
+        />
 
         <EmojiPreview
           customEmojiId={customEmojiId}

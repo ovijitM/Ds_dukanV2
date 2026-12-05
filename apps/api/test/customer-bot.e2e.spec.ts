@@ -42,6 +42,21 @@ function flattenKeyboardTexts(markup: InlineKeyboardMarkup | undefined): string[
   return markup.inline_keyboard.flatMap((row) => row.map((btn) => btn.text));
 }
 
+function flattenKeyboardButtons(
+  markup: InlineKeyboardMarkup | undefined,
+): Array<{ text: string; callback_data?: string; icon_custom_emoji_id?: string }> {
+  if (!markup?.inline_keyboard) {
+    return [];
+  }
+  return markup.inline_keyboard.flatMap((row) =>
+    row.map((btn) => ({
+      text: btn.text,
+      callback_data: 'callback_data' in btn ? btn.callback_data : undefined,
+      icon_custom_emoji_id: 'icon_custom_emoji_id' in btn ? btn.icon_custom_emoji_id : undefined,
+    })),
+  );
+}
+
 function flattenCallbackData(markup: InlineKeyboardMarkup | undefined): string[] {
   if (!markup?.inline_keyboard) {
     return [];
@@ -176,8 +191,8 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       if (
         simulateEmoji400Once &&
         (method === 'sendMessage' || method === 'editMessageText') &&
-        typeof recordPayload.text === 'string' &&
-        recordPayload.text.includes('<tg-emoji')
+        ((typeof recordPayload.text === 'string' && recordPayload.text.includes('<tg-emoji')) ||
+          JSON.stringify(recordPayload.reply_markup ?? {}).includes('icon_custom_emoji_id'))
       ) {
         simulateEmoji400Once = false;
         return {
@@ -550,6 +565,13 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     for (const label of flattenKeyboardTexts(last.payload.reply_markup as InlineKeyboardMarkup)) {
       expect(label).not.toContain('<tg-emoji');
     }
+    const rootButtons = flattenKeyboardButtons(last.payload.reply_markup as InlineKeyboardMarkup);
+    const rootCatBtn = rootButtons.find((b) => b.callback_data === `cat:${rootCatId}:1`);
+    expect(rootCatBtn).toEqual({
+      text: 'Premium <Gaming> Store',
+      callback_data: `cat:${rootCatId}:1`,
+      icon_custom_emoji_id: '5368324170671202286',
+    });
 
     // Simulate Telegram 400 CUSTOM_EMOJI_INVALID on 1st editMessageText for cat:<id>:1
     const beforeFallbackIdx = apiCalls.length;
@@ -560,9 +582,31 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       .filter((c) => c.method === 'editMessageText');
     expect(editCalls).toHaveLength(2);
     expect(String(editCalls[0]!.payload.text)).toContain('<tg-emoji');
+    const firstAttemptBtns = flattenKeyboardButtons(
+      editCalls[0]!.payload.reply_markup as InlineKeyboardMarkup,
+    );
+    expect(firstAttemptBtns.find((b) => b.callback_data === `prod:${cheapProdId}`)).toEqual({
+      text: 'Quick <Key> Vault',
+      callback_data: `prod:${cheapProdId}`,
+      icon_custom_emoji_id: '5368324170671202999',
+    });
+    expect(firstAttemptBtns.find((b) => b.callback_data === `cat:${subCatId}:1`)).toEqual({
+      text: '🕹️ Sub Arcade',
+      callback_data: `cat:${subCatId}:1`,
+      icon_custom_emoji_id: undefined,
+    });
+
     expect(String(editCalls[1]!.payload.text)).not.toContain('<tg-emoji');
     expect(String(editCalls[1]!.payload.text)).toContain('🎮');
     expect(String(editCalls[1]!.payload.text)).not.toContain('Hidden Product');
+    const retryBtns = flattenKeyboardButtons(
+      editCalls[1]!.payload.reply_markup as InlineKeyboardMarkup,
+    );
+    expect(retryBtns.find((b) => b.callback_data === `prod:${cheapProdId}`)).toEqual({
+      text: '💎 Quick <Key> Vault',
+      callback_data: `prod:${cheapProdId}`,
+      icon_custom_emoji_id: undefined,
+    });
 
     // Page 2 of category works
     await sendWebhook(makeCallbackUpdate(userATgId, `cat:${rootCatId}:2`));
@@ -581,6 +625,29 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     last = getLastMessageCall()!;
     expect(String(last.payload.text)).toContain('Quick &lt;Key&gt; Vault');
     expect(String(last.payload.text)).toContain('<tg-emoji emoji-id="5368324170671202999">💎</tg-emoji>');
+    const prodBtns = flattenKeyboardButtons(last.payload.reply_markup as InlineKeyboardMarkup);
+    expect(prodBtns.find((b) => b.callback_data === `pkg:${cheapPkgId}`)).toEqual({
+      text: 'Starter Key — 1.5000 USDT',
+      callback_data: `pkg:${cheapPkgId}`,
+      icon_custom_emoji_id: '5368324170671202888',
+    });
+
+    // Also verify HTTP 400 fallback on product detail package button
+    const beforeProdFallbackIdx = apiCalls.length;
+    simulateEmoji400Once = true;
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${cheapProdId}`));
+    const prodEditCalls = apiCalls
+      .slice(beforeProdFallbackIdx)
+      .filter((c) => c.method === 'editMessageText');
+    expect(prodEditCalls).toHaveLength(2);
+    const prodRetryBtns = flattenKeyboardButtons(
+      prodEditCalls[1]!.payload.reply_markup as InlineKeyboardMarkup,
+    );
+    expect(prodRetryBtns.find((b) => b.callback_data === `pkg:${cheapPkgId}`)).toEqual({
+      text: '🗝️ Starter Key — 1.5000 USDT',
+      callback_data: `pkg:${cheapPkgId}`,
+      icon_custom_emoji_id: undefined,
+    });
 
     await sendWebhook(makeCallbackUpdate(userATgId, `pkg:${cheapPkgId}`));
     last = getLastMessageCall()!;

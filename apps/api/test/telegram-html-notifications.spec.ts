@@ -30,13 +30,16 @@ import {
 } from '../src/modules/notifications/notifications.types';
 import { NotificationsWorker } from '../src/modules/notifications/notifications.worker';
 import {
+  buildEmojiCallbackButton,
   editHtmlWithEmojiFallback,
   escapeHtml,
   isTelegramEmojiOrEntity400,
   renderEmojiTag,
   sendHtmlWithEmojiFallback,
+  stripReplyMarkupCustomEmojis,
   stripTgEmojiTags,
   TelegramHtmlApi,
+  TelegramSendExtra,
 } from '../src/modules/notifications/telegram-html.util';
 import { Order } from '../src/modules/orders/schemas/order.schema';
 import { OrdersService } from '../src/modules/orders/orders.service';
@@ -92,6 +95,16 @@ describe('Telegram HTML Utility & Safe <tg-emoji> Fallback', () => {
       isTelegramEmojiOrEntity400(makeGrammyError(400, 'Bad Request: CUSTOM_EMOJI_INVALID')),
     ).toBe(true);
     expect(
+      isTelegramEmojiOrEntity400(makeGrammyError(400, 'Bad Request: BUTTON_CUSTOM_EMOJI_INVALID')),
+    ).toBe(true);
+    expect(
+      isTelegramEmojiOrEntity400({
+        ok: false,
+        error_code: 400,
+        description: 'Bad Request: invalid icon_custom_emoji_id',
+      }),
+    ).toBe(true);
+    expect(
       isTelegramEmojiOrEntity400({
         ok: false,
         error_code: 400,
@@ -102,6 +115,130 @@ describe('Telegram HTML Utility & Safe <tg-emoji> Fallback', () => {
       isTelegramEmojiOrEntity400(makeGrammyError(400, 'Bad Request: message is not modified')),
     ).toBe(false);
     expect(isTelegramEmojiOrEntity400(makeGrammyError(500, 'Internal Server Error'))).toBe(false);
+  });
+
+  it('buildEmojiCallbackButton sets icon_custom_emoji_id without extra keys and stripReplyMarkupCustomEmojis restores fallback without mutating caller', () => {
+    const customBtn = buildEmojiCallbackButton({
+      text: 'VIP Pass',
+      callbackData: 'pkg:1',
+      customEmojiId: ' 5368324170671202286 ',
+      fallbackEmoji: '💎',
+    });
+    expect(customBtn).toEqual({
+      text: 'VIP Pass',
+      callback_data: 'pkg:1',
+      icon_custom_emoji_id: '5368324170671202286',
+    });
+    expect(Object.keys(customBtn).sort()).toEqual([
+      'callback_data',
+      'icon_custom_emoji_id',
+      'text',
+    ]);
+
+    const plainBtn = buildEmojiCallbackButton({
+      text: 'Home',
+      callbackData: 'nav:home',
+      customEmojiId: '   ',
+      fallbackEmoji: '🏠',
+    });
+    expect(plainBtn).toEqual({
+      text: '🏠 Home',
+      callback_data: 'nav:home',
+    });
+    expect('icon_custom_emoji_id' in plainBtn).toBe(false);
+
+    const extra: TelegramSendExtra = {
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [[customBtn], [plainBtn]],
+      },
+    };
+    const stripped = stripReplyMarkupCustomEmojis(extra);
+    expect(stripped.changed).toBe(true);
+    expect(stripped.extra?.reply_markup?.inline_keyboard).toEqual([
+      [{ text: '💎 VIP Pass', callback_data: 'pkg:1' }],
+      [{ text: '🏠 Home', callback_data: 'nav:home' }],
+    ]);
+    // Must not mutate caller button/keyboard objects
+    expect(customBtn.icon_custom_emoji_id).toBe('5368324170671202286');
+    expect(customBtn.text).toBe('VIP Pass');
+    expect(extra.reply_markup?.inline_keyboard[0]?.[0]).toBe(customBtn);
+
+    const noEmojiExtra: TelegramSendExtra = {
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: [[plainBtn]] },
+    };
+    const unchanged = stripReplyMarkupCustomEmojis(noEmojiExtra);
+    expect(unchanged.changed).toBe(false);
+  });
+
+  it('sendHtmlWithEmojiFallback & editHtmlWithEmojiFallback strip both <tg-emoji> and icon_custom_emoji_id on HTTP 400 errors', async () => {
+    const customBtn = buildEmojiCallbackButton({
+      text: 'Starter Key',
+      callbackData: 'pkg:10',
+      customEmojiId: '5368324170671202888',
+      fallbackEmoji: '🗝️',
+    });
+    const extra: TelegramSendExtra = {
+      reply_markup: { inline_keyboard: [[customBtn]] },
+    };
+
+    const sendMessage = vi
+      .fn()
+      .mockRejectedValueOnce(makeGrammyError(400, 'Bad Request: BUTTON_CUSTOM_EMOJI_INVALID'))
+      .mockResolvedValueOnce({ message_id: 301 });
+
+    const api1: TelegramHtmlApi = { sendMessage, editMessageText: vi.fn() };
+    const res1 = await sendHtmlWithEmojiFallback(
+      api1,
+      12345,
+      '<tg-emoji emoji-id="5368324170671202888">🗝️</tg-emoji> <b>Keys</b>',
+      extra,
+    );
+    expect(res1).toEqual({ message_id: 301 });
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage).toHaveBeenNthCalledWith(2, 12345, '🗝️ <b>Keys</b>', {
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [[{ text: '🗝️ Starter Key', callback_data: 'pkg:10' }]],
+      },
+    });
+    // Caller button remained untouched
+    expect(customBtn.icon_custom_emoji_id).toBe('5368324170671202888');
+
+    const editMessageText = vi
+      .fn()
+      .mockRejectedValueOnce({
+        ok: false,
+        error_code: 400,
+        description: 'Bad Request: invalid icon_custom_emoji_id',
+      })
+      .mockResolvedValueOnce({ message_id: 302 });
+
+    const api2: TelegramHtmlApi = { sendMessage: vi.fn(), editMessageText };
+    const res2 = await editHtmlWithEmojiFallback(api2, 12345, 77, '<b>Plain HTML</b>', extra);
+    expect(res2).toEqual({ message_id: 302 });
+    expect(editMessageText).toHaveBeenCalledTimes(2);
+    expect(editMessageText).toHaveBeenNthCalledWith(2, 12345, 77, '<b>Plain HTML</b>', {
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [[{ text: '🗝️ Starter Key', callback_data: 'pkg:10' }]],
+      },
+    });
+
+    // Does not retry 400 when neither HTML nor reply_markup has custom emojis
+    const plainEdit = vi
+      .fn()
+      .mockRejectedValueOnce(makeGrammyError(400, 'Bad Request: CUSTOM_EMOJI_INVALID'));
+    await expect(
+      editHtmlWithEmojiFallback(
+        { sendMessage: vi.fn(), editMessageText: plainEdit },
+        12345,
+        77,
+        '<b>No emojis</b>',
+      ),
+    ).rejects.toThrow(/CUSTOM_EMOJI_INVALID/);
+    expect(plainEdit).toHaveBeenCalledTimes(1);
   });
 
   it('sendHtmlWithEmojiFallback strips <tg-emoji> and retries once on 400 CUSTOM_EMOJI_INVALID / entity errors', async () => {
