@@ -1,5 +1,6 @@
 import { Permission } from '@dsdukan/shared';
 import {
+  BarChart3,
   CreditCard,
   FileText,
   FolderTree,
@@ -76,6 +77,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/staff',
     permission: Permission.STAFF_MANAGE,
     icon: Users,
+  },
+  {
+    label: 'Reports',
+    href: '/reports',
+    permission: Permission.REPORTS_VIEW_EXPORT,
+    icon: BarChart3,
   },
   {
     label: 'Audit Logs',

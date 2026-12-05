@@ -156,6 +156,7 @@ describe('Staff & System Settings pages', () => {
         'wallet',
         'stock',
         'orders',
+        'reports',
       ]),
     );
 

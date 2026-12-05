@@ -94,6 +94,7 @@ export default function AuditLogsPage() {
             <option value="fulfillment_groups">fulfillment_groups</option>
             <option value="support">support</option>
             <option value="payments">payments</option>
+            <option value="reports">reports</option>
           </Select>
 
           <Input

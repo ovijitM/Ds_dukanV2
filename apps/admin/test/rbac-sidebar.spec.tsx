@@ -67,6 +67,7 @@ describe('RBAC Sidebar Navigation', () => {
     expect(screen.getByRole('link', { name: /Users/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Orders/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Payments/i })).toHaveAttribute('href', '/payments');
+    expect(screen.getByRole('link', { name: /Reports/i })).toHaveAttribute('href', '/reports');
     expect(screen.queryByRole('link', { name: /Catalog/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Stock Vault/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Staff$/i })).not.toBeInTheDocument();
@@ -94,6 +95,7 @@ describe('RBAC Sidebar Navigation', () => {
     expect(screen.getByRole('link', { name: /Stock Vault/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Orders/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Users/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Reports/i })).toHaveAttribute('href', '/reports');
     expect(screen.queryByRole('link', { name: /Payments/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Staff$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Audit Logs/i })).not.toBeInTheDocument();
@@ -108,6 +110,7 @@ describe('RBAC Sidebar Navigation', () => {
     expect(screen.getByRole('link', { name: /Orders/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Payments/i })).toHaveAttribute('href', '/payments');
     expect(screen.getByRole('link', { name: /Users/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Reports/i })).toHaveAttribute('href', '/reports');
     expect(screen.getByRole('link', { name: /^Staff$/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Audit Logs/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /System Settings/i })).toBeInTheDocument();

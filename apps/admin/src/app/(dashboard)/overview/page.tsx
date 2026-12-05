@@ -5,8 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
   ArrowRight,
+  BarChart3,
   Boxes,
   CreditCard,
+  DollarSign,
   FileText,
   FolderTree,
   KeyRound,
@@ -15,6 +17,7 @@ import {
   Server,
   Settings,
   ShoppingBag,
+  TrendingUp,
   UserCheck,
   Users,
   Workflow,
@@ -25,6 +28,7 @@ import { useMemo, useState } from 'react';
 import type { CategoryView } from '@/components/catalog/category-modal';
 import type { PackageView } from '@/components/catalog/package-modal';
 import type { ProductView } from '@/components/catalog/product-modal';
+import { OverviewDailyPoint, SalesDepositsChart } from '@/components/overview/sales-deposits-chart';
 import type { StaffRow } from '@/components/staff/staff-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,6 +51,32 @@ interface HealthStatus {
   redis: string;
 }
 
+interface OverviewAnalyticsResponse {
+  days: 7 | 14 | 30;
+  kpis: {
+    totalUsers: number;
+    totalOrders: number;
+    completedOrders: number;
+    pendingOrders: number;
+    failedOrders: number;
+    totalDepositsUsdt: string;
+    grossRevenueUsdt: string;
+    refundedUsdt: string;
+    netRevenueUsdt: string;
+    estimatedCogsUsdt: string;
+    netMarginUsdt: string;
+  };
+  dailySeries: OverviewDailyPoint[];
+  recentActivity: {
+    id: string;
+    kind: 'ORDER' | 'DEPOSIT';
+    code: string;
+    status: string;
+    amountUsdt: string;
+    createdAt: string;
+  }[];
+}
+
 type SnapshotFilter = 'ALL' | 'AUTO_STOCK' | 'MANUAL_API';
 
 function modeBadgeVariant(mode: FulfillmentMode | undefined) {
@@ -63,10 +93,17 @@ export default function OverviewPage() {
   const canManageStaff = can(Permission.STAFF_MANAGE);
 
   const [snapshotFilter, setSnapshotFilter] = useState<SnapshotFilter>('ALL');
+  const [chartDays, setChartDays] = useState<7 | 14 | 30>(14);
 
   const healthQuery = useQuery({
     queryKey: ['health'],
     queryFn: () => apiFetch<HealthStatus>('/health'),
+  });
+
+  const analyticsQuery = useQuery({
+    queryKey: ['reports', 'overview', chartDays],
+    enabled: canDashboard,
+    queryFn: () => apiFetch<OverviewAnalyticsResponse>(`/reports/overview?days=${chartDays}`),
   });
 
   const categoriesQuery = useQuery({
@@ -204,6 +241,13 @@ export default function OverviewPage() {
       href: '/staff',
       icon: Users,
       allowed: can(Permission.STAFF_MANAGE),
+    },
+    {
+      label: 'Reports & Analytics',
+      description: '7 financial/ops reports & formula-safe CSV exports',
+      href: '/reports',
+      icon: BarChart3,
+      allowed: can(Permission.REPORTS_VIEW_EXPORT),
     },
     {
       label: 'Audit Logs Trail',
@@ -397,6 +441,130 @@ export default function OverviewPage() {
                 ? `${staffMembers.length} total provisioned operators`
                 : 'Scoped RBAC operator session'}
             </p>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  NET REVENUE (USDT)
+                </p>
+                <p className="pt-0.5 font-mono text-2xl font-bold tabular-nums text-emerald-400">
+                  {analyticsQuery.data?.kpis?.netRevenueUsdt ?? '0.0000'}
+                </p>
+              </div>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
+                <DollarSign className="h-5 w-5" />
+              </span>
+            </div>
+            <p className="mt-3 font-mono text-xs tabular-nums text-muted">
+              Margin: {analyticsQuery.data?.kpis?.netMarginUsdt ?? '0.0000'} USDT
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  VERIFIED DEPOSITS (USDT)
+                </p>
+                <p className="pt-0.5 font-mono text-2xl font-bold tabular-nums text-cyan-400">
+                  {analyticsQuery.data?.kpis?.totalDepositsUsdt ?? '0.0000'}
+                </p>
+              </div>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/15 text-cyan-400">
+                <TrendingUp className="h-5 w-5" />
+              </span>
+            </div>
+            <p className="mt-3 text-xs text-muted">
+              Credited via Binance, Bybit &amp; BEP-20
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  TOTAL ORDERS
+                </p>
+                <p className="pt-0.5 text-2xl font-bold tabular-nums text-ink">
+                  {analyticsQuery.data?.kpis?.totalOrders ?? 0}
+                </p>
+              </div>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/15 text-violet-400">
+                <ShoppingBag className="h-5 w-5" />
+              </span>
+            </div>
+            <p className="mt-3 text-xs tabular-nums text-muted">
+              {analyticsQuery.data?.kpis?.completedOrders ?? 0} done ·{' '}
+              {analyticsQuery.data?.kpis?.pendingOrders ?? 0} pending ·{' '}
+              {analyticsQuery.data?.kpis?.failedOrders ?? 0} failed
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  TELEGRAM CUSTOMERS
+                </p>
+                <p className="pt-0.5 text-2xl font-bold tabular-nums text-ink">
+                  {analyticsQuery.data?.kpis?.totalUsers ?? 0}
+                </p>
+              </div>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/15 text-sky-400">
+                <UserCheck className="h-5 w-5" />
+              </span>
+            </div>
+            <p className="mt-3 text-xs text-muted">Provisioned USDT wallet accounts</p>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="grid gap-6 xl:grid-cols-12">
+        <div className="xl:col-span-8">
+          <SalesDepositsChart
+            days={chartDays}
+            onDaysChange={setChartDays}
+            series={analyticsQuery.data?.dailySeries ?? []}
+            isLoading={analyticsQuery.isLoading}
+          />
+        </div>
+        <Card className="xl:col-span-4">
+          <CardHeader>
+            <CardTitle className="text-sm">Recent Financial Activity</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {(analyticsQuery.data?.recentActivity ?? []).length === 0 ? (
+              <p className="text-xs text-muted">No recent orders or deposits yet.</p>
+            ) : (
+              (analyticsQuery.data?.recentActivity ?? []).map((item) => (
+                <div
+                  key={`${item.kind}-${item.id}`}
+                  className="flex items-center justify-between rounded-xl border border-border bg-[#0B1120] px-3 py-2 text-xs"
+                >
+                  <div>
+                    <p className="font-mono font-semibold text-ink">{item.code}</p>
+                    <p className="text-[11px] text-muted">
+                      {item.kind} · {item.status}
+                    </p>
+                  </div>
+                  <span className="font-mono font-semibold tabular-nums text-emerald-400">
+                    {item.amountUsdt} USDT
+                  </span>
+                </div>
+              ))
+            )}
           </CardContent>
         </Card>
       </section>
