@@ -75,7 +75,7 @@
 - Produces (`@dsdukan/api`):
   - `SettingsService.getFreshSettings(): Promise<SystemSettingsView>`
 
-- [ ] **Step 1: Write failing shared schema tests and fresh-settings test**
+- [x] **Step 1: Write failing shared schema tests and fresh-settings test**
 
 ```ts
 // packages/shared/test/phase3-payments-schemas.spec.ts
@@ -144,12 +144,12 @@ describe('Phase 3 payments schemas and BSC constants', () => {
 
 Also append an assertion to `apps/api/test/settings-bootstrap.e2e-spec.ts` verifying that when `system_settings` is updated directly in MongoDB (simulating an Admin write in the API process), `settingsService.getFreshSettings()` returns the newly persisted `minDepositUsdt` and `bep20ReceivingAddress` immediately without stale cache.
 
-- [ ] **Step 2: Run shared test to verify it fails**
+- [x] **Step 2: Run shared test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/shared test test/phase3-payments-schemas.spec.ts`
 Expected: FAIL (missing exports from `../src`)
 
-- [ ] **Step 3: Implement `payments.schema.ts`, export in `packages/shared/src/index.ts`, install `ethers@^6.13.5` in `apps/api`, update `.env.example`, and add `SettingsService.getFreshSettings()`**
+- [x] **Step 3: Implement `payments.schema.ts`, export in `packages/shared/src/index.ts`, install `ethers@^6.13.5` in `apps/api`, update `.env.example`, and add `SettingsService.getFreshSettings()`**
 
 - Create `packages/shared/src/schemas/payments.schema.ts` with `BSC_USDT_CONTRACT`, `BSC_MIN_CONFIRMATIONS`, `ERC20_TRANSFER_TOPIC`, `txHashSchema`, `createDepositIntentSchema`, `verifyBinanceFallbackSchema`, `verifyBybitDepositSchema`, `submitBep20TxHashSchema`, and `reconcileDepositSchema` (using `.superRefine` to require `amount` when `action === 'CREDIT'`).
 - Re-export `./schemas/payments.schema` from `packages/shared/src/index.ts`.
@@ -157,12 +157,12 @@ Expected: FAIL (missing exports from `../src`)
 - Append Phase 3 read-only gateway env vars to `.env.example` (`BINANCE_RO_API_KEY`, `BINANCE_RO_API_SECRET`, `BINANCE_API_BASE_URL=https://api.binance.com`, `BINANCE_POLL_INTERVAL_MS=15000`, `BYBIT_RO_API_KEY`, `BYBIT_RO_API_SECRET`, `BYBIT_API_BASE_URL=https://api.bybit.com`, `BSC_RPC_PRIMARY_URL=https://bsc-dataseed.binance.org/`, `BSC_RPC_FALLBACK_URLS=https://bsc-dataseed1.defibit.io/,https://bsc-dataseed1.ninicoin.io/`, `BSC_MIN_CONFIRMATIONS=15`). Never read or modify `.env`.
 - Add `async getFreshSettings(): Promise<SystemSettingsView>` to `apps/api/src/modules/settings/settings.service.ts` that bypasses `this.cachedView` by calling `this.ensureDefaults()` (which queries MongoDB directly and refreshes `this.cachedView`).
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `pnpm --filter @dsdukan/shared test && pnpm --filter @dsdukan/api test test/settings-bootstrap.e2e-spec.ts`
 Expected: PASS (`@dsdukan/shared` 5 files passing; `settings-bootstrap.e2e-spec.ts` passing)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/shared/src/schemas/payments.schema.ts packages/shared/src/index.ts packages/shared/test/phase3-payments-schemas.spec.ts apps/api/package.json pnpm-lock.yaml .env.example apps/api/src/modules/settings/settings.service.ts apps/api/test/settings-bootstrap.e2e-spec.ts
@@ -206,7 +206,7 @@ git commit -m "feat(shared): add phase 3 payments schemas, bsc constants, ethers
     - `POST /api/v1/payments/deposits/:id/recheck` (`Permission.PAYMENTS_RECONCILE`)
   - `CUSTOMER_COPY.depositCredited`, `CUSTOMER_COPY.depositException`, `CUSTOMER_COPY.depositRejected`
 
-- [ ] **Step 1: Write failing e2e test `apps/api/test/payments-core.e2e.spec.ts`**
+- [x] **Step 1: Write failing e2e test `apps/api/test/payments-core.e2e.spec.ts`**
 
 Test assertions to pin:
 1. Creating multiple `PENDING` deposits (with unset `providerTxId`, `providerOrderId`, `txHash`) succeeds without triggering sparse-unique `E11000` collisions, and generates unique `DEP-<6 HEX>` codes.
@@ -216,12 +216,12 @@ Test assertions to pin:
 5. Unique sparse replay locks reject duplicate `providerTxId`, `providerOrderId`, or lowercased `txHash` across distinct deposits.
 6. Admin REST RBAC: `SUPER_ADMIN` and `FINANCE` can `GET /api/v1/payments/deposits`, `GET /api/v1/payments/deposits/:id`, and `POST /api/v1/payments/deposits/:id/reconcile` (`CREDIT` credits wallet + writes `DEPOSIT_RECONCILED_CREDIT` audit log; `MARK_EXPIRED` marks `EXPIRED` + writes `DEPOSIT_RECONCILED_REJECTED` audit log; re-reconciling an already `VERIFIED_CREDITED` deposit returns `409`); `MANAGER`, `OPERATOR`, and `SUPPORT` receive `403`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/api test test/payments-core.e2e.spec.ts`
 Expected: FAIL (module not found)
 
-- [ ] **Step 3: Implement `deposit.schema.ts`, `payments.types.ts`, `customer-copy.ts` additions, `payments.service.ts`, `payments.controller.ts`, `payments.module.ts`, and wire into `AppModule`**
+- [x] **Step 3: Implement `deposit.schema.ts`, `payments.types.ts`, `customer-copy.ts` additions, `payments.service.ts`, `payments.controller.ts`, `payments.module.ts`, and wire into `AppModule`**
 
 - In `deposit.schema.ts`, declare optional sparse-indexed fields WITHOUT `default: null`:
   - `@Prop({ type: String, required: false }) providerOrderId?: string;`
@@ -232,12 +232,12 @@ Expected: FAIL (module not found)
 - In `PaymentsService.listDeposits`, support `search` (matching `depositCode`, `txHash`, `providerTxId`, `providerOrderId`, `senderAccountId`, or matching user `telegramId`/`username`), `status`, `method`, `exceptionCode`, `userId`, `page`, `limit`, and return `summary: { pending, confirming, exception, verifiedCredited, expired, totalVerifiedUsdt }`.
 - In `CUSTOMER_COPY`, update `restricted` wording to `"Your account is currently unable to place orders or deposits."` and add `depositCredited`, `depositException`, `depositRejected` (all escaping dynamic strings via `escapeHtml`).
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `pnpm --filter @dsdukan/api test test/payments-core.e2e.spec.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/payments apps/api/src/modules/notifications/customer-copy.ts apps/api/src/app.module.ts apps/api/test/payments-core.e2e.spec.ts
@@ -264,7 +264,7 @@ git commit -m "feat(api): add deposits schema, replay locks, atomic credit engin
   - `PaymentsService.pollBinancePayDeposits(now?: Date): Promise<BinancePollSummary>`
   - `PaymentsService.verifyBinanceFallback(params: { userId: string; depositId?: string; orderId: string; senderBinanceId: string; now?: Date }): Promise<DepositVerificationResult>`
 
-- [ ] **Step 1: Write failing unit & e2e tests in `apps/api/test/payments-binance.e2e.spec.ts`**
+- [x] **Step 1: Write failing unit & e2e tests in `apps/api/test/payments-binance.e2e.spec.ts`**
 
 Test assertions to pin:
 1. `BinancePayClient` HMAC-SHA256 signing matches standard Binance SAPI signature and sends `X-MBX-APIKEY` to `/sapi/v1/pay/transactions` (tested via stubbed `fetch` without live network).
@@ -279,24 +279,24 @@ Test assertions to pin:
    - Routes transfers older than `depositLookbackHours` (e.g. 25h ago) with valid sender to `EXCEPTION (EXPIRED_LOOKBACK)` with `observedAmount` populated.
    - Parallel race between `pollBinancePayDeposits()` and `verifyBinanceFallback()` on the same deposit credits strictly once.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/api test test/payments-binance.e2e.spec.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Implement `binance-pay.client.ts`, wire `BINANCE_PAY_CLIENT` in `PaymentsModule`, and implement `pollBinancePayDeposits` & `verifyBinanceFallback` in `PaymentsService`**
+- [x] **Step 3: Implement `binance-pay.client.ts`, wire `BINANCE_PAY_CLIENT` in `PaymentsModule`, and implement `pollBinancePayDeposits` & `verifyBinanceFallback` in `PaymentsService`**
 
 - Match `depositCode` in `tx.note` via boundary-safe case-insensitive regex `(^|[^A-Z0-9])<CODE>([^A-Z0-9]|$)` so short codes never substring-collide.
 - Strictly skip `parseUsdt(tx.amount).lte(0)` in both note polling and fallback verification.
 - In `verifyBinanceFallback`, allow verifying an existing `PENDING`/`EXPIRED` Binance deposit owned by `userId` (or creating a fresh `BINANCE_PAY_RO` deposit if `depositId` is omitted); fetch recent transactions covering up to 30 days (or paged lookback) so transfers older than `depositLookbackHours` are accurately classified as `EXPIRED_LOOKBACK` rather than "not found".
 - On `SENDER_MISMATCH`, never set `providerOrderId` or `providerTxId` on the attacker's deposit document (record attempted reference only in `exceptionReason` & `providerMeta`).
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `pnpm --filter @dsdukan/api test test/payments-binance.e2e.spec.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/payments/clients/binance-pay.client.ts apps/api/src/modules/payments/payments.service.ts apps/api/src/modules/payments/payments.module.ts apps/api/test/payments-binance.e2e.spec.ts
@@ -322,7 +322,7 @@ git commit -m "feat(api): add binance pay read-only sapi client, note auto-polle
     - `queryInternalDepositByTxId(txId: string): Promise<BybitInternalDepositRecord | null>` — calls `GET ${baseUrl}/v5/asset/deposit/query-internal-record?txID=<txId>` with `X-BAPI-API-KEY`, `X-BAPI-TIMESTAMP`, `X-BAPI-RECV-WINDOW`, `X-BAPI-SIGN`; normalizes `createdTime` to epoch ms (`< 1e12` treated as seconds)
   - `PaymentsService.verifyBybitDeposit(params: { userId: string; depositId?: string; senderBybitUid: string; txId: string; now?: Date }): Promise<DepositVerificationResult>`
 
-- [ ] **Step 1: Write failing unit & e2e tests in `apps/api/test/payments-bybit.e2e.spec.ts`**
+- [x] **Step 1: Write failing unit & e2e tests in `apps/api/test/payments-bybit.e2e.spec.ts`**
 
 Test assertions to pin:
 1. `BybitPayClient` signs `timestamp + apiKey + recvWindow + queryString` with HMAC-SHA256 hex and passes all 4 `X-BAPI-*` headers to `/v5/asset/deposit/query-internal-record?txID=...` (via stubbed `fetch`).
@@ -332,23 +332,23 @@ Test assertions to pin:
 5. Processing transfer (`status === 1`) keeps deposit `PENDING` and returns non-terminal `PROCESSING` result without creating an exception; failed transfer (`status === 3`) returns clear rejection without crediting.
 6. `coin !== 'USDT'` -> `EXCEPTION (NON_USDT_ASSET)`; `amount < minDepositUsdt` -> `EXCEPTION (BELOW_MIN_DEPOSIT)` with `observedAmount`; `createdTime` older than `depositLookbackHours` (e.g., 26h) -> `EXCEPTION (EXPIRED_LOOKBACK)` with `observedAmount`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/api test test/payments-bybit.e2e.spec.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Implement `bybit-pay.client.ts`, wire `BYBIT_PAY_CLIENT` in `PaymentsModule`, and implement `verifyBybitDeposit` in `PaymentsService`**
+- [x] **Step 3: Implement `bybit-pay.client.ts`, wire `BYBIT_PAY_CLIENT` in `PaymentsModule`, and implement `verifyBybitDeposit` in `PaymentsService`**
 
 - Verify `retCode === 0` from Bybit V5 JSON response; throw upstream error on non-zero `retCode` or HTTP error.
 - Match exact `row.txID === txId.trim()`.
 - Check replay lock (`providerTxId`) before mutating; enforce `fromMemberId` check before claiming `providerTxId` so `SENDER_MISMATCH` never locks out the legitimate owner.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `pnpm --filter @dsdukan/api test test/payments-bybit.e2e.spec.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/payments/clients/bybit-pay.client.ts apps/api/src/modules/payments/payments.service.ts apps/api/src/modules/payments/payments.module.ts apps/api/test/payments-bybit.e2e.spec.ts
@@ -384,7 +384,7 @@ git commit -m "feat(api): add bybit master read-only v5 client and txid plus sen
   - `PaymentsService.verifyBep20Deposit(depositId: string, now?: Date): Promise<DepositVerificationResult>`
   - `PaymentsService.recheckDeposit(id: string, actor: AuditActorMeta): Promise<DepositDetailView>` (invokes `verifyBep20Deposit` for BEP-20 deposits with `txHash`, or `pollBinancePayDeposits` for pending Binance deposits)
 
-- [ ] **Step 1: Write failing unit, worker-DI, and e2e tests in `apps/api/test/payments-bep20.e2e.spec.ts`**
+- [x] **Step 1: Write failing unit, worker-DI, and e2e tests in `apps/api/test/payments-bep20.e2e.spec.ts`**
 
 Test assertions to pin:
 1. `BscRpcClient` transparently fails over from `BSC_RPC_PRIMARY_URL` (HTTP 503 / timeout) to `BSC_RPC_FALLBACK_URLS[0]` and succeeds; throws cleanly if all endpoints fail.
@@ -399,23 +399,23 @@ Test assertions to pin:
    - Block timestamp `> depositLookbackHours` (e.g. 25h old) -> `EXCEPTION (EXPIRED_LOOKBACK)` storing `observedAmount`.
 5. `WorkerModule` compilation check (`Test.createTestingModule({ imports: [WorkerModule] }).compile()` with `REDIS_CLIENT` overridden to `ioredis-mock`) succeeds with zero missing DI dependencies, confirming `dist/worker.js` boots cleanly with `NotificationsWorker` and `PaymentsWorker`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/api test test/payments-bep20.e2e.spec.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Implement `bsc-rpc.client.ts`, `payments-queue.service.ts`, `payments.worker.ts`, update `payments.service.ts`, `payments.module.ts`, and `worker.module.ts`**
+- [x] **Step 3: Implement `bsc-rpc.client.ts`, `payments-queue.service.ts`, `payments.worker.ts`, update `payments.service.ts`, `payments.module.ts`, and `worker.module.ts`**
 
 - Use `ethers.Interface(['event Transfer(address indexed from, address indexed to, uint256 value)'])` and `formatUnits(totalRaw, 18)` + `roundDownUsdt4` (never `Number(raw) / 1e18`).
 - Compute confirmations strictly as `latestBlock >= receiptBlock ? latestBlock - receiptBlock + 1 : 0`.
 - In `WorkerModule`, import `AuditModule`, `StaffModule`, `AuthModule`, `SettingsModule`, `UsersModule`, `WalletModule`, `PaymentsModule` alongside existing `CryptoModule`, `RedisModule`, `NotificationsModule`, and provide/export `NotificationsWorker` and `PaymentsWorker`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `pnpm --filter @dsdukan/api test test/payments-bep20.e2e.spec.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/payments apps/api/src/worker.module.ts apps/api/test/payments-bep20.e2e.spec.ts
@@ -449,7 +449,7 @@ git commit -m "feat(api): add bep20 bsc rpc failover verifier, payments queue, a
   - `topup:cancel`
   - `wallet:deposits:<page>`
 
-- [ ] **Step 1: Write failing e2e tests in `apps/api/test/customer-bot-topup.e2e.spec.ts` and update shortfall expectation in `apps/api/test/customer-bot.e2e.spec.ts`**
+- [x] **Step 1: Write failing e2e tests in `apps/api/test/customer-bot-topup.e2e.spec.ts` and update shortfall expectation in `apps/api/test/customer-bot.e2e.spec.ts`**
 
 Test assertions to pin in `customer-bot-topup.e2e.spec.ts`:
 1. Home menu, Wallet home, and Shortfall screen expose `[💳 Top Up Wallet]` (`topup:home`); Wallet home also exposes `[📜 Deposit History]` (`wallet:deposits:1`).
@@ -461,24 +461,24 @@ Test assertions to pin in `customer-bot-topup.e2e.spec.ts`:
 
 Update `apps/api/test/customer-bot.e2e.spec.ts:625-636` to assert `topup:home` on shortfall and that tapping `topup:home` renders the live Wallet Top Up screen.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pnpm --filter @dsdukan/api test test/customer-bot-topup.e2e.spec.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Implement Customer Bot top-up FSM and deposit history handlers**
+- [x] **Step 3: Implement Customer Bot top-up FSM and deposit history handlers**
 
 - Import `PaymentsModule` in `CustomerBotModule` and inject `PaymentsService` in `CustomerBotService` -> `registerCustomerBotHandlers`.
 - Extend `createInitialCustomerSession()` with `pendingDeposit: null`; clear `pendingDeposit` on `resetSession(ctx)` and `topup:cancel`.
 - Guard all `topup:*` mutation actions with `guardCanDeposit` (`ACTIVE` status only) and `guardStoreOpen` (`!maintenanceMode`).
 - Format Deposit History (`wallet:deposits:<page>`, 5 per page) showing `depositCode`, method label, status badge emoji, `creditedAmount` (or `observedAmount` when `EXCEPTION`), `exceptionCode`, and quick resume action button on `PENDING` deposits.
 
-- [ ] **Step 4: Run tests to verify it passes**
+- [x] **Step 4: Run tests to verify it passes**
 
 Run: `pnpm --filter @dsdukan/api test test/customer-bot-topup.e2e.spec.ts test/customer-bot.e2e.spec.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api/src/modules/bots/customer-bot apps/api/test/customer-bot-topup.e2e.spec.ts apps/api/test/customer-bot.e2e.spec.ts
@@ -512,7 +512,7 @@ git commit -m "feat(api): add main customer bot top-up wallet flows and deposit 
   - `/audit-logs` module filter option `<option value="payments">payments</option>`
   - `/payments` page (`PaymentsPage`), `DepositDetailDrawer` (`escapeDisabled` prop), `ReconcileDepositModal` (`CREDIT` & `MARK_EXPIRED`)
 
-- [ ] **Step 1: Write failing Admin UI tests (`apps/admin/test/payments-page.spec.tsx`, updated `apps/admin/test/rbac-sidebar.spec.tsx`) and Gate 3 E2E test (`apps/api/test/phase3-gate.e2e.spec.ts`)**
+- [x] **Step 1: Write failing Admin UI tests (`apps/admin/test/payments-page.spec.tsx`, updated `apps/admin/test/rbac-sidebar.spec.tsx`) and Gate 3 E2E test (`apps/api/test/phase3-gate.e2e.spec.ts`)**
 
 Test assertions to pin:
 1. `rbac-sidebar.spec.tsx`: `Payments` nav link appears for `SUPER_ADMIN` and `FINANCE`, and is hidden for `MANAGER`, `OPERATOR`, and `SUPPORT`; `/overview` shows the Payments quick action for `FINANCE`/`SUPER_ADMIN` and hides it for `OPERATOR`/`MANAGER`.
@@ -529,17 +529,17 @@ Test assertions to pin:
    - Customer D submits BEP-20 `txHash` (mixed-case): stays `CONFIRMING` at 14 confs, auto-credits exact arrived `USDT` at 15 confs (`20.0000 USDT`); mixed-case replay by Customer A rejected.
    - `BELOW_MIN_DEPOSIT` (`0.4000 USDT`) and `EXPIRED_LOOKBACK` (`30.0000 USDT` 25h old) surface as `EXCEPTION` via `GET /api/v1/payments/deposits?status=EXCEPTION`; `FINANCE` reconciles `EXPIRED_LOOKBACK` via `POST /api/v1/payments/deposits/:id/reconcile` (`CREDIT` -> wallet credited + `DEPOSIT_RECONCILED_CREDIT` audit log) and dismisses an invalid `NON_USDT_ASSET` via `MARK_EXPIRED`, while `MANAGER` gets `403`.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `pnpm --filter @dsdukan/admin test test/payments-page.spec.tsx test/rbac-sidebar.spec.tsx` and `pnpm --filter @dsdukan/api test test/phase3-gate.e2e.spec.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Implement Admin `/payments` UI, nav/overview/audit updates, and fix any integration gaps**
+- [x] **Step 3: Implement Admin `/payments` UI, nav/overview/audit updates, and fix any integration gaps**
 
 - Strictly adhere to Dark Midnight Obsidian (`bg-surface`, `bg-[#0B1120]`, `border-border`, `text-ink`, `text-muted`, emerald/cyan/amber/rose accents, `font-mono tabular-nums`, zero `bg-white` or light-only classes).
 - Wire `escapeDisabled={Boolean(reconcileTarget)}` on `DepositDetailDrawer`.
 
-- [ ] **Step 4: Run full Verification Gate 3 across the entire monorepo**
+- [x] **Step 4: Run full Verification Gate 3 across the entire monorepo**
 
 Run:
 - `pnpm build` (verify `apps/api/dist/worker.js` and `apps/admin` `/payments` route build cleanly)
@@ -550,7 +550,7 @@ Run:
 - `pnpm --filter @dsdukan/api test` (run outside sandbox if `MongoMemoryReplSet` hits `EPERM 127.0.0.1`)
 Expected: All builds, typechecks, lint checks, and every test suite PASS with zero failures.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/admin/src/lib/nav-items.ts apps/admin/src/app/\(dashboard\)/overview/page.tsx apps/admin/src/app/\(dashboard\)/audit-logs/page.tsx apps/admin/src/app/\(dashboard\)/payments/page.tsx apps/admin/src/components/payments apps/admin/test/payments-page.spec.tsx apps/admin/test/rbac-sidebar.spec.tsx apps/api/test/phase3-gate.e2e.spec.ts
