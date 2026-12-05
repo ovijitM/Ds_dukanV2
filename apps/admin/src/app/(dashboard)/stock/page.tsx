@@ -4,6 +4,7 @@ import { FulfillmentMode, Permission, StockItemStatus } from '@dsdukan/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Eye, KeyRound, Plus, ShieldOff, RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { CustomEmojiBadge } from '@/components/catalog/custom-emoji-badge';
 import { PackageView } from '@/components/catalog/package-modal';
 import { ProductView } from '@/components/catalog/product-modal';
 import { BulkUploadModal, BulkUploadResult } from '@/components/stock/bulk-upload-modal';
@@ -311,7 +312,18 @@ export default function StockPage() {
                       <Badge variant={stockStatusVariant(item.status)}>{item.status}</Badge>
                     </TableCell>
                     <TableCell className="text-xs text-slate-300">
-                      {pkg ? pkg.name : <span className="font-mono text-muted">{item.packageId}</span>}
+                      {pkg ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <CustomEmojiBadge
+                            customEmojiId={pkg.customEmojiId}
+                            fallbackEmoji={pkg.fallbackEmoji}
+                            size="sm"
+                          />
+                          <span>{pkg.name}</span>
+                        </span>
+                      ) : (
+                        <span className="font-mono text-muted">{item.packageId}</span>
+                      )}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted">
                       {item.orderCode ?? item.orderId ?? '—'}

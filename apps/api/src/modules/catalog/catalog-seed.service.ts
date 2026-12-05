@@ -4,6 +4,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { toDecimal128 } from '../../common/db/decimal128.util';
 import { AuditActorMeta, AuditService } from '../audit/audit.service';
+import {
+  DEFAULT_CATEGORY_CUSTOM_EMOJI_IDS,
+  DEFAULT_PRODUCT_CUSTOM_EMOJI_IDS,
+} from './product-emoji-presets';
 import { Category, CategoryDocument } from './schemas/category.schema';
 import { Package, PackageDocument } from './schemas/package.schema';
 import { ApiProviderConfigDoc, Product, ProductDocument } from './schemas/product.schema';
@@ -487,6 +491,7 @@ export class CatalogSeedService {
     const categoryIdBySlug = new Map<string, Types.ObjectId>();
 
     for (const cat of CATEGORIES) {
+      const defaultCustomEmojiId = DEFAULT_CATEGORY_CUSTOM_EMOJI_IDS[cat.slug] ?? null;
       const doc = await this.categoryModel
         .findOneAndUpdate(
           { slug: cat.slug },
@@ -495,6 +500,7 @@ export class CatalogSeedService {
               parentId: null,
               name: cat.name,
               slug: cat.slug,
+              customEmojiId: defaultCustomEmojiId,
               fallbackEmoji: cat.fallbackEmoji,
               sortOrder: cat.sortOrder,
               isActive: true,
@@ -503,6 +509,15 @@ export class CatalogSeedService {
           { upsert: true, new: true },
         )
         .exec();
+
+      if (defaultCustomEmojiId && !doc.customEmojiId) {
+        await this.categoryModel
+          .updateOne(
+            { _id: doc._id, $or: [{ customEmojiId: null }, { customEmojiId: '' }, { customEmojiId: { $exists: false } }] },
+            { $set: { customEmojiId: defaultCustomEmojiId } },
+          )
+          .exec();
+      }
       categoryIdBySlug.set(cat.slug, doc._id);
     }
 
@@ -510,6 +525,7 @@ export class CatalogSeedService {
     for (let i = 0; i < PRODUCTS.length; i += 1) {
       const prod = PRODUCTS[i];
       const categoryId = categoryIdBySlug.get(prod.categorySlug)!;
+      const defaultProductEmojiId = DEFAULT_PRODUCT_CUSTOM_EMOJI_IDS[prod.slug] ?? null;
       const prodDoc = await this.productModel
         .findOneAndUpdate(
           { slug: prod.slug },
@@ -518,6 +534,7 @@ export class CatalogSeedService {
               categoryId,
               name: prod.name,
               slug: prod.slug,
+              customEmojiId: defaultProductEmojiId,
               fallbackEmoji: prod.fallbackEmoji,
               description: '',
               productType: prod.productType,
@@ -534,15 +551,25 @@ export class CatalogSeedService {
         )
         .exec();
 
+      if (defaultProductEmojiId && !prodDoc.customEmojiId) {
+        await this.productModel
+          .updateOne(
+            { _id: prodDoc._id, $or: [{ customEmojiId: null }, { customEmojiId: '' }, { customEmojiId: { $exists: false } }] },
+            { $set: { customEmojiId: defaultProductEmojiId } },
+          )
+          .exec();
+      }
+
       for (let j = 0; j < prod.packages.length; j += 1) {
         const pkg = prod.packages[j];
-        await this.packageModel
+        const pkgDoc = await this.packageModel
           .findOneAndUpdate(
             { productId: prodDoc._id, name: pkg.name },
             {
               $setOnInsert: {
                 productId: prodDoc._id,
                 name: pkg.name,
+                customEmojiId: defaultProductEmojiId,
                 fallbackEmoji: prod.fallbackEmoji,
                 price: toDecimal128(pkg.price),
                 costPrice: toDecimal128(pkg.costPrice),
@@ -561,6 +588,15 @@ export class CatalogSeedService {
             { upsert: true, new: true },
           )
           .exec();
+
+        if (defaultProductEmojiId && !pkgDoc.customEmojiId) {
+          await this.packageModel
+            .updateOne(
+              { _id: pkgDoc._id, $or: [{ customEmojiId: null }, { customEmojiId: '' }, { customEmojiId: { $exists: false } }] },
+              { $set: { customEmojiId: defaultProductEmojiId } },
+            )
+            .exec();
+        }
         pkgTotal += 1;
       }
     }

@@ -214,4 +214,52 @@ describe('Catalog InputSchemaBuilder & PackageModal', () => {
 
     vi.unstubAllGlobals();
   });
+
+  it('TelegramEmojiPicker loads a curated online product emoji pack in one click', async () => {
+    localStorage.clear();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          name: 'game_emoji_z1vert1k',
+          title: 'Game Emoji',
+          stickerType: 'custom_emoji',
+          emojis: [
+            {
+              customEmojiId: '5344059671328105373',
+              fallbackEmoji: '🔫',
+              isAnimated: true,
+              isVideo: false,
+              format: 'animated',
+              imageUrl: '/api/v1/catalog/emojis/5344059671328105373/image',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const onSelect = vi.fn();
+    render(<TelegramEmojiPicker onSelect={onSelect} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Game Logos' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/catalog/emojis/pack?name=game_emoji_z1vert1k',
+        expect.objectContaining({ credentials: 'include' }),
+      );
+    });
+
+    const pubgBtn = await screen.findByRole('button', {
+      name: /Select emoji 🔫 \(5344059671328105373\)/i,
+    });
+    fireEvent.click(pubgBtn);
+    expect(onSelect).toHaveBeenCalledWith({
+      customEmojiId: '5344059671328105373',
+      fallbackEmoji: '🔫',
+    });
+
+    vi.unstubAllGlobals();
+  });
 });

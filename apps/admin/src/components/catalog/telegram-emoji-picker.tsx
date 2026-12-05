@@ -9,6 +9,20 @@ import { CustomEmojiBadge } from './custom-emoji-badge';
 
 const LAST_PACK_STORAGE_KEY = 'dsdukan:last-emoji-pack';
 
+export const CURATED_EMOJI_PACK_PRESETS = [
+  { name: 'game_emoji_z1vert1k', label: 'Game Logos' },
+  { name: 'AdaptiveGamesEmojiKtr', label: 'Adaptive Games' },
+  { name: 'game_icons_Emoji', label: 'Game Icons' },
+  { name: 'AppleEmojiFTS', label: 'Apple' },
+  { name: 'PlayStationEmoji', label: 'PlayStation' },
+  { name: 'pubgmemoji', label: 'PUBG Mobile' },
+  { name: 'clash_of_clans_emoji', label: 'Clash of Clans' },
+  { name: 'ClashRoyaleEmojiTop', label: 'Clash Royale' },
+  { name: 'brawlstarschto', label: 'Brawl Stars' },
+  { name: 'Steam_games_logos', label: 'Steam' },
+  { name: 'BrandsEmoji', label: 'Brands' },
+] as const;
+
 export interface TelegramEmojiPackItemView {
   customEmojiId: string;
   fallbackEmoji: string;
@@ -72,11 +86,14 @@ export function TelegramEmojiPicker({
 
   const selectedId = selectedCustomEmojiId?.trim() ?? '';
 
-  const handleLoadPack = async () => {
-    const trimmed = packInput.trim();
+  const handleLoadPack = async (overrideInput?: string) => {
+    const trimmed = (overrideInput ?? packInput).trim();
     if (!trimmed) {
       setError('Enter a Telegram emoji pack link or short name.');
       return;
+    }
+    if (overrideInput !== undefined) {
+      setPackInput(trimmed);
     }
 
     setError(null);
@@ -137,6 +154,29 @@ export function TelegramEmojiPicker({
         >
           {loading ? 'Loading...' : 'Load Pack'}
         </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[10px] font-medium uppercase tracking-wider text-muted">
+          Product Packs:
+        </span>
+        {CURATED_EMOJI_PACK_PRESETS.map((preset) => (
+          <button
+            key={preset.name}
+            type="button"
+            disabled={loading}
+            title={`https://t.me/addemoji/${preset.name}`}
+            onClick={() => void handleLoadPack(preset.name)}
+            className={cn(
+              'rounded-lg border px-2 py-0.5 text-[11px] transition-colors disabled:opacity-50',
+              pack?.name === preset.name
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                : 'border-border bg-surface text-slate-300 hover:border-slate-600 hover:text-ink',
+            )}
+          >
+            {preset.label}
+          </button>
+        ))}
       </div>
 
       {error && (

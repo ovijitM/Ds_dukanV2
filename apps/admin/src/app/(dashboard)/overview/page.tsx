@@ -26,6 +26,7 @@ import {
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import type { CategoryView } from '@/components/catalog/category-modal';
+import { CustomEmojiBadge } from '@/components/catalog/custom-emoji-badge';
 import type { PackageView } from '@/components/catalog/package-modal';
 import type { ProductView } from '@/components/catalog/product-modal';
 import { OverviewDailyPoint, SalesDepositsChart } from '@/components/overview/sales-deposits-chart';
@@ -642,7 +643,11 @@ export default function OverviewPage() {
                       <TableRow key={pkg.id}>
                         <TableCell>
                           <div className="flex items-center gap-2.5">
-                            <span className="text-base">{pkg.fallbackEmoji}</span>
+                            <CustomEmojiBadge
+                              customEmojiId={pkg.customEmojiId ?? product?.customEmojiId}
+                              fallbackEmoji={pkg.fallbackEmoji}
+                              size="md"
+                            />
                             <div className="min-w-0">
                               <p className="truncate text-xs font-semibold text-ink">{pkg.name}</p>
                               <p className="truncate text-[11px] text-muted">
