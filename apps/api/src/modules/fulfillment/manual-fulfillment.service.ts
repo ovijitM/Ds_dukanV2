@@ -5,7 +5,7 @@ import {
   StaffRole,
   compareUsdt,
 } from '@dsdukan/shared';
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { InlineKeyboard, GrammyError } from 'grammy';
 import { Model } from 'mongoose';

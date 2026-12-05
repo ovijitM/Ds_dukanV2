@@ -55,6 +55,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:4000/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks:
       - dsdukan-internal
       - traefik
@@ -64,6 +70,9 @@ services:
       - "traefik.http.routers.dsdukan-api.rule=Host(`${API_DOMAIN}`) || (Host(`${ADMIN_DOMAIN}`) && PathPrefix(`/webhooks`))"
       - "traefik.http.routers.dsdukan-api.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.dsdukan-api.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.http.middlewares.dsdukan-api-ratelimit.ratelimit.average=120"
+      - "traefik.http.middlewares.dsdukan-api-ratelimit.ratelimit.burst=240"
+      - "traefik.http.routers.dsdukan-api.middlewares=dsdukan-api-ratelimit"
       - "traefik.http.services.dsdukan-api.loadbalancer.server.port=4000"
 
   worker:
@@ -72,7 +81,7 @@ services:
       dockerfile: apps/api/Dockerfile
     container_name: dsdukan-worker
     restart: unless-stopped
-    command: ["node", "apps/api/dist/worker.js"]
+    command: ["node", "dist/worker.js"]
     env_file:
       - ../.env
     environment:
@@ -99,7 +108,14 @@ services:
       NODE_ENV: production
       INTERNAL_API_URL: http://api:4000
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/login || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks:
       - dsdukan-internal
       - traefik

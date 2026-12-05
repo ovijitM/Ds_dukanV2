@@ -39,8 +39,14 @@ const PENDING_ORDER_STATUSES: readonly OrderStatus[] = [
 ];
 
 const FAILED_ORDER_STATUSES: readonly OrderStatus[] = [
-  OrderStatus.FAILED,
   OrderStatus.FAILED_PENDING_REFUND,
+  OrderStatus.REFUNDED,
+  OrderStatus.REJECTED_NO_REFUND,
+];
+
+const REVENUE_ORDER_STATUSES: readonly OrderStatus[] = [
+  OrderStatus.COMPLETED,
+  OrderStatus.PARTIALLY_REFUNDED,
   OrderStatus.REFUNDED,
 ];
 
@@ -136,11 +142,11 @@ export class ReportsService {
       const totalStr = fromDecimal128(order.totalAmount);
       const refundedStr = fromDecimal128(order.refundedAmount);
 
-      if (order.status === OrderStatus.COMPLETED || order.status === OrderStatus.REFUNDED) {
+      if (REVENUE_ORDER_STATUSES.includes(order.status)) {
         grossRevenueUsdt = addUsdt(grossRevenueUsdt, totalStr);
         refundedUsdt = addUsdt(refundedUsdt, refundedStr);
 
-        if (order.status === OrderStatus.COMPLETED) {
+        if (order.status === OrderStatus.COMPLETED || order.status === OrderStatus.PARTIALLY_REFUNDED) {
           const netQty = Math.max(0, order.quantity - (order.refundedQuantity ?? 0));
           const unitCost = order.unitCostPrice
             ? fromDecimal128(order.unitCostPrice)
@@ -353,7 +359,7 @@ export class ReportsService {
 
   private async buildSalesMarginReport(query: ReportQueryDto): Promise<ReportPageResult> {
     const filter: FilterQuery<OrderDocument> = {
-      status: { $in: [OrderStatus.COMPLETED, OrderStatus.REFUNDED] },
+      status: { $in: [...REVENUE_ORDER_STATUSES] },
     };
     const dateRange = buildDateFilter(query.from, query.to);
     if (dateRange) filter.createdAt = dateRange;
@@ -390,7 +396,7 @@ export class ReportsService {
       const netRev = subUsdt(totalStr, refundedStr);
 
       let cogs = '0.0000';
-      if (order.status === OrderStatus.COMPLETED) {
+      if (order.status === OrderStatus.COMPLETED || order.status === OrderStatus.PARTIALLY_REFUNDED) {
         const netQty = Math.max(0, order.quantity - (order.refundedQuantity ?? 0));
         const unitCost = order.unitCostPrice
           ? fromDecimal128(order.unitCostPrice)
@@ -598,7 +604,7 @@ export class ReportsService {
 
   private async buildProductPerformanceReport(query: ReportQueryDto): Promise<ReportPageResult> {
     const filter: FilterQuery<OrderDocument> = {
-      status: { $in: [OrderStatus.COMPLETED, OrderStatus.REFUNDED] },
+      status: { $in: [...REVENUE_ORDER_STATUSES] },
     };
     const dateRange = buildDateFilter(query.from, query.to);
     if (dateRange) filter.createdAt = dateRange;
@@ -634,7 +640,7 @@ export class ReportsService {
       const prod = productMap.get(pid);
       const netRev = subUsdt(fromDecimal128(order.totalAmount), fromDecimal128(order.refundedAmount));
       const netQty =
-        order.status === OrderStatus.COMPLETED
+        order.status === OrderStatus.COMPLETED || order.status === OrderStatus.PARTIALLY_REFUNDED
           ? Math.max(0, order.quantity - (order.refundedQuantity ?? 0))
           : 0;
       const unitCost = order.unitCostPrice

@@ -39,9 +39,7 @@ export class OpsAlertsService {
       chatId,
       html,
       metadata: {
-        kind: 'ops_alert',
-        dedupKey: input.dedupKey,
-        severity,
+        kind: `ops_alert:${severity.toLowerCase()}`,
       },
     });
 

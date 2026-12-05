@@ -8,7 +8,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { AuditActorMeta, AuditService } from '../../audit/audit.service';
 import { Category, CategoryDocument } from '../../catalog/schemas/category.schema';
-import { Product, ProductDocument } from '../../catalog/schemas/product.schema';
+import { Product } from '../../catalog/schemas/product.schema';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { CreateFulfillmentGroupDto, UpdateFulfillmentGroupDto } from '@dsdukan/shared';
 import { OrderBotRegistryService } from './order-bot-registry.service';

@@ -3,7 +3,6 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { CatalogModule } from '../catalog/catalog.module';
 import { OrdersModule } from '../orders/orders.module';
 import { OrderBotsModule } from '../bots/order-bots/order-bots.module';
-import { AesGcmService } from '../../common/crypto/aes-gcm.service';
 import { FulfillmentQueueModule } from './fulfillment-queue.module';
 import { TopupAdaptersModule } from './adapters/topup-adapters.module';
 import { FulfillmentService } from './fulfillment.service';

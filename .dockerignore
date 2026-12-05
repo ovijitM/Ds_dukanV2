@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+!.env.example
+node_modules
+.pnpm-store
+.cache
+.superpowers
+apps/admin/.next
+apps/api/dist
+packages/shared/dist
+**/*.tsbuildinfo
+backups
+*.log
