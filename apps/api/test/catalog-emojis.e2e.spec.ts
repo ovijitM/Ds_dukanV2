@@ -309,6 +309,64 @@ describe('TelegramEmojiService (unit)', () => {
       ServiceUnavailableException,
     );
   });
+
+  it('aborts hanging Telegram API fetches using TELEGRAM_API_TIMEOUT_MS and maps timeout to 503 without leaking token', async () => {
+    const hangingFetcher = vi.fn(
+      (_input: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          if (!signal) {
+            return;
+          }
+          if (signal.aborted) {
+            reject(signal.reason ?? new DOMException('Timed out', 'TimeoutError'));
+            return;
+          }
+          signal.addEventListener(
+            'abort',
+            () => {
+              reject(signal.reason ?? new DOMException('Timed out', 'TimeoutError'));
+            },
+            { once: true },
+          );
+        }),
+    ) as unknown as typeof fetch;
+
+    const configService = {
+      get: (key: string) => {
+        if (key === 'CUSTOMER_BOT_TOKEN') return SECRET_TOKEN;
+        if (key === 'TELEGRAM_API_TIMEOUT_MS') return '40';
+        return undefined;
+      },
+    } as unknown as ConfigService;
+
+    const svc = new TelegramEmojiService(configService, hangingFetcher);
+
+    let packErr: unknown;
+    try {
+      await svc.getEmojiPack('HangingPack');
+    } catch (err) {
+      packErr = err;
+    }
+    expect(packErr).toBeInstanceOf(ServiceUnavailableException);
+    expect((packErr as ServiceUnavailableException).getStatus()).toBe(503);
+    expect(String(packErr)).not.toContain(SECRET_TOKEN);
+
+    let imgErr: unknown;
+    try {
+      await svc.getCustomEmojiImage('5368324170671204444');
+    } catch (err) {
+      imgErr = err;
+    }
+    expect(imgErr).toBeInstanceOf(ServiceUnavailableException);
+    expect((imgErr as ServiceUnavailableException).getStatus()).toBe(503);
+    expect(String(imgErr)).not.toContain(SECRET_TOKEN);
+
+    expect(hangingFetcher).toHaveBeenCalledTimes(2);
+    for (const call of (hangingFetcher as unknown as ReturnType<typeof vi.fn>).mock.calls) {
+      expect((call[1] as RequestInit | undefined)?.signal).toBeInstanceOf(AbortSignal);
+    }
+  });
 });
 
 describe('Catalog Telegram Emoji HTTP Endpoints & RBAC (e2e)', () => {

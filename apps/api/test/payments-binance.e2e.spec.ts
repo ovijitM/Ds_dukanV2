@@ -8,7 +8,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { InMemoryNotificationTransport } from '../src/modules/notifications/notifications.service';
 import { NOTIFICATION_TRANSPORT } from '../src/modules/notifications/notifications.types';
 import { BinancePayClient } from '../src/modules/payments/clients/binance-pay.client';
-import { PaymentsService } from '../src/modules/payments/payments.service';
+import {
+  BINANCE_LOOKBACK_MAX_PAGES,
+  PaymentsService,
+} from '../src/modules/payments/payments.service';
 import { BinancePollSummary } from '../src/modules/payments/payments.types';
 import { Deposit } from '../src/modules/payments/schemas/deposit.schema';
 import { UsersService } from '../src/modules/users/users.service';
@@ -196,6 +199,7 @@ describe('PaymentsService Binance Pay Note Auto-Polling & Order ID Fallback (e2e
     note?: string | null;
     payerInfo?: { binanceId?: string | number | null } | null;
   }> = [];
+  let customBinanceFetch: ((url: URL) => Response | Promise<Response>) | null = null;
 
   beforeAll(async () => {
     ctx = await createTestApiApp({
@@ -215,8 +219,11 @@ describe('PaymentsService Binance Pay Note Auto-Polling & Order ID Fallback (e2e
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string | URL | Request) => {
-        const url = String(input);
-        if (url.includes('/sapi/v1/pay/transactions')) {
+        const urlStr = String(input);
+        if (urlStr.includes('/sapi/v1/pay/transactions')) {
+          if (customBinanceFetch) {
+            return customBinanceFetch(new URL(urlStr));
+          }
           return makeJsonResponse({
             code: '000000',
             message: 'success',
@@ -224,7 +231,7 @@ describe('PaymentsService Binance Pay Note Auto-Polling & Order ID Fallback (e2e
             data: mockedBinanceTxs,
           });
         }
-        throw new Error(`Unexpected external fetch URL in test: ${url}`);
+        throw new Error(`Unexpected external fetch URL in test: ${urlStr}`);
       }),
     );
   });
@@ -236,6 +243,7 @@ describe('PaymentsService Binance Pay Note Auto-Polling & Order ID Fallback (e2e
 
   beforeEach(() => {
     mockedBinanceTxs = [];
+    customBinanceFetch = null;
     notificationTransport.clear();
   });
 
@@ -730,5 +738,220 @@ describe('PaymentsService Binance Pay Note Auto-Polling & Order ID Fallback (e2e
     expect(rechecked.status).toBe(DepositStatus.VERIFIED_CREDITED);
     expect(rechecked.creditedAmount).toBe('5.5000');
     expect((await usersService.findById(owner.id)).walletBalance).toBe('5.5000');
+  });
+
+  it('blocks verifyBinanceFallback and pollBinancePayDeposits from reviving Finance-dismissed (MARK_EXPIRED) deposits while allowing genuine 2h grace-expired deposits', async () => {
+    const { user } = await usersService.registerOrLoad({
+      telegramId: '400109',
+      username: 'binance_dismissed_guard',
+    });
+
+    const now = new Date('2026-12-05T14:00:00Z');
+    const dismissedDeposit = await paymentsService.createDepositIntent({
+      userId: user.id,
+      method: DepositMethod.BINANCE_PAY_RO,
+      now,
+    });
+
+    await paymentsService.reconcileDeposit(
+      dismissedDeposit.id,
+      { action: 'MARK_EXPIRED', note: 'Closed by Finance team' },
+      { staffId: 'fin-dismiss-1', staffEmail: 'fin@dsdukan.local' },
+    );
+
+    mockedBinanceTxs = [
+      {
+        transactionId: 'BN-DISMISSED-TX-1',
+        orderId: 'BN-DISMISSED-ORD-1',
+        transactionTime: now.getTime() + 10_000,
+        amount: '25.0000',
+        currency: 'USDT',
+        note: `topup ${dismissedDeposit.depositCode}`,
+        payerInfo: { binanceId: 'DISMISSED_SENDER_1' },
+      },
+    ];
+
+    await expect(
+      paymentsService.verifyBinanceFallback({
+        userId: user.id,
+        depositId: dismissedDeposit.id,
+        orderId: 'BN-DISMISSED-ORD-1',
+        senderBinanceId: 'DISMISSED_SENDER_1',
+        now,
+      }),
+    ).rejects.toThrow(ConflictException);
+
+    const pollSummary = await paymentsService.pollBinancePayDeposits(new Date(now.getTime() + 20_000));
+    expect(pollSummary.matchedCredited).toBe(0);
+    expect((await paymentsService.findById(dismissedDeposit.id)).status).toBe(DepositStatus.EXPIRED);
+    expect((await usersService.findById(user.id)).walletBalance).toBe('0.0000');
+
+    // Genuine 2h grace expiry (reconciledByStaffId === null) can still be verified via fallback
+    const graceDeposit = await paymentsService.createDepositIntent({
+      userId: user.id,
+      method: DepositMethod.BINANCE_PAY_RO,
+      now: new Date(now.getTime() - 3 * 3_600_000),
+    });
+    await paymentsService.expireStaleBinanceDeposits(now);
+
+    const graceResult = await paymentsService.verifyBinanceFallback({
+      userId: user.id,
+      depositId: graceDeposit.id,
+      orderId: 'BN-DISMISSED-ORD-1',
+      senderBinanceId: 'DISMISSED_SENDER_1',
+      now,
+    });
+    expect(graceResult.outcome).toBe('CREDITED');
+    expect((await usersService.findById(user.id)).walletBalance).toBe('25.0000');
+  });
+
+  it('scans Binance fallback in two phases, preserves same-ms rows across 100-row pagination boundaries, and supports >1000 rows up to BINANCE_LOOKBACK_MAX_PAGES with short-circuiting', async () => {
+    expect(BINANCE_LOOKBACK_MAX_PAGES).toBe(50);
+
+    const { user } = await usersService.registerOrLoad({
+      telegramId: '400110',
+      username: 'binance_pagination_user',
+    });
+
+    const now = new Date('2026-12-05T15:00:00Z');
+    const activeWindowStart = now.getTime() - 24 * 3_600_000;
+
+    let dataset: typeof mockedBinanceTxs = [];
+    const requestedCalls: Array<{ startTime: number; endTime: number; limit: number }> = [];
+
+    customBinanceFetch = (url) => {
+      const startTime = Number(url.searchParams.get('startTime') ?? 0);
+      const endTime = Number(url.searchParams.get('endTime') ?? Number.MAX_SAFE_INTEGER);
+      const limit = Number(url.searchParams.get('limit') ?? 100);
+      requestedCalls.push({ startTime, endTime, limit });
+
+      const pageRows = dataset
+        .filter((tx) => tx.transactionTime >= startTime && tx.transactionTime <= endTime)
+        .sort((a, b) => b.transactionTime - a.transactionTime || b.transactionId.localeCompare(a.transactionId))
+        .slice(0, limit);
+
+      return makeJsonResponse({
+        code: '000000',
+        message: 'success',
+        success: true,
+        data: pageRows,
+      });
+    };
+
+    // 1. batch.length === 100 boundary with target sharing the boundary ms on page 2
+    const boundaryMs = now.getTime() - 60_000;
+    dataset = [];
+    for (let i = 0; i < 98; i += 1) {
+      dataset.push({
+        transactionId: `TX-NEW-${String(i).padStart(3, '0')}`,
+        orderId: `ORD-NEW-${String(i).padStart(3, '0')}`,
+        transactionTime: boundaryMs + 10_000 - i * 50,
+        amount: '2.0000',
+        currency: 'USDT',
+        note: null,
+        payerInfo: { binanceId: 'OTHER' },
+      });
+    }
+    // 5 rows share exact boundaryMs: highest 2 transactionIds appear as rows 99-100 on page 1;
+    // lower 3 transactionIds (including our target) are cut off to page 2!
+    for (let j = 1; j <= 5; j += 1) {
+      dataset.push({
+        transactionId: `TX-BND-${j}`,
+        orderId: j === 1 ? 'ORD-BND-TARGET' : `ORD-BND-${j}`,
+        transactionTime: boundaryMs,
+        amount: j === 1 ? '14.5000' : '2.0000',
+        currency: 'USDT',
+        note: null,
+        payerInfo: { binanceId: j === 1 ? 'BND_SENDER_1' : 'OTHER' },
+      });
+    }
+    for (let k = 0; k < 20; k += 1) {
+      dataset.push({
+        transactionId: `TX-OLD-${String(k).padStart(2, '0')}`,
+        orderId: `ORD-OLD-${String(k).padStart(2, '0')}`,
+        transactionTime: boundaryMs - 10_000 - k * 100,
+        amount: '2.0000',
+        currency: 'USDT',
+        note: null,
+        payerInfo: { binanceId: 'OTHER' },
+      });
+    }
+
+    const boundaryRes = await paymentsService.verifyBinanceFallback({
+      userId: user.id,
+      orderId: 'ORD-BND-TARGET',
+      senderBinanceId: 'BND_SENDER_1',
+      now,
+    });
+    expect(boundaryRes.outcome).toBe('CREDITED');
+    expect(boundaryRes.deposit?.creditedAmount).toBe('14.5000');
+    // Phase 1 found it on page 2 -> never queried 30-day window!
+    expect(requestedCalls).toHaveLength(2);
+    expect(requestedCalls[0]!.startTime).toBe(activeWindowStart);
+    expect(requestedCalls[1]!.startTime).toBe(activeWindowStart);
+    expect(requestedCalls[1]!.endTime).toBe(boundaryMs);
+
+    // 2. Target beyond 1,000 rows (row 1,250 -> page 13) inside active window, short-circuiting at page 13
+    requestedCalls.length = 0;
+    dataset = [];
+    for (let i = 0; i < 1_350; i += 1) {
+      dataset.push({
+        transactionId: `TX-DEEP-${String(i).padStart(4, '0')}`,
+        orderId: i === 1_249 ? 'ORD-DEEP-1250' : `ORD-DEEP-${String(i).padStart(4, '0')}`,
+        transactionTime: now.getTime() - 1_000 - i * 10,
+        amount: i === 1_249 ? '11.2500' : '1.5000',
+        currency: 'USDT',
+        note: null,
+        payerInfo: { binanceId: i === 1_249 ? 'DEEP_SENDER_1' : 'OTHER' },
+      });
+    }
+
+    const deepRes = await paymentsService.verifyBinanceFallback({
+      userId: user.id,
+      orderId: 'ORD-DEEP-1250',
+      senderBinanceId: 'DEEP_SENDER_1',
+      now,
+    });
+    expect(deepRes.outcome).toBe('CREDITED');
+    expect(deepRes.deposit?.creditedAmount).toBe('11.2500');
+    expect(requestedCalls).toHaveLength(13);
+    expect(requestedCalls.every((c) => c.startTime === activeWindowStart)).toBe(true);
+
+    // 3. Target absent from active window -> Phase 2 extends back to 30-day window and records EXPIRED_LOOKBACK
+    requestedCalls.length = 0;
+    dataset = [
+      {
+        transactionId: 'TX-ACTIVE-RECENT',
+        orderId: 'ORD-ACTIVE-RECENT',
+        transactionTime: now.getTime() - 3_600_000,
+        amount: '5.0000',
+        currency: 'USDT',
+        note: null,
+        payerInfo: { binanceId: 'OTHER' },
+      },
+      {
+        transactionId: 'TX-48H-OLD',
+        orderId: 'ORD-48H-OLD',
+        transactionTime: now.getTime() - 48 * 3_600_000,
+        amount: '19.0000',
+        currency: 'USDT',
+        note: null,
+        payerInfo: { binanceId: 'OLD_SENDER_1' },
+      },
+    ];
+
+    const phase2Res = await paymentsService.verifyBinanceFallback({
+      userId: user.id,
+      orderId: 'ORD-48H-OLD',
+      senderBinanceId: 'OLD_SENDER_1',
+      now,
+    });
+    expect(phase2Res.outcome).toBe('EXCEPTION');
+    expect(phase2Res.deposit?.exceptionCode).toBe(DepositExceptionCode.EXPIRED_LOOKBACK);
+    expect(phase2Res.deposit?.observedAmount).toBe('19.0000');
+    expect(requestedCalls).toHaveLength(2);
+    expect(requestedCalls[0]!.startTime).toBe(activeWindowStart);
+    expect(requestedCalls[1]!.startTime).toBe(now.getTime() - 30 * 24 * 60 * 60_000);
+    expect(requestedCalls[1]!.endTime).toBe(activeWindowStart);
   });
 });

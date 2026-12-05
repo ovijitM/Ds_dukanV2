@@ -53,6 +53,7 @@ const PACK_CACHE_TTL_MS = 5 * 60 * 1000;
 const FILE_ID_CACHE_TTL_MS = 60 * 60 * 1000;
 const IMAGE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const IMAGE_CACHE_MAX_ENTRIES = 256;
+const DEFAULT_TELEGRAM_API_TIMEOUT_MS = 8_000;
 
 @Injectable()
 export class TelegramEmojiService {
@@ -72,6 +73,27 @@ export class TelegramEmojiService {
 
   private getFetcher(): typeof fetch {
     return this.customFetcher ?? globalThis.fetch;
+  }
+
+  private getTimeoutMs(): number {
+    const raw =
+      this.configService.get<string | number>('TELEGRAM_API_TIMEOUT_MS') ??
+      process.env.TELEGRAM_API_TIMEOUT_MS;
+    if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+      const parsed = Number(String(raw).trim());
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return Math.trunc(parsed);
+      }
+    }
+    return DEFAULT_TELEGRAM_API_TIMEOUT_MS;
+  }
+
+  private isTimeoutError(err: unknown): boolean {
+    if (typeof err !== 'object' || err === null || !('name' in err)) {
+      return false;
+    }
+    const name = (err as { name?: unknown }).name;
+    return name === 'TimeoutError' || name === 'AbortError';
   }
 
   private getBotTokenOrThrow(): string {
@@ -134,8 +156,13 @@ export class TelegramEmojiService {
 
     let res: Response;
     try {
-      res = await this.getFetcher()(url);
-    } catch {
+      res = await this.getFetcher()(url, {
+        signal: AbortSignal.timeout(this.getTimeoutMs()),
+      });
+    } catch (err: unknown) {
+      if (this.isTimeoutError(err)) {
+        throw new ServiceUnavailableException('Telegram Bot API request timed out');
+      }
       throw new ServiceUnavailableException('Unable to reach Telegram Bot API');
     }
 
@@ -152,7 +179,10 @@ export class TelegramEmojiService {
         sticker_type?: string;
         stickers?: TelegramStickerRaw[];
       }>;
-    } catch {
+    } catch (err: unknown) {
+      if (this.isTimeoutError(err)) {
+        throw new ServiceUnavailableException('Telegram Bot API request timed out');
+      }
       payload = null;
     }
 
@@ -233,8 +263,13 @@ export class TelegramEmojiService {
     const fileUrl = `https://api.telegram.org/file/bot${token}/${filePath}`;
     let downloadRes: Response;
     try {
-      downloadRes = await this.getFetcher()(fileUrl);
-    } catch {
+      downloadRes = await this.getFetcher()(fileUrl, {
+        signal: AbortSignal.timeout(this.getTimeoutMs()),
+      });
+    } catch (err: unknown) {
+      if (this.isTimeoutError(err)) {
+        throw new ServiceUnavailableException('Telegram emoji download timed out');
+      }
       throw new ServiceUnavailableException('Unable to download Telegram emoji file');
     }
 
@@ -245,7 +280,15 @@ export class TelegramEmojiService {
       throw new ServiceUnavailableException('Unable to download Telegram emoji file');
     }
 
-    const bytes = Buffer.from(await downloadRes.arrayBuffer());
+    let bytes: Buffer;
+    try {
+      bytes = Buffer.from(await downloadRes.arrayBuffer());
+    } catch (err: unknown) {
+      if (this.isTimeoutError(err)) {
+        throw new ServiceUnavailableException('Telegram emoji download timed out');
+      }
+      throw new ServiceUnavailableException('Unable to download Telegram emoji file');
+    }
     const contentType = this.inferContentType(filePath);
     const entry = { bytes, contentType };
 
@@ -282,15 +325,22 @@ export class TelegramEmojiService {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ custom_emoji_ids: [customEmojiId] }),
+        signal: AbortSignal.timeout(this.getTimeoutMs()),
       });
-    } catch {
+    } catch (err: unknown) {
+      if (this.isTimeoutError(err)) {
+        throw new ServiceUnavailableException('Telegram Bot API request timed out');
+      }
       throw new ServiceUnavailableException('Unable to reach Telegram Bot API');
     }
 
     let payload: TelegramApiResponse<TelegramStickerRaw[]> | null = null;
     try {
       payload = (await res.json()) as TelegramApiResponse<TelegramStickerRaw[]>;
-    } catch {
+    } catch (err: unknown) {
+      if (this.isTimeoutError(err)) {
+        throw new ServiceUnavailableException('Telegram Bot API request timed out');
+      }
       payload = null;
     }
 
@@ -323,15 +373,23 @@ export class TelegramEmojiService {
     const url = `https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`;
     let res: Response;
     try {
-      res = await this.getFetcher()(url);
-    } catch {
+      res = await this.getFetcher()(url, {
+        signal: AbortSignal.timeout(this.getTimeoutMs()),
+      });
+    } catch (err: unknown) {
+      if (this.isTimeoutError(err)) {
+        throw new ServiceUnavailableException('Telegram Bot API request timed out');
+      }
       throw new ServiceUnavailableException('Unable to reach Telegram Bot API');
     }
 
     let payload: TelegramApiResponse<{ file_path?: string }> | null = null;
     try {
       payload = (await res.json()) as TelegramApiResponse<{ file_path?: string }>;
-    } catch {
+    } catch (err: unknown) {
+      if (this.isTimeoutError(err)) {
+        throw new ServiceUnavailableException('Telegram Bot API request timed out');
+      }
       payload = null;
     }
 

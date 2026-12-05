@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import PaymentsPage from '../src/app/(dashboard)/payments/page';
+import { isDepositRecheckable } from '../src/components/payments/deposit-detail-drawer';
 import { AuthContext, StaffSession } from '../src/lib/auth-context';
 
 const DEP_EXC_ID = '507f1f77bcf86cd799439071';
@@ -400,6 +401,8 @@ describe('/payments Console, Detail Drawer & Reconcile Modal', () => {
     expect(
       screen.getByText('Observed 0.4000 USDT is below minimum 1.0000 USDT'),
     ).toBeInTheDocument();
+    // BINANCE_PAY_RO in EXCEPTION is not recheckable on backend, so Recheck button is hidden
+    expect(screen.queryByRole('button', { name: /Recheck/i })).not.toBeInTheDocument();
 
     // Open Reconcile modal
     fireEvent.click(screen.getByRole('button', { name: /Reconcile/i }));
@@ -529,5 +532,148 @@ describe('/payments Console, Detail Drawer & Reconcile Modal', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Recheck/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Reconcile/i })).not.toBeInTheDocument();
+  });
+
+  it('aligns isDepositRecheckable and drawer Recheck button with backend recheck capabilities', async () => {
+    expect(
+      isDepositRecheckable({
+        method: DepositMethod.BEP20_USDT,
+        status: DepositStatus.PENDING,
+        txHash: BEP20_TX_HASH,
+        providerMeta: null,
+      }),
+    ).toBe(true);
+    expect(
+      isDepositRecheckable({
+        method: DepositMethod.BEP20_USDT,
+        status: DepositStatus.CONFIRMING,
+        txHash: BEP20_TX_HASH,
+        providerMeta: null,
+      }),
+    ).toBe(true);
+    expect(
+      isDepositRecheckable({
+        method: DepositMethod.BEP20_USDT,
+        status: DepositStatus.EXCEPTION,
+        txHash: BEP20_TX_HASH,
+        providerMeta: null,
+      }),
+    ).toBe(true);
+    expect(
+      isDepositRecheckable({
+        method: DepositMethod.BEP20_USDT,
+        status: DepositStatus.PENDING,
+        txHash: null,
+        providerMeta: null,
+      }),
+    ).toBe(false);
+    expect(
+      isDepositRecheckable({
+        method: DepositMethod.BINANCE_PAY_RO,
+        status: DepositStatus.PENDING,
+        txHash: null,
+        providerMeta: null,
+      }),
+    ).toBe(true);
+    expect(
+      isDepositRecheckable({
+        method: DepositMethod.BINANCE_PAY_RO,
+        status: DepositStatus.EXCEPTION,
+        txHash: null,
+        providerMeta: null,
+      }),
+    ).toBe(false);
+    expect(
+      isDepositRecheckable({
+        method: DepositMethod.BYBIT_PAY_RO,
+        status: DepositStatus.PENDING,
+        txHash: null,
+        providerMeta: { attemptedTxId: 'BYBIT-PROC-1' },
+      }),
+    ).toBe(true);
+    expect(
+      isDepositRecheckable({
+        method: DepositMethod.BYBIT_PAY_RO,
+        status: DepositStatus.PENDING,
+        txHash: null,
+        providerMeta: null,
+      }),
+    ).toBe(false);
+    expect(
+      isDepositRecheckable({
+        method: DepositMethod.BYBIT_PAY_RO,
+        status: DepositStatus.EXCEPTION,
+        txHash: null,
+        providerMeta: { attemptedTxId: 'BYBIT-EXC-1' },
+      }),
+    ).toBe(false);
+
+    const bybitPendingWithTxIdId = '507f1f77bcf86cd799439076';
+    const bybitPendingNoTxIdId = '507f1f77bcf86cd799439077';
+    const bybitPendingWithTxId = {
+      ...depositReconciledHistoricalException,
+      id: bybitPendingWithTxIdId,
+      depositCode: 'DEP-BYB111',
+      status: DepositStatus.PENDING,
+      exceptionCode: null,
+      exceptionReason: null,
+      reconciledByStaffId: null,
+      verifiedAt: null,
+      creditedAmount: '0.0000',
+      observedAmount: null,
+      providerTxId: null,
+      providerMeta: { attemptedTxId: 'BYBIT-ATTEMPT-1', submittedSenderBybitUid: '77665544' },
+    };
+    const bybitPendingNoTxId = {
+      ...bybitPendingWithTxId,
+      id: bybitPendingNoTxIdId,
+      depositCode: 'DEP-BYB222',
+      providerMeta: null,
+    };
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes(`/payments/deposits/${bybitPendingWithTxIdId}`)) {
+        return new Response(JSON.stringify(bybitPendingWithTxId), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes(`/payments/deposits/${bybitPendingNoTxIdId}`)) {
+        return new Response(JSON.stringify(bybitPendingNoTxId), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/payments/deposits')) {
+        return new Response(
+          JSON.stringify({
+            items: [bybitPendingWithTxId, bybitPendingNoTxId],
+            total: 2,
+            page: 1,
+            limit: 20,
+            summary: summaryFixture,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderPaymentsPage(StaffRole.FINANCE);
+    await screen.findByText('DEP-BYB111');
+    const inspectButtons = screen.getAllByRole('button', { name: /Inspect/i });
+
+    fireEvent.click(inspectButtons[0]!);
+    const firstDialog = await screen.findByRole('dialog', { name: /Deposit details/i });
+    expect(await within(firstDialog).findByText(/BYBIT-ATTEMPT-1/)).toBeInTheDocument();
+    expect(within(firstDialog).getByRole('button', { name: /Recheck/i })).toBeInTheDocument();
+
+    fireEvent.click(within(firstDialog).getByRole('button', { name: /Close drawer/i }));
+
+    fireEvent.click(inspectButtons[1]!);
+    const secondDialog = await screen.findByRole('dialog', { name: /Deposit details/i });
+    expect(await within(secondDialog).findByText('DEP-BYB222')).toBeInTheDocument();
+    expect(within(secondDialog).queryByRole('button', { name: /Recheck/i })).not.toBeInTheDocument();
   });
 });

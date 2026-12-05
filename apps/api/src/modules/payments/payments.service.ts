@@ -63,6 +63,7 @@ import { Deposit, DepositDocument } from './schemas/deposit.schema';
 
 const BEP20_RECHECK_DELAY_MS = 15_000;
 export const MAX_BEP20_UNMINED_POLLS = 120;
+export const BINANCE_LOOKBACK_MAX_PAGES = 50;
 
 export type { BinancePollSummary } from './payments.types';
 
@@ -116,6 +117,18 @@ function parsePositiveIncomingAmount(amount: string): string | null {
   try {
     const rawDec = parseUsdt(amount.trim());
     if (rawDec.lte(0)) {
+      return null;
+    }
+    return roundDownUsdt4(rawDec);
+  } catch {
+    return null;
+  }
+}
+
+function parseNonNegativeUsdt4(amount: string): string | null {
+  try {
+    const rawDec = parseUsdt(amount.trim());
+    if (rawDec.lt(0)) {
       return null;
     }
     return roundDownUsdt4(rawDec);
@@ -636,6 +649,24 @@ export class PaymentsService {
         } else {
           setPayload.exceptionCode = null;
           setPayload.exceptionReason = null;
+          setPayload.reconciledByStaffId = null;
+          if (
+            setPayload.providerMeta === undefined &&
+            existing.providerMeta &&
+            typeof existing.providerMeta === 'object' &&
+            'reconciliationAction' in existing.providerMeta
+          ) {
+            setPayload.providerMeta = existing.providerMeta;
+          }
+          if (
+            setPayload.providerMeta &&
+            typeof setPayload.providerMeta === 'object' &&
+            'reconciliationAction' in setPayload.providerMeta
+          ) {
+            const { reconciliationAction: _staleReconciliationAction, ...cleanMeta } =
+              setPayload.providerMeta as Record<string, unknown>;
+            setPayload.providerMeta = cleanMeta;
+          }
         }
 
         const updated = await this.depositModel
@@ -881,14 +912,20 @@ export class PaymentsService {
   private async fetchBinanceTransactionsLookback(
     startTime: number,
     endTime: number,
-    maxPages = 10,
+    options?: {
+      maxPages?: number;
+      targetOrderId?: string;
+      seenTxIds?: Set<string>;
+    },
   ): Promise<BinancePayTransactionRecord[]> {
     if (!this.binancePayClient) {
       return [];
     }
 
+    const maxPages = options?.maxPages ?? BINANCE_LOOKBACK_MAX_PAGES;
+    const targetOrderId = options?.targetOrderId;
     const pageLimit = 100;
-    const seenTxIds = new Set<string>();
+    const seenTxIds = options?.seenTxIds ?? new Set<string>();
     const collected: BinancePayTransactionRecord[] = [];
     let cursorEnd = endTime;
 
@@ -908,6 +945,7 @@ export class PaymentsService {
 
       let oldestTime = Number.POSITIVE_INFINITY;
       let addedNew = false;
+      let foundTarget = false;
       for (const tx of batch) {
         if (tx.transactionTime < oldestTime) {
           oldestTime = tx.transactionTime;
@@ -917,16 +955,25 @@ export class PaymentsService {
           collected.push(tx);
           addedNew = true;
         }
+        if (
+          targetOrderId &&
+          tx.orderId.trim() === targetOrderId &&
+          parsePositiveIncomingAmount(tx.amount) !== null
+        ) {
+          foundTarget = true;
+        }
       }
 
-      if (batch.length < pageLimit || !addedNew || !Number.isFinite(oldestTime)) {
+      if (
+        foundTarget ||
+        batch.length < pageLimit ||
+        !addedNew ||
+        !Number.isFinite(oldestTime) ||
+        oldestTime < startTime
+      ) {
         break;
       }
-      const nextCursorEnd = oldestTime - 1;
-      if (nextCursorEnd >= cursorEnd) {
-        break;
-      }
-      cursorEnd = nextCursorEnd;
+      cursorEnd = oldestTime;
     }
 
     return collected;
@@ -1223,6 +1270,7 @@ export class PaymentsService {
     providerRefValue: string;
     claimLabel: string;
     submittedSenderId: string;
+    bypassCustomerGuards?: boolean;
   }): Promise<{
     settings: SystemSettingsView;
     user: UserDocument;
@@ -1236,17 +1284,19 @@ export class PaymentsService {
     if (!user) {
       throw new NotFoundException('User not found');
     }
-    if (user.status === UserStatus.RESTRICTED || user.status === UserStatus.BLOCKED) {
-      throw new ForbiddenException(
-        user.restrictionReason
-          ? `Account is ${user.status}: ${user.restrictionReason}`
-          : `Account is ${user.status} and cannot verify deposits`,
-      );
-    }
-    if (settings.maintenanceMode) {
-      throw new ServiceUnavailableException(
-        settings.maintenanceMessage || 'Store is temporarily under maintenance.',
-      );
+    if (!params.bypassCustomerGuards) {
+      if (user.status === UserStatus.RESTRICTED || user.status === UserStatus.BLOCKED) {
+        throw new ForbiddenException(
+          user.restrictionReason
+            ? `Account is ${user.status}: ${user.restrictionReason}`
+            : `Account is ${user.status} and cannot verify deposits`,
+        );
+      }
+      if (settings.maintenanceMode) {
+        throw new ServiceUnavailableException(
+          settings.maintenanceMessage || 'Store is temporarily under maintenance.',
+        );
+      }
     }
 
     const userInfo: UserSummaryInfo = {
@@ -1285,10 +1335,17 @@ export class PaymentsService {
         }
         throw new ConflictException('Deposit is already verified and credited');
       }
-      if (
-        existingTarget.status !== DepositStatus.PENDING &&
-        existingTarget.status !== DepositStatus.EXPIRED
-      ) {
+      if (existingTarget.status === DepositStatus.EXPIRED) {
+        const isGenuineBinanceGraceExpiry =
+          existingTarget.method === DepositMethod.BINANCE_PAY_RO &&
+          !existingTarget.reconciledByStaffId &&
+          existingTarget.providerMeta?.reconciliationAction !== 'MARK_EXPIRED';
+        if (!isGenuineBinanceGraceExpiry) {
+          throw new ConflictException(
+            'This deposit was closed by Finance and cannot be re-verified',
+          );
+        }
+      } else if (existingTarget.status !== DepositStatus.PENDING) {
         throw new ConflictException(`Deposit in status ${existingTarget.status} cannot be verified`);
       }
     }
@@ -1362,26 +1419,49 @@ export class PaymentsService {
       throw new ServiceUnavailableException('Binance Pay verification is not configured');
     }
 
+    const lookbackHoursMs = Math.max(1, settings.depositLookbackHours) * 3_600_000;
     const lookback30DaysMs = 30 * 24 * 60 * 60_000;
-    const txs = await this.fetchBinanceTransactionsLookback(
-      now.getTime() - lookback30DaysMs,
-      now.getTime() + 60_000,
-    );
+    const endTime = now.getTime() + 60_000;
+    const activeStartTime = now.getTime() - lookbackHoursMs;
+    const extendedStartTime = now.getTime() - lookback30DaysMs;
+    const seenTxIds = new Set<string>();
 
-    let matchedTx: BinancePayTransactionRecord | undefined;
-    let matchedAmount4: string | null = null;
-    for (const tx of txs) {
-      if (tx.orderId.trim() !== normalizedOrderId) {
-        continue;
+    const findMatchingTx = (
+      records: BinancePayTransactionRecord[],
+    ): { tx: BinancePayTransactionRecord; amount4: string } | null => {
+      for (const tx of records) {
+        if (tx.orderId.trim() !== normalizedOrderId) {
+          continue;
+        }
+        const amount4 = parsePositiveIncomingAmount(tx.amount);
+        if (amount4 === null) {
+          continue;
+        }
+        return { tx, amount4 };
       }
-      const amount4 = parsePositiveIncomingAmount(tx.amount);
-      if (amount4 === null) {
-        continue;
-      }
-      matchedTx = tx;
-      matchedAmount4 = amount4;
-      break;
+      return null;
+    };
+
+    const activeTxs = await this.fetchBinanceTransactionsLookback(activeStartTime, endTime, {
+      targetOrderId: normalizedOrderId,
+      seenTxIds,
+    });
+    let matched = findMatchingTx(activeTxs);
+
+    if (!matched && extendedStartTime < activeStartTime) {
+      const extendedTxs = await this.fetchBinanceTransactionsLookback(
+        extendedStartTime,
+        activeStartTime,
+        {
+          targetOrderId: normalizedOrderId,
+          seenTxIds,
+        },
+      );
+      matched = findMatchingTx(extendedTxs);
     }
+
+    const matchedTx = matched?.tx;
+    const matchedAmount4 = matched?.amount4 ?? null;
 
     if (!matchedTx || matchedAmount4 === null) {
       return {
@@ -1482,13 +1562,16 @@ export class PaymentsService {
    * Verifies a Bybit Master Read-Only V5 internal transfer via `txID` + `senderBybitUid` (24h lookback).
    * Enforces sender matching before writing unique `providerTxId` so hijack attempts never lock out the real owner.
    */
-  async verifyBybitDeposit(params: {
-    userId: string;
-    depositId?: string;
-    senderBybitUid: string;
-    txId: string;
-    now?: Date;
-  }): Promise<DepositVerificationResult> {
+  async verifyBybitDeposit(
+    params: {
+      userId: string;
+      depositId?: string;
+      senderBybitUid: string;
+      txId: string;
+      now?: Date;
+    },
+    options?: { bypassCustomerGuards?: boolean },
+  ): Promise<DepositVerificationResult> {
     if (!Types.ObjectId.isValid(params.userId)) {
       throw new BadRequestException('Invalid user id');
     }
@@ -1520,6 +1603,7 @@ export class PaymentsService {
         providerRefValue: normalizedTxId,
         claimLabel,
         submittedSenderId: submittedSenderUid,
+        bypassCustomerGuards: options?.bypassCustomerGuards,
       });
     if (idempotentResult) {
       return idempotentResult;
@@ -1548,6 +1632,55 @@ export class PaymentsService {
         deposit: existingTarget ? this.toView(existingTarget, userInfo) : null,
         message: 'No matching Bybit internal transfer was found for that TxID',
       };
+    }
+
+    const actualSender = normalizeNonEmpty(record.fromMemberId);
+    if (!actualSender || actualSender.toLowerCase() !== submittedSenderUid.toLowerCase()) {
+      const mismatchObservedAmount =
+        record.status === 2 ? parseNonNegativeUsdt4(record.amount) : null;
+
+      let createdFreshDepositId: string | null = null;
+      let targetDepositView: DepositView;
+      if (existingTarget) {
+        targetDepositView = this.toView(existingTarget, userInfo);
+      } else {
+        targetDepositView = await this.createDepositIntent({
+          userId: params.userId,
+          method: DepositMethod.BYBIT_PAY_RO,
+          now,
+        });
+        createdFreshDepositId = targetDepositView.id;
+      }
+
+      try {
+        const excDeposit = await this.recordDepositException({
+          depositId: targetDepositView.id,
+          exceptionCode: DepositExceptionCode.SENDER_MISMATCH,
+          exceptionReason: `Submitted Sender Bybit UID ${submittedSenderUid} does not match Bybit transfer ${normalizedTxId}`,
+          observedAmount: mismatchObservedAmount,
+          senderAccountId: submittedSenderUid,
+          providerTimestamp: new Date(record.createdTime),
+          providerMeta: {
+            source: 'bybit_ro',
+            attemptedTxId: normalizedTxId,
+            submittedSenderBybitUid: submittedSenderUid,
+            actualSenderRedacted: actualSender ? `***${actualSender.slice(-3)}` : null,
+          },
+          notifyCustomer: true,
+        });
+        return {
+          outcome: 'EXCEPTION',
+          deposit: excDeposit,
+          message: 'Sender Bybit UID does not match this TxID',
+        };
+      } catch (err: unknown) {
+        if (createdFreshDepositId && err instanceof ConflictException) {
+          await this.depositModel
+            .deleteOne({ _id: createdFreshDepositId, status: DepositStatus.PENDING })
+            .exec();
+        }
+        throw err;
+      }
     }
 
     if (record.status === 1) {
@@ -1622,31 +1755,6 @@ export class PaymentsService {
     }
 
     try {
-      const actualSender = normalizeNonEmpty(record.fromMemberId);
-      if (!actualSender || actualSender.toLowerCase() !== submittedSenderUid.toLowerCase()) {
-        const excDeposit = await this.recordDepositException({
-          depositId: targetDepositView.id,
-          exceptionCode: DepositExceptionCode.SENDER_MISMATCH,
-          exceptionReason: `Submitted Sender Bybit UID ${submittedSenderUid} does not match Bybit transfer ${normalizedTxId}`,
-          observedAmount: truncatedAmount4,
-          senderAccountId: submittedSenderUid,
-          providerTimestamp: new Date(record.createdTime),
-          providerMeta: {
-            source: 'bybit_ro',
-            attemptedTxId: normalizedTxId,
-            submittedSenderBybitUid: submittedSenderUid,
-            actualSenderRedacted: actualSender ? `***${actualSender.slice(-3)}` : null,
-            coin: record.coin.trim().toUpperCase(),
-          },
-          notifyCustomer: true,
-        });
-        return {
-          outcome: 'EXCEPTION',
-          deposit: excDeposit,
-          message: 'Sender Bybit UID does not match this TxID',
-        };
-      }
-
       return await this.settleProviderTransfer({
         depositId: targetDepositView.id,
         providerLabel: 'Bybit Pay',
@@ -2430,12 +2538,15 @@ export class PaymentsService {
           ? beforeSnapshot.providerMeta.submittedSenderBybitUid.trim()
           : (beforeSnapshot.senderAccountId?.trim() ?? '');
       if (attemptedTxId && submittedSenderUid) {
-        await this.verifyBybitDeposit({
-          userId: beforeSnapshot.userId,
-          depositId: beforeSnapshot.id,
-          txId: attemptedTxId,
-          senderBybitUid: submittedSenderUid,
-        });
+        await this.verifyBybitDeposit(
+          {
+            userId: beforeSnapshot.userId,
+            depositId: beforeSnapshot.id,
+            txId: attemptedTxId,
+            senderBybitUid: submittedSenderUid,
+          },
+          { bypassCustomerGuards: true },
+        );
       }
     } else if (
       beforeSnapshot.method === DepositMethod.BEP20_USDT &&

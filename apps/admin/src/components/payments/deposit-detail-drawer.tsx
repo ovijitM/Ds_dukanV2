@@ -123,12 +123,28 @@ export function isDepositActiveException(deposit: Pick<DepositView, 'status'>): 
   return deposit.status === DepositStatus.EXCEPTION;
 }
 
-export function isDepositRecheckable(deposit: Pick<DepositView, 'status'>): boolean {
-  return (
-    deposit.status === DepositStatus.PENDING ||
-    deposit.status === DepositStatus.CONFIRMING ||
-    deposit.status === DepositStatus.EXCEPTION
-  );
+export function isDepositRecheckable(
+  deposit: Pick<DepositDetailView, 'method' | 'status' | 'txHash' | 'providerMeta'>,
+): boolean {
+  if (deposit.method === DepositMethod.BEP20_USDT) {
+    return (
+      Boolean(deposit.txHash?.trim()) &&
+      (deposit.status === DepositStatus.PENDING ||
+        deposit.status === DepositStatus.CONFIRMING ||
+        deposit.status === DepositStatus.EXCEPTION)
+    );
+  }
+  if (deposit.method === DepositMethod.BINANCE_PAY_RO) {
+    return deposit.status === DepositStatus.PENDING;
+  }
+  if (deposit.method === DepositMethod.BYBIT_PAY_RO) {
+    const attemptedTxId =
+      typeof deposit.providerMeta?.attemptedTxId === 'string'
+        ? deposit.providerMeta.attemptedTxId.trim()
+        : '';
+    return deposit.status === DepositStatus.PENDING && attemptedTxId.length > 0;
+  }
+  return false;
 }
 
 export function buildBscScanTxUrl(txHash: string): string {

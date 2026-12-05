@@ -562,11 +562,49 @@ describe('CustomerBot Top-Up Wallet & Deposit History FSM (e2e)', () => {
       observedAmount: '0.5000',
       notifyCustomer: false,
     });
-    // Ensure >5 total deposits so page 2 exists
-    await paymentsService.createDepositIntent({
+    // Ensure >5 total deposits so page 2 exists, and include a Finance-reconciled historical exception
+    // plus a genuine 2h grace-expired Binance deposit and a Finance-dismissed Binance deposit
+    const reconciledHistDep = await paymentsService.createDepositIntent({
       userId: userA.id,
-      method: DepositMethod.BEP20_USDT,
+      method: DepositMethod.BYBIT_PAY_RO,
     });
+    await paymentsService.recordDepositException({
+      depositId: reconciledHistDep.id,
+      exceptionCode: DepositExceptionCode.EXPIRED_LOOKBACK,
+      exceptionReason: 'Old Bybit transfer reconciled manually',
+      observedAmount: '3.0000',
+      notifyCustomer: false,
+    });
+    await paymentsService.reconcileDeposit(
+      reconciledHistDep.id,
+      { action: 'CREDIT', amount: '3.0000', note: 'Approved old transfer' },
+      staffActor,
+    );
+
+    const dismissedBinanceDep = await paymentsService.createDepositIntent({
+      userId: userA.id,
+      method: DepositMethod.BINANCE_PAY_RO,
+    });
+    await paymentsService.recordDepositException({
+      depositId: dismissedBinanceDep.id,
+      exceptionCode: DepositExceptionCode.NON_USDT_ASSET,
+      exceptionReason: 'Wrong asset BUSD dismissed',
+      observedAmount: '4.0000',
+      notifyCustomer: false,
+    });
+    await paymentsService.reconcileDeposit(
+      dismissedBinanceDep.id,
+      { action: 'MARK_EXPIRED', note: 'Dismissed wrong asset' },
+      staffActor,
+    );
+
+    const oldNow = new Date(Date.now() - 4 * 3_600_000);
+    const graceExpiredBinanceDep = await paymentsService.createDepositIntent({
+      userId: userA.id,
+      method: DepositMethod.BINANCE_PAY_RO,
+      now: oldNow,
+    });
+    await paymentsService.expireStaleBinanceDeposits(new Date());
 
     await sendWebhook(makeCallbackUpdate(userATgId, 'wallet:deposits:1'));
     const histPage1Call = getLastMessageCall()!;
@@ -579,11 +617,46 @@ describe('CustomerBot Top-Up Wallet & Deposit History FSM (e2e)', () => {
     expect(histPage1Text).toContain('0.5000 USDT');
     expect(histPage1Text).toContain('⚠️');
     expect(histPage1Text).toContain('⏳');
+    // Stale historical Exception: lines must NOT render on VERIFIED_CREDITED or EXPIRED deposits
+    expect(histPage1Text).not.toContain(DepositExceptionCode.EXPIRED_LOOKBACK);
+    expect(histPage1Text).not.toContain(DepositExceptionCode.NON_USDT_ASSET);
+    // Resume button shown for PENDING on page 1, NOT Finance-dismissed EXPIRED
     expect(histPage1Cbs).toContain(`topup:binance:fallback:${pendingDep.id}`);
+    expect(histPage1Cbs).not.toContain(`topup:binance:fallback:${dismissedBinanceDep.id}`);
     expect(histPage1Cbs).toContain('wallet:deposits:2');
 
+    // Page 2 contains the older grace-expired Binance deposit AND shows its Verify resume button
     await sendWebhook(makeCallbackUpdate(userATgId, 'wallet:deposits:2'));
-    expect(String(getLastMessageCall()!.payload.text)).toContain('Page 2/');
+    const histPage2Call = getLastMessageCall()!;
+    const histPage2Text = String(histPage2Call.payload.text);
+    const histPage2Cbs = flattenCallbackData(
+      histPage2Call.payload.reply_markup as InlineKeyboardMarkup,
+    );
+    expect(histPage2Text).toContain('Page 2/');
+    expect(histPage2Text).toContain(graceExpiredBinanceDep.depositCode);
+    expect(histPage2Cbs).toContain(`topup:binance:fallback:${graceExpiredBinanceDep.id}`);
+
+    // Resuming the grace-expired Binance deposit via Deposit History Verify button succeeds
+    await sendWebhook(
+      makeCallbackUpdate(userATgId, `topup:binance:fallback:${graceExpiredBinanceDep.id}`),
+    );
+    expect(String(getLastMessageCall()!.payload.text)).toContain('Order ID');
+    await sendWebhook(makeTextUpdate(userATgId, 'BN-ORD-GRACE-RESUME'));
+    mockedBinanceTxs = [
+      {
+        transactionId: 'BN-TX-GRACE-RESUME',
+        orderId: 'BN-ORD-GRACE-RESUME',
+        transactionTime: Date.now() - 120_000,
+        amount: '6.0000',
+        currency: 'USDT',
+        note: null,
+        payerInfo: { binanceId: 'SENDER-GRACE-1' },
+      },
+    ];
+    await sendWebhook(makeTextUpdate(userATgId, 'SENDER-GRACE-1'));
+    expect(String(getLastMessageCall()!.payload.text)).toContain('6.0000 USDT');
+    const graceAfter = await depositModel.findById(graceExpiredBinanceDep.id).exec();
+    expect(graceAfter!.status).toBe(DepositStatus.VERIFIED_CREDITED);
   });
 
   it('blocks RESTRICTED/BLOCKED users and maintenanceMode === true from creating or submitting deposits', async () => {

@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { DepositExceptionCode, DepositMethod, DepositStatus } from '@dsdukan/shared';
+import { DepositExceptionCode, DepositMethod, DepositStatus, UserStatus } from '@dsdukan/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -16,6 +16,7 @@ import { BybitPayClient } from '../src/modules/payments/clients/bybit-pay.client
 import { PaymentsService } from '../src/modules/payments/payments.service';
 import { BYBIT_PAY_CLIENT, IBybitPayClient } from '../src/modules/payments/payments.types';
 import { Deposit } from '../src/modules/payments/schemas/deposit.schema';
+import { SettingsService } from '../src/modules/settings/settings.service';
 import { UsersService } from '../src/modules/users/users.service';
 import { WalletTransaction } from '../src/modules/wallet/schemas/wallet-transaction.schema';
 import { createTestApiApp, TestApiContext } from './helpers/mongo-test-env';
@@ -215,6 +216,7 @@ describe('PaymentsService Bybit Pay Master Read-Only V5 Verification (e2e)', () 
   let ctx: TestApiContext;
   let paymentsService: PaymentsService;
   let usersService: UsersService;
+  let settingsService: SettingsService;
   let notificationTransport: InMemoryNotificationTransport;
   let depositModel: Model<Deposit>;
   let walletTxModel: Model<WalletTransaction>;
@@ -238,6 +240,7 @@ describe('PaymentsService Bybit Pay Master Read-Only V5 Verification (e2e)', () 
     });
     paymentsService = ctx.app.get(PaymentsService);
     usersService = ctx.app.get(UsersService);
+    settingsService = ctx.app.get(SettingsService);
     notificationTransport = ctx.app.get<InMemoryNotificationTransport>(NOTIFICATION_TRANSPORT);
     depositModel = ctx.app.get<Model<Deposit>>(getModelToken(Deposit.name));
     walletTxModel = ctx.app.get<Model<WalletTransaction>>(getModelToken(WalletTransaction.name));
@@ -673,5 +676,244 @@ describe('PaymentsService Bybit Pay Master Read-Only V5 Verification (e2e)', () 
         now,
       }),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('verifies fromMemberId before status/providerMeta on status=1 and status=3 without leaking status/amount, and preserves real owner processing/rejected/credit flow', async () => {
+    const { user: attacker } = await usersService.registerOrLoad({
+      telegramId: '500109',
+      username: 'bybit_precheck_attacker',
+    });
+    const { user: owner } = await usersService.registerOrLoad({
+      telegramId: '500110',
+      username: 'bybit_precheck_owner',
+    });
+
+    const now = new Date('2026-12-05T19:00:00Z');
+    const procTxId = 'BYBIT-PRECHECK-PROC-1';
+    const failTxId = 'BYBIT-PRECHECK-FAIL-3';
+    mockedBybitRows = [
+      {
+        txID: procTxId,
+        fromMemberId: 'BybitRealOwner88',
+        coin: 'USDT',
+        amount: '42.5000',
+        status: 1,
+        createdTime: now.getTime() - 60_000,
+      },
+      {
+        txID: failTxId,
+        fromMemberId: 'BybitRealOwner88',
+        coin: 'USDT',
+        amount: '18.7500',
+        status: 3,
+        createdTime: now.getTime() - 30_000,
+      },
+    ];
+
+    const attackerProcDep = await paymentsService.createDepositIntent({
+      userId: attacker.id,
+      method: DepositMethod.BYBIT_PAY_RO,
+      now,
+    });
+    const hijackProc = await paymentsService.verifyBybitDeposit({
+      userId: attacker.id,
+      depositId: attackerProcDep.id,
+      senderBybitUid: 'ATTACKER-999',
+      txId: procTxId,
+      now,
+    });
+    expect(hijackProc.outcome).toBe('EXCEPTION');
+    expect(hijackProc.deposit?.status).toBe(DepositStatus.EXCEPTION);
+    expect(hijackProc.deposit?.exceptionCode).toBe(DepositExceptionCode.SENDER_MISMATCH);
+    expect(hijackProc.deposit?.observedAmount).toBeNull();
+    expect(hijackProc.message).toBe('Sender Bybit UID does not match this TxID');
+
+    const attackerProcDetail = await paymentsService.findById(attackerProcDep.id);
+    expect(attackerProcDetail.providerTxId).toBeNull();
+    expect(attackerProcDetail.providerMeta?.bybitStatus).toBeUndefined();
+    expect(attackerProcDetail.providerMeta?.rawAmount).toBeUndefined();
+    expect(attackerProcDetail.providerMeta?.coin).toBeUndefined();
+
+    const attackerFailDep = await paymentsService.createDepositIntent({
+      userId: attacker.id,
+      method: DepositMethod.BYBIT_PAY_RO,
+      now,
+    });
+    const hijackFail = await paymentsService.verifyBybitDeposit({
+      userId: attacker.id,
+      depositId: attackerFailDep.id,
+      senderBybitUid: 'ATTACKER-999',
+      txId: failTxId,
+      now,
+    });
+    expect(hijackFail.outcome).toBe('EXCEPTION');
+    expect(hijackFail.deposit?.exceptionCode).toBe(DepositExceptionCode.SENDER_MISMATCH);
+    expect(hijackFail.deposit?.observedAmount).toBeNull();
+    expect(hijackFail.message).toBe('Sender Bybit UID does not match this TxID');
+    const attackerFailDetail = await paymentsService.findById(attackerFailDep.id);
+    expect(attackerFailDetail.providerTxId).toBeNull();
+    expect(attackerFailDetail.providerMeta?.bybitStatus).toBeUndefined();
+    expect(attackerFailDetail.providerMeta?.rawAmount).toBeUndefined();
+    expect(attackerFailDetail.providerMeta?.coin).toBeUndefined();
+
+    // Real owner (case-insensitive UID match) still gets PROCESSING / REJECTED and can settle once status=2
+    const ownerProcDep = await paymentsService.createDepositIntent({
+      userId: owner.id,
+      method: DepositMethod.BYBIT_PAY_RO,
+      now,
+    });
+    const ownerProc = await paymentsService.verifyBybitDeposit({
+      userId: owner.id,
+      depositId: ownerProcDep.id,
+      senderBybitUid: 'bybitrealowner88',
+      txId: procTxId,
+      now,
+    });
+    expect(ownerProc.outcome).toBe('PROCESSING');
+    expect(ownerProc.deposit?.status).toBe(DepositStatus.PENDING);
+
+    const ownerFail = await paymentsService.verifyBybitDeposit({
+      userId: owner.id,
+      senderBybitUid: 'BYBITREALOWNER88',
+      txId: failTxId,
+      now,
+    });
+    expect(ownerFail.outcome).toBe('REJECTED');
+
+    mockedBybitRows[0] = {
+      ...mockedBybitRows[0]!,
+      status: 2,
+    };
+    const settled = await paymentsService.verifyBybitDeposit({
+      userId: owner.id,
+      depositId: ownerProcDep.id,
+      senderBybitUid: 'bybitrealowner88',
+      txId: procTxId,
+      now,
+    });
+    expect(settled.outcome).toBe('CREDITED');
+    expect(settled.deposit?.creditedAmount).toBe('42.5000');
+    expect((await usersService.findById(owner.id)).walletBalance).toBe('42.5000');
+  });
+
+  it('blocks customer revival of Finance-dismissed (MARK_EXPIRED) Bybit deposits, while Finance recheckDeposit succeeds under maintenanceMode and RESTRICTED user status', async () => {
+    const seedActor = { staffId: 'fin-bybit-2', staffEmail: 'fin2@dsdukan.local' };
+    const { user } = await usersService.registerOrLoad({
+      telegramId: '500111',
+      username: 'bybit_guards_and_dismiss',
+    });
+
+    const now = new Date('2026-12-05T20:00:00Z');
+    const dismissedDep = await paymentsService.createDepositIntent({
+      userId: user.id,
+      method: DepositMethod.BYBIT_PAY_RO,
+      now,
+    });
+    await paymentsService.reconcileDeposit(
+      dismissedDep.id,
+      { action: 'MARK_EXPIRED', note: 'Closed invalid Bybit intent' },
+      seedActor,
+    );
+
+    mockedBybitRows = [
+      {
+        txID: 'BYBIT-DISMISSED-TX-1',
+        fromMemberId: '33445566',
+        coin: 'USDT',
+        amount: '10.0000',
+        status: 2,
+        createdTime: now.getTime() - 10_000,
+      },
+    ];
+
+    await expect(
+      paymentsService.verifyBybitDeposit({
+        userId: user.id,
+        depositId: dismissedDep.id,
+        senderBybitUid: '33445566',
+        txId: 'BYBIT-DISMISSED-TX-1',
+        now,
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect((await usersService.findById(user.id)).walletBalance).toBe('0.0000');
+
+    // Also test status=1 recheckDeposit bypassing maintenanceMode and RESTRICTED user status
+    const procDep = await paymentsService.createDepositIntent({
+      userId: user.id,
+      method: DepositMethod.BYBIT_PAY_RO,
+      now,
+    });
+    const procTxId = 'BYBIT-GUARD-PROC-1';
+    mockedBybitRows = [
+      {
+        txID: procTxId,
+        fromMemberId: '33445566',
+        coin: 'USDT',
+        amount: '21.0000',
+        status: 1,
+        createdTime: Date.now() - 30_000,
+      },
+    ];
+    const initialProc = await paymentsService.verifyBybitDeposit({
+      userId: user.id,
+      depositId: procDep.id,
+      senderBybitUid: '33445566',
+      txId: procTxId,
+      now,
+    });
+    expect(initialProc.outcome).toBe('PROCESSING');
+
+    try {
+      await settingsService.updateSettings(
+        { maintenanceMode: true, maintenanceMessage: 'Maintenance active' },
+        seedActor,
+      );
+
+      // Customer verifyBybitDeposit blocked by maintenanceMode
+      await expect(
+        paymentsService.verifyBybitDeposit({
+          userId: user.id,
+          depositId: procDep.id,
+          senderBybitUid: '33445566',
+          txId: procTxId,
+          now,
+        }),
+      ).rejects.toThrow(ServiceUnavailableException);
+
+      // Customer verifyBybitDeposit blocked by RESTRICTED status
+      await usersService.updateStatus(
+        user.id,
+        { status: UserStatus.RESTRICTED, restrictionReason: 'Manual review' },
+        seedActor,
+      );
+      await expect(
+        paymentsService.verifyBybitDeposit({
+          userId: user.id,
+          depositId: procDep.id,
+          senderBybitUid: '33445566',
+          txId: procTxId,
+          now,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      // Once transfer reaches status=2, Finance recheckDeposit succeeds despite maintenanceMode=true and RESTRICTED user
+      mockedBybitRows = [
+        {
+          txID: procTxId,
+          fromMemberId: '33445566',
+          coin: 'USDT',
+          amount: '21.0000',
+          status: 2,
+          createdTime: Date.now() - 30_000,
+        },
+      ];
+      const rechecked = await paymentsService.recheckDeposit(procDep.id, seedActor);
+      expect(rechecked.status).toBe(DepositStatus.VERIFIED_CREDITED);
+      expect(rechecked.creditedAmount).toBe('21.0000');
+      expect((await usersService.findById(user.id)).walletBalance).toBe('21.0000');
+    } finally {
+      await settingsService.updateSettings({ maintenanceMode: false }, seedActor);
+      await usersService.updateStatus(user.id, { status: UserStatus.ACTIVE }, seedActor);
+    }
   });
 });

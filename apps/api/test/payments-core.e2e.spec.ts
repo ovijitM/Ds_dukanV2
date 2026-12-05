@@ -777,4 +777,63 @@ describe('Payments Core: Deposits Schema, Replay Locks, ACID Credit Engine & RBA
       }),
     ).rejects.toThrow(ConflictException);
   });
+
+  it('clears reconciledByStaffId, exceptionCode, exceptionReason, and stale providerMeta.reconciliationAction on automated creditDepositAtomically while keeping manual Finance reconcile unchanged', async () => {
+    const { user } = await usersService.registerOrLoad({
+      telegramId: '300109',
+      username: 'clear_stale_reconcile',
+    });
+
+    const automatedTarget = await paymentsService.createDepositIntent({
+      userId: user.id,
+      method: DepositMethod.BINANCE_PAY_RO,
+    });
+    await paymentsService.recordDepositException({
+      depositId: automatedTarget.id,
+      exceptionCode: DepositExceptionCode.BELOW_MIN_DEPOSIT,
+      exceptionReason: 'Stale exception reason',
+      observedAmount: '0.5000',
+    });
+    await paymentsService.reconcileDeposit(
+      automatedTarget.id,
+      { action: 'MARK_EXPIRED', note: 'Finance dismissed first' },
+      seedActor,
+    );
+
+    const autoCredited = await paymentsService.creditDepositAtomically({
+      depositId: automatedTarget.id,
+      creditedAmount: '5.0000',
+      providerTxId: 'AUTO-CLEAR-TX-1',
+      providerOrderId: 'AUTO-CLEAR-ORD-1',
+    });
+    expect(autoCredited.newlyCredited).toBe(true);
+
+    const autoDetail = await paymentsService.findById(automatedTarget.id);
+    expect(autoDetail.status).toBe(DepositStatus.VERIFIED_CREDITED);
+    expect(autoDetail.reconciledByStaffId).toBeNull();
+    expect(autoDetail.exceptionCode).toBeNull();
+    expect(autoDetail.exceptionReason).toBeNull();
+    expect(autoDetail.providerMeta?.reconciliationAction).toBeUndefined();
+    expect('reconciliationAction' in (autoDetail.providerMeta ?? {})).toBe(false);
+
+    // Manual Finance reconcile preserves reconciledByStaffId, reconciliationAction, and historical exceptionCode
+    const manualTarget = await paymentsService.createDepositIntent({
+      userId: user.id,
+      method: DepositMethod.BYBIT_PAY_RO,
+    });
+    await paymentsService.recordDepositException({
+      depositId: manualTarget.id,
+      exceptionCode: DepositExceptionCode.EXPIRED_LOOKBACK,
+      exceptionReason: 'Manual reconcile keeps historical exception',
+      observedAmount: '7.0000',
+    });
+    const manualCredited = await paymentsService.reconcileDeposit(
+      manualTarget.id,
+      { action: 'CREDIT', amount: '7.0000', note: 'Approved by Finance' },
+      seedActor,
+    );
+    expect(manualCredited.reconciledByStaffId).toBe(seedActor.staffId);
+    expect(manualCredited.exceptionCode).toBe(DepositExceptionCode.EXPIRED_LOOKBACK);
+    expect(manualCredited.providerMeta?.reconciliationAction).toBe('CREDIT');
+  });
 });

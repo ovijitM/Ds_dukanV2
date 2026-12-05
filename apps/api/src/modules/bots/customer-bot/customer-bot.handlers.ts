@@ -1111,6 +1111,16 @@ function depositStatusEmoji(status: DepositStatus): string {
 function pendingDepositResumeButton(
   dep: DepositView,
 ): { label: string; callbackData: string } | null {
+  if (
+    dep.method === DepositMethod.BINANCE_PAY_RO &&
+    dep.status === DepositStatus.EXPIRED &&
+    !dep.reconciledByStaffId
+  ) {
+    return {
+      label: `🔎 Verify ${dep.depositCode}`,
+      callbackData: `topup:binance:fallback:${dep.id}`,
+    };
+  }
   if (dep.status !== DepositStatus.PENDING) {
     return null;
   }
@@ -1162,7 +1172,7 @@ function formatDepositHistoryHtml(
     if (dep.status === DepositStatus.CONFIRMING && dep.confirmations !== null) {
       lines.push(`   Confirmations: ${dep.confirmations}/${BSC_MIN_CONFIRMATIONS}`);
     }
-    if (dep.exceptionCode) {
+    if (dep.status === DepositStatus.EXCEPTION && dep.exceptionCode) {
       lines.push(`   Exception: <code>${escapeHtml(dep.exceptionCode)}</code>`);
     }
   }
