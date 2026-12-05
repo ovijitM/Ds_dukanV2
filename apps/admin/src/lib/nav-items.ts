@@ -1,5 +1,6 @@
 import { Permission } from '@dsdukan/shared';
 import {
+  CreditCard,
   FileText,
   FolderTree,
   KeyRound,
@@ -31,6 +32,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/orders',
     permission: Permission.ORDERS_VIEW,
     icon: ShoppingBag,
+  },
+  {
+    label: 'Payments',
+    href: '/payments',
+    permission: Permission.PAYMENTS_VIEW,
+    icon: CreditCard,
   },
   {
     label: 'Catalog',

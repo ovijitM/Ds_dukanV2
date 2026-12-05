@@ -53,6 +53,7 @@ describe('RBAC Sidebar Navigation', () => {
     expect(screen.getByRole('link', { name: /Overview/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Users/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Orders/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Payments/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Catalog/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Stock Vault/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Staff$/i })).not.toBeInTheDocument();
@@ -60,11 +61,12 @@ describe('RBAC Sidebar Navigation', () => {
     expect(screen.queryByRole('link', { name: /System Settings/i })).not.toBeInTheDocument();
   });
 
-  it('shows Overview, Users (via WALLET_ADJUST_BALANCE), and Orders to FINANCE staff', () => {
+  it('shows Overview, Users (via WALLET_ADJUST_BALANCE), Orders, and Payments to FINANCE staff', () => {
     renderWithRole(StaffRole.FINANCE);
     expect(screen.getByRole('link', { name: /Overview/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Users/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Orders/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Payments/i })).toHaveAttribute('href', '/payments');
     expect(screen.queryByRole('link', { name: /Catalog/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Stock Vault/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Staff$/i })).not.toBeInTheDocument();
@@ -72,10 +74,11 @@ describe('RBAC Sidebar Navigation', () => {
     expect(screen.queryByRole('link', { name: /System Settings/i })).not.toBeInTheDocument();
   });
 
-  it('shows Overview and Orders to OPERATOR while hiding Users and Stock Vault', () => {
+  it('shows Overview and Orders to OPERATOR while hiding Users, Payments, and Stock Vault', () => {
     renderWithRole(StaffRole.OPERATOR);
     expect(screen.getByRole('link', { name: /Overview/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Orders/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Payments/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Users/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Catalog/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Stock Vault/i })).not.toBeInTheDocument();
@@ -84,31 +87,33 @@ describe('RBAC Sidebar Navigation', () => {
     expect(screen.queryByRole('link', { name: /System Settings/i })).not.toBeInTheDocument();
   });
 
-  it('shows Overview, Catalog, Stock Vault, Orders, and Users to MANAGER while hiding Staff, Audit Logs, and System Settings', () => {
+  it('shows Overview, Catalog, Stock Vault, Orders, and Users to MANAGER while hiding Payments, Staff, Audit Logs, and System Settings', () => {
     renderWithRole(StaffRole.MANAGER);
     expect(screen.getByRole('link', { name: /Overview/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Catalog/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Stock Vault/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Orders/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Users/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Payments/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Staff$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Audit Logs/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /System Settings/i })).not.toBeInTheDocument();
   });
 
-  it('shows all sections to SUPER_ADMIN', () => {
+  it('shows all sections including Payments to SUPER_ADMIN', () => {
     renderWithRole(StaffRole.SUPER_ADMIN);
     expect(screen.getByRole('link', { name: /Overview/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Catalog/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Stock Vault/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Orders/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Payments/i })).toHaveAttribute('href', '/payments');
     expect(screen.getByRole('link', { name: /Users/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Staff$/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Audit Logs/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /System Settings/i })).toBeInTheDocument();
   });
 
-  it('gates Overview quick actions by RBAC permissions for /orders, /stock, and /users', () => {
+  it('gates Overview quick actions by RBAC permissions for /orders, /payments, /stock, and /users', () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async () =>
       new Response(JSON.stringify({ status: 'ok', mongoReplicaSet: 'rs0', redis: 'ok', items: [] }), {
@@ -157,6 +162,7 @@ describe('RBAC Sidebar Navigation', () => {
         'href',
         '/orders',
       );
+      expect(screen.queryByRole('link', { name: /Payments & Reconciliation/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: /Encrypted Stock Vault/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: /Customers & Wallets/i })).not.toBeInTheDocument();
 
@@ -166,6 +172,7 @@ describe('RBAC Sidebar Navigation', () => {
         'href',
         '/orders',
       );
+      expect(screen.queryByRole('link', { name: /Payments & Reconciliation/i })).not.toBeInTheDocument();
       expect(screen.getByRole('link', { name: /Encrypted Stock Vault/i })).toHaveAttribute(
         'href',
         '/stock',
@@ -173,6 +180,20 @@ describe('RBAC Sidebar Navigation', () => {
       expect(screen.getByRole('link', { name: /Customers & Wallets/i })).toHaveAttribute(
         'href',
         '/users',
+      );
+
+      cleanup();
+      renderOverview(StaffRole.FINANCE);
+      expect(screen.getByRole('link', { name: /Payments & Reconciliation/i })).toHaveAttribute(
+        'href',
+        '/payments',
+      );
+
+      cleanup();
+      renderOverview(StaffRole.SUPER_ADMIN);
+      expect(screen.getByRole('link', { name: /Payments & Reconciliation/i })).toHaveAttribute(
+        'href',
+        '/payments',
       );
     } finally {
       globalThis.fetch = originalFetch;

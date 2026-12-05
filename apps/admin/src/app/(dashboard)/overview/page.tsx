@@ -6,6 +6,7 @@ import {
   Activity,
   ArrowRight,
   Boxes,
+  CreditCard,
   FileText,
   FolderTree,
   KeyRound,
@@ -152,6 +153,13 @@ export default function OverviewPage() {
       href: '/orders',
       icon: ShoppingBag,
       allowed: can(Permission.ORDERS_VIEW),
+    },
+    {
+      label: 'Payments & Reconciliation',
+      description: 'Inspect deposits, blockchain confirmations & exceptions',
+      href: '/payments',
+      icon: CreditCard,
+      allowed: can(Permission.PAYMENTS_VIEW),
     },
     {
       label: 'Encrypted Stock Vault',
