@@ -7,11 +7,13 @@ import {
   OrderStatus,
   StockItemStatus,
 } from '@dsdukan/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Ban, Clock, KeyRound, RotateCcw, ShieldAlert, X } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -163,6 +165,8 @@ interface OrderDetailDrawerProps {
   escapeDisabled?: boolean;
   onClose: () => void;
   canRefund: boolean;
+  canCompleteManual: boolean;
+  canReassignManual: boolean;
   canRejectNoRefund: boolean;
   onOpenRefund: (order: OrderDetailView) => void;
   onOpenReject: (order: OrderDetailView) => void;
@@ -173,10 +177,18 @@ export function OrderDetailDrawer({
   escapeDisabled = false,
   onClose,
   canRefund,
+  canCompleteManual,
+  canReassignManual,
   canRejectNoRefund,
   onOpenRefund,
   onOpenReject,
 }: OrderDetailDrawerProps) {
+  const queryClient = useQueryClient();
+  const [deliveredNote, setDeliveredNote] = useState('');
+  const [completionNote, setCompletionNote] = useState('Manual fulfillment completed');
+  const [targetStaffId, setTargetStaffId] = useState('');
+  const [reassignReason, setReassignReason] = useState('');
+  const [actionMessage, setActionMessage] = useState('');
   useEffect(() => {
     if (!orderId || escapeDisabled) return;
     const onKey = (e: KeyboardEvent) => {
@@ -192,14 +204,24 @@ export function OrderDetailDrawer({
     queryFn: () => apiFetch<OrderDetailView>(`/orders/${orderId}`),
   });
 
-  if (!orderId) return null;
-
   const order = detailQuery.data;
+  const staffQuery = useQuery({
+    queryKey: ['assignable-staff'],
+    enabled: Boolean(order && canReassignManual && order.fulfillmentMode === FulfillmentMode.MANUAL_GROUP),
+    queryFn: () => apiFetch<Array<{id:string;name:string;role:string}>>('/orders/assignable-staff'),
+  });
+  const manualAction = useMutation({
+    mutationFn: ({path, body}: {path:string;body:object}) => apiFetch<OrderDetailView>(path,{method:'POST',body:JSON.stringify(body)}),
+    onSuccess: (updated) => {setActionMessage('Order action saved.'); queryClient.setQueryData(['order-detail',orderId],updated); void queryClient.invalidateQueries({queryKey:['orders']});},
+    onError: () => setActionMessage('Order action failed. Refresh and try again.'),
+  });
   const showRefundButton = Boolean(order && canRefund && isOrderRefundable(order));
   const showRejectButton = Boolean(
     order && canRejectNoRefund && isOrderRejectableWithoutRefund(order),
   );
   const inputEntries = order ? Object.entries(order.customerInputsPlain ?? {}) : [];
+
+  if (!orderId) return null;
 
   return (
     <div
@@ -281,6 +303,13 @@ export function OrderDetailDrawer({
                   </div>
                 </div>
               )}
+
+              {(canCompleteManual || canReassignManual) && order.fulfillmentMode === FulfillmentMode.MANUAL_GROUP && [OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL].includes(order.status) && <section className="space-y-3 rounded-xl border border-border bg-[#0B1120] p-4">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-ink">Manual fulfillment controls</h4>
+                {actionMessage && <p role="status" className="text-xs text-muted">{actionMessage}</p>}
+                {canCompleteManual && <div className="grid gap-2 sm:grid-cols-2"><Input aria-label="Delivered note" placeholder="Delivery reference or note (optional)" value={deliveredNote} onChange={(e)=>setDeliveredNote(e.target.value)} /><Input aria-label="Completion audit note" placeholder="Completion reason" value={completionNote} onChange={(e)=>setCompletionNote(e.target.value)} /><Button size="sm" disabled={manualAction.isPending || completionNote.trim().length < 3} onClick={()=>manualAction.mutate({path:`/orders/${order.id}/complete`,body:{deliveredNote,note:completionNote}})}>Mark complete</Button></div>}
+                {canReassignManual && <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"><Select aria-label="Reassign to staff" value={targetStaffId} onChange={(e)=>setTargetStaffId(e.target.value)}><option value="">Select eligible staff</option>{(staffQuery.data ?? []).map((staff)=><option key={staff.id} value={staff.id}>{staff.name} · {staff.role}</option>)}</Select><Input aria-label="Reassignment reason" placeholder="Reason for reassignment" value={reassignReason} onChange={(e)=>setReassignReason(e.target.value)} /><Button size="sm" variant="outline" disabled={manualAction.isPending || !targetStaffId || reassignReason.trim().length < 3} onClick={()=>manualAction.mutate({path:`/orders/${order.id}/reassign`,body:{targetStaffId,reason:reassignReason}})}>Reassign</Button></div>}
+              </section>}
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">

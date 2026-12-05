@@ -48,6 +48,8 @@ export default function OrdersPage() {
   const { can, role } = usePermissions();
   const allowed = can(Permission.ORDERS_VIEW);
   const canRefund = can(Permission.ORDERS_REFUND);
+  const canCompleteManual = can(Permission.ORDERS_FULFILL_MANUAL);
+  const canReassignManual = can(Permission.ORDERS_FORCE_REASSIGN);
   const canRejectNoRefund = Boolean(
     canRefund && role !== null && REJECT_NO_REFUND_ROLES.has(role),
   );
@@ -56,6 +58,7 @@ export default function OrdersPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modeFilter, setModeFilter] = useState('');
+  const [assignedBotFilter, setAssignedBotFilter] = useState('');
   const [page, setPage] = useState(1);
 
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
@@ -69,9 +72,10 @@ export default function OrdersPage() {
   if (search.trim()) queryParams.set('search', search.trim());
   if (statusFilter) queryParams.set('status', statusFilter);
   if (modeFilter) queryParams.set('fulfillmentMode', modeFilter);
+  if (assignedBotFilter.trim()) queryParams.set('assignedOrderBotId', assignedBotFilter.trim());
 
   const ordersQuery = useQuery({
-    queryKey: ['orders', search, statusFilter, modeFilter, page],
+    queryKey: ['orders', search, statusFilter, modeFilter, assignedBotFilter, page],
     enabled: allowed,
     queryFn: () => apiFetch<OrdersPageResponse>(`/orders?${queryParams.toString()}`),
   });
@@ -108,7 +112,7 @@ export default function OrdersPage() {
 
       <Card className="p-4">
         <div className="grid gap-3 md:grid-cols-12 md:items-center">
-          <div className="relative md:col-span-6">
+          <div className="relative md:col-span-5">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
             <Input
               aria-label="Search orders"
@@ -122,7 +126,7 @@ export default function OrdersPage() {
             />
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <Select
               aria-label="Filter by status"
               value={statusFilter}
@@ -140,7 +144,7 @@ export default function OrdersPage() {
             </Select>
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <Select
               aria-label="Filter by fulfillment mode"
               value={modeFilter}
@@ -156,6 +160,9 @@ export default function OrdersPage() {
                 </option>
               ))}
             </Select>
+          </div>
+          <div className="md:col-span-3">
+            <Input aria-label="Filter by assigned Order Bot ID" placeholder="Assigned Order Bot ID" value={assignedBotFilter} onChange={(e)=>{setAssignedBotFilter(e.target.value);setPage(1);}} />
           </div>
         </div>
       </Card>
@@ -296,6 +303,8 @@ export default function OrdersPage() {
         escapeDisabled={Boolean(refundTarget || rejectTarget)}
         onClose={() => setDetailOrderId(null)}
         canRefund={canRefund}
+        canCompleteManual={canCompleteManual}
+        canReassignManual={canReassignManual}
         canRejectNoRefund={canRejectNoRefund}
         onOpenRefund={(order) => setRefundTarget(order)}
         onOpenReject={(order) => setRejectTarget(order)}

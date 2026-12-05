@@ -190,6 +190,65 @@ export const CUSTOMER_COPY = {
     return lines.join('\n');
   },
 
+  orderProcessing(params: { orderCode: string; productName: string; packageName: string }): string {
+    return [
+      '⏳ <b>Order Processing</b>',
+      '',
+      `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `📦 <b>Product:</b> ${escapeHtml(params.productName)}`,
+      `🏷 <b>Package:</b> ${escapeHtml(params.packageName)}`,
+      '',
+      'Your payment was received. The top-up is being processed.',
+    ].join('\n');
+  },
+
+  orderQueuedManual(params: { orderCode: string; productName: string; packageName: string }): string {
+    return [
+      '📦 <b>Order Queued for Fulfillment</b>',
+      '',
+      `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `📦 <b>Product:</b> ${escapeHtml(params.productName)}`,
+      `🏷 <b>Package:</b> ${escapeHtml(params.packageName)}`,
+      '',
+      'An operator will process your order and contact you if more information is needed.',
+    ].join('\n');
+  },
+
+  orderApiFailedRefunded(params: { orderCode: string; reason: string }): string {
+    return [
+      '↩️ <b>Top-up Failed — Refunded</b>',
+      '',
+      `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `📝 <b>Reason:</b> ${escapeHtml(params.reason)}`,
+      '',
+      'The payment has been returned to your wallet.',
+    ].join('\n');
+  },
+
+  orderOtpRequested(params: { orderCode: string; prompt: string }): string {
+    return `🔐 <b>Information needed for order ${escapeHtml(params.orderCode)}</b>\n\n${escapeHtml(params.prompt)}`;
+  },
+
+  orderOtpReminder(params: { orderCode: string }): string {
+    return `⏰ We are still waiting for the requested information for order <code>${escapeHtml(params.orderCode)}</code>.`;
+  },
+
+  orderOtpTimedOut(params: { orderCode: string }): string {
+    return `⌛ The request for more information for order <code>${escapeHtml(params.orderCode)}</code> has expired. Please contact support if you still need help.`;
+  },
+
+  supportTicketCreated(params: { ticketCode: string }): string {
+    return `✅ Support ticket <code>${escapeHtml(params.ticketCode)}</code> was created. You can reply here to add more details.`;
+  },
+
+  supportStaffReplied(params: { ticketCode: string; message: string }): string {
+    return `💬 <b>Support replied to ${escapeHtml(params.ticketCode)}</b>\n\n${escapeHtml(params.message)}`;
+  },
+
+  supportStatusUpdated(params: { ticketCode: string; status: string }): string {
+    return `ℹ️ Ticket <code>${escapeHtml(params.ticketCode)}</code> is now ${escapeHtml(params.status)}.`;
+  },
+
   orderRefunded(params: {
     orderCode: string;
     refundAmount: string;

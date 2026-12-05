@@ -4,7 +4,7 @@ import { Permission } from '@dsdukan/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Sprout, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { CategoryModal, CategoryView } from '@/components/catalog/category-modal';
+import { CategoryModal, CategoryView, FulfillmentGroupOption } from '@/components/catalog/category-modal';
 import { CustomEmojiBadge } from '@/components/catalog/custom-emoji-badge';
 import { PackageModal, PackageView } from '@/components/catalog/package-modal';
 import { ProductModal, ProductView } from '@/components/catalog/product-modal';
@@ -47,6 +47,12 @@ export default function CatalogPage() {
     queryKey: ['catalog', 'categories'],
     enabled: canRead,
     queryFn: () => apiFetch<{ items: CategoryView[] }>('/catalog/categories'),
+  });
+
+  const fulfillmentGroupsQuery = useQuery({
+    queryKey: ['fulfillment-groups'],
+    enabled: canManage,
+    queryFn: () => apiFetch<{ items: FulfillmentGroupOption[] }>('/fulfillment-groups'),
   });
 
   const productsQuery = useQuery({
@@ -394,6 +400,7 @@ export default function CatalogPage() {
         open={catModalOpen}
         onOpenChange={setCatModalOpen}
         categories={categories}
+        fulfillmentGroups={fulfillmentGroupsQuery.data?.items ?? []}
         editing={editingCategory}
         onSaved={() => void queryClient.invalidateQueries({ queryKey: ['catalog'] })}
       />
@@ -402,6 +409,7 @@ export default function CatalogPage() {
         open={prodModalOpen}
         onOpenChange={setProdModalOpen}
         categories={categories}
+        fulfillmentGroups={fulfillmentGroupsQuery.data?.items ?? []}
         defaultCategoryId={selectedCategoryId ?? undefined}
         editing={editingProduct}
         onSaved={() => void queryClient.invalidateQueries({ queryKey: ['catalog'] })}

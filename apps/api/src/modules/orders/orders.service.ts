@@ -47,6 +47,9 @@ import { StockService } from '../stock/stock.service';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { WalletService } from '../wallet/wallet.service';
 import { Order, OrderDocument, OrderTimelineEntry } from './schemas/order.schema';
+import { FulfillmentGroupsService } from '../bots/order-bots/fulfillment-groups.service';
+import { TopupProviderRegistryService } from '../fulfillment/adapters/topup-provider-registry.service';
+import { FulfillmentQueueService } from '../fulfillment/fulfillment-queue.service';
 
 export interface OrderTimelineView {
   status: OrderStatus;
@@ -129,6 +132,7 @@ export interface CustomerOrderView {
   refundedQuantity: number;
   fulfillmentMode: FulfillmentMode;
   status: OrderStatus;
+  awaitingCustomerInfo?: boolean;
   customerInputsPlain: Record<string, string>;
   hasSensitiveInputs: boolean;
   customerInputsPurgedAt: Date | null;
@@ -156,6 +160,9 @@ interface RelatedLookupMaps {
 }
 
 const REFUNDABLE_STATUSES = new Set<OrderStatus>([
+  OrderStatus.PROCESSING_API,
+  OrderStatus.QUEUED_MANUAL,
+  OrderStatus.IN_PROGRESS_MANUAL,
   OrderStatus.COMPLETED,
   OrderStatus.PARTIALLY_REFUNDED,
   OrderStatus.FAILED_PENDING_REFUND,
@@ -264,7 +271,17 @@ export class OrdersService {
     private readonly aesGcmService: AesGcmService,
     private readonly auditService: AuditService,
     @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional() private readonly fulfillmentGroups?: FulfillmentGroupsService,
+    @Optional() private readonly topupProviders?: TopupProviderRegistryService,
+    @Optional() private readonly fulfillmentQueue?: FulfillmentQueueService,
   ) {}
+
+  async listAssignableStaff(): Promise<Array<{ id: string; name: string; role: StaffRole }>> {
+    const staff = await this.staffService.findAll();
+    return staff
+      .filter((item) => item.isActive && item.telegramUserId && [StaffRole.OPERATOR, StaffRole.MANAGER, StaffRole.SUPER_ADMIN].includes(item.role))
+      .map(({ id, name, role }) => ({ id, name, role }));
+  }
 
   private async enqueuePostCommitNotification(
     contextLabel: string,
@@ -512,6 +529,135 @@ export class OrdersService {
     if (existing.packageId.toString() !== packageId || existing.quantity !== quantity) {
       throw new ConflictException('Idempotency key already used for a different order');
     }
+  }
+
+  /** Creates wallet-first orders for all fulfillment modes while preserving the AUTO_STOCK path. */
+  async createOrder(input: {
+    userId: string;
+    dto: CreateOrderCheckoutDto;
+    notifyCustomerReceipt?: boolean;
+  }): Promise<{ order: CustomerOrderView; deliveredItems: string[]; duplicateReplay: boolean }> {
+    const parsed = createOrderCheckoutSchema.safeParse(input.dto);
+    if (!parsed.success) {
+      throw new BadRequestException({ message: 'Validation failed', errors: parsed.error.flatten() });
+    }
+    const dto = parsed.data;
+    const existing = await this.orderModel.findOne({ idempotencyKey: dto.idempotencyKey }).exec();
+    if (existing) {
+      this.assertMatchingIdempotentOrder(existing, input.userId, dto.packageId, dto.quantity);
+      const maps = await this.loadRelatedMaps([existing]);
+      const order = this.toCustomerOrderView(existing, {
+        productName: maps.products.get(existing.productId.toString())?.name ?? null,
+        packageName: maps.packages.get(existing.packageId.toString())?.name ?? null,
+      });
+      return { order, deliveredItems: order.deliveredItems, duplicateReplay: true };
+    }
+
+    if (!Types.ObjectId.isValid(input.userId)) throw new BadRequestException('Invalid userId');
+    const settings = await this.settingsService.getSettings();
+    if (settings.maintenanceMode) {
+      throw new ServiceUnavailableException(settings.maintenanceMessage || 'Store is currently under maintenance');
+    }
+    const user = await this.userModel.findById(input.userId).exec();
+    if (!user) throw new NotFoundException('User not found');
+    if (user.status === UserStatus.RESTRICTED || user.status === UserStatus.BLOCKED) {
+      throw new ForbiddenException(`Account is ${user.status} and cannot place orders`);
+    }
+    const pkg = await this.packageModel.findById(dto.packageId).exec();
+    if (!pkg || !pkg.isActive) throw new BadRequestException('Package is missing or inactive');
+    const product = await this.productModel.findById(pkg.productId).exec();
+    if (!product || !product.isActive) throw new BadRequestException('Product is missing or inactive');
+    if (dto.quantity < pkg.minQuantity || dto.quantity > pkg.maxQuantity) {
+      throw new BadRequestException(`Quantity must be between ${pkg.minQuantity} and ${pkg.maxQuantity}`);
+    }
+    if (product.fulfillmentMode === FulfillmentMode.AUTO_STOCK) {
+      return this.createAutoStockOrder(input);
+    }
+    if (dto.quantity !== 1) throw new BadRequestException(`${product.fulfillmentMode} orders require quantity 1`);
+
+    let routing: { groupId: string; botId: string } | undefined;
+    if (product.fulfillmentMode === FulfillmentMode.MANUAL_GROUP) {
+      if (!this.fulfillmentGroups) throw new ServiceUnavailableException('Manual fulfillment routing is unavailable');
+      const category = await this.productModel.db.model('Category').findById(product.categoryId).exec();
+      const resolved = await this.fulfillmentGroups.resolveGroupAndBotForProduct(product, category);
+      routing = { groupId: resolved.group.id, botId: resolved.bot.id };
+    } else if (product.fulfillmentMode === FulfillmentMode.AUTO_API) {
+      const providerKey = product.apiProviderConfig?.providerKey;
+      if (!this.topupProviders?.hasProvider(providerKey)) {
+        throw new BadRequestException(`AUTO_API provider is unavailable: ${providerKey ?? 'missing providerKey'}`);
+      }
+    } else {
+      throw new BadRequestException(`Unsupported fulfillment mode: ${product.fulfillmentMode}`);
+    }
+
+    const { plain: customerInputsPlain, encrypted: customerInputsEncrypted } =
+      this.validateAndSplitCustomerInputs(product.inputSchema ?? [], dto.customerInputs);
+    const unitPrice = fromDecimal128(pkg.price);
+    const totalAmount = multiplyUsdt(unitPrice, dto.quantity);
+    const status = product.fulfillmentMode === FulfillmentMode.AUTO_API
+      ? OrderStatus.PROCESSING_API
+      : OrderStatus.QUEUED_MANUAL;
+    const now = new Date();
+
+    const created = await this.executeTransactionWithRetry(async (session) => {
+      const duplicate = await this.orderModel.findOne({ idempotencyKey: dto.idempotencyKey }).session(session).exec();
+      if (duplicate) {
+        this.assertMatchingIdempotentOrder(duplicate, input.userId, dto.packageId, dto.quantity);
+        return { document: duplicate, duplicateReplay: true };
+      }
+      const orderId = new Types.ObjectId();
+      const orderCode = generateOrderCode();
+      await this.walletService.debitForPurchase({
+        userId: input.userId,
+        amount: totalAmount,
+        referenceId: orderId.toString(),
+        idempotencyKey: `ord_pay:${orderId.toString()}`,
+        note: `Order ${orderCode} (${product.name} - ${pkg.name})`,
+      }, session);
+      const [document] = await this.orderModel.create([{
+        _id: orderId,
+        orderCode,
+        idempotencyKey: dto.idempotencyKey,
+        userId: new Types.ObjectId(input.userId),
+        productId: product._id,
+        packageId: pkg._id,
+        quantity: 1,
+        unitPrice: toDecimal128(unitPrice),
+        totalAmount: toDecimal128(totalAmount),
+        refundedAmount: toDecimal128('0.0000'),
+        refundedQuantity: 0,
+        customerInputsPlain,
+        customerInputsEncrypted,
+        fulfillmentMode: product.fulfillmentMode,
+        status,
+        assignedGroupId: routing?.groupId ? new Types.ObjectId(routing.groupId) : null,
+        assignedOrderBotId: routing?.botId ? new Types.ObjectId(routing.botId) : null,
+        statusTimeline: [
+          { status: OrderStatus.PAID, actor: `user:${input.userId}`, note: 'Wallet debited for checkout', at: now },
+          { status, actor: `system:${product.fulfillmentMode.toLowerCase()}`, note: 'Order queued for fulfillment', at: now },
+        ],
+      }], { session });
+      if (!document) throw new Error('Failed to create order document');
+      return { document, duplicateReplay: false };
+    });
+
+    const orderView = this.toCustomerOrderView(created.document, { productName: product.name, packageName: pkg.name });
+    if (!created.duplicateReplay) {
+      if (product.fulfillmentMode === FulfillmentMode.AUTO_API) await this.fulfillmentQueue?.enqueueApiDispatch(orderView.id);
+      else await this.fulfillmentQueue?.enqueueManualDispatch(orderView.id);
+      if (this.notificationsService && input.notifyCustomerReceipt !== false) {
+        const html = product.fulfillmentMode === FulfillmentMode.AUTO_API
+          ? CUSTOMER_COPY.orderProcessing({ orderCode: orderView.orderCode, productName: product.name, packageName: pkg.name })
+          : CUSTOMER_COPY.orderQueuedManual({ orderCode: orderView.orderCode, productName: product.name, packageName: pkg.name });
+        await this.enqueuePostCommitNotification(`order:${orderView.id}`, () => this.notificationsService!.enqueueCustomerMessage({
+          chatId: user.telegramId,
+          html,
+          jobId: `ord_queued_${orderView.id}`,
+          metadata: { kind: 'ORDER_QUEUED', orderId: orderView.id, userId: input.userId },
+        }));
+      }
+    }
+    return { order: orderView, deliveredItems: [], duplicateReplay: created.duplicateReplay };
   }
 
   /** Executes an atomic multi-quantity AUTO_STOCK checkout inside a MongoDB ACID transaction. */
@@ -1082,6 +1228,183 @@ export class OrdersService {
     }
 
     return this.toDetailView(txResult.updated);
+  }
+
+  async completeOrderAtomically(input: {
+    orderId: string;
+    actor: string;
+    deliveryData?: string[];
+    externalApiRef?: string;
+    note: string;
+  }): Promise<OrderDetailView> {
+    if (!Types.ObjectId.isValid(input.orderId)) throw new BadRequestException('Invalid order id');
+    const completion = await this.executeTransactionWithRetry(async (session) => {
+      const order = await this.orderModel.findById(input.orderId).session(session).exec();
+      if (!order) throw new NotFoundException('Order not found');
+      if (order.status === OrderStatus.COMPLETED) return { order, commission: null };
+      if (![OrderStatus.PROCESSING_API, OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL].includes(order.status)) {
+        throw new BadRequestException(`Order in status ${order.status} cannot be completed`);
+      }
+      const product = await this.productModel.findById(order.productId).session(session).exec();
+      const commission = await this.referralsService.creditCommissionForCompletedOrder({
+        orderId: order.id,
+        buyerUserId: order.userId.toString(),
+        orderTotalAmount: fromDecimal128(order.totalAmount),
+        referralCommissionEnabled: product?.referralCommissionEnabled ?? false,
+      }, session);
+      const updated = await this.orderModel.findOneAndUpdate(
+        { _id: order._id, status: order.status },
+        {
+          $set: {
+            status: OrderStatus.COMPLETED,
+            ...(input.deliveryData ? { deliveryDataEncrypted: this.aesGcmService.encrypt(JSON.stringify(input.deliveryData)) } : {}),
+            ...(input.externalApiRef ? { externalApiRef: input.externalApiRef } : {}),
+            referralCommissionPaid: Boolean(commission.referrerId && compareUsdt(commission.commissionAmount, '0.0000') > 0),
+          },
+          $push: { statusTimeline: { status: OrderStatus.COMPLETED, actor: input.actor, note: input.note, at: new Date() } },
+        },
+        { new: true, session },
+      ).exec();
+      if (!updated) throw new ConflictException('Concurrent order completion conflict');
+      return { order: updated, commission };
+    });
+    if (completion.commission && this.notificationsService) {
+      const [buyer, product, pkg] = await Promise.all([
+        this.userModel.findById(completion.order.userId).select('telegramId').lean().exec(),
+        this.productModel.findById(completion.order.productId).select('name').lean().exec(),
+        this.packageModel.findById(completion.order.packageId).select('name').lean().exec(),
+      ]);
+      const deliveredItems = input.deliveryData ?? [];
+      if (buyer?.telegramId) {
+        await this.enqueuePostCommitNotification(`complete:${completion.order.id}`, () => this.notificationsService!.enqueueCustomerMessage({
+          chatId: buyer.telegramId,
+          html: CUSTOMER_COPY.orderReceiptDelivered({
+            orderCode: completion.order.orderCode,
+            productName: product?.name ?? 'Product',
+            packageName: pkg?.name ?? 'Package',
+            quantity: completion.order.quantity,
+            totalAmount: fromDecimal128(completion.order.totalAmount),
+            deliveredItems,
+          }),
+          jobId: `ord_complete_${completion.order.id}`,
+          metadata: { kind: 'ORDER_DELIVERED', orderId: completion.order.id, userId: completion.order.userId.toString() },
+        }));
+      }
+      if (completion.commission.referrerId && compareUsdt(completion.commission.commissionAmount, '0.0000') > 0) {
+        const referrer = await this.userModel.findById(completion.commission.referrerId).select('telegramId walletBalance').lean().exec();
+        if (referrer?.telegramId) {
+          await this.enqueuePostCommitNotification(`referral:${completion.order.id}`, () => this.notificationsService!.enqueueCustomerMessage({
+            chatId: referrer.telegramId,
+            html: CUSTOMER_COPY.referralCommissionEarned({
+              orderCode: completion.order.orderCode,
+              commissionAmount: completion.commission!.commissionAmount,
+              newBalance: fromDecimal128(referrer.walletBalance),
+            }),
+            jobId: `ref_comm_${completion.order.id}`,
+            metadata: { kind: 'REFERRAL_COMMISSION', orderId: completion.order.id, userId: completion.commission!.referrerId! },
+          }));
+        }
+      }
+    }
+    return this.toDetailView(completion.order);
+  }
+
+  async manualCompleteOrder(orderId: string, deliveredNote: string | undefined, note: string, actor: AuditActorMeta): Promise<OrderDetailView> {
+    const staff = await this.staffService.findById(actor.staffId);
+    if (!staff || !staff.isActive || ![StaffRole.SUPER_ADMIN, StaffRole.MANAGER, StaffRole.OPERATOR].includes(staff.role)) {
+      throw new ForbiddenException('Staff cannot complete manual fulfillment orders');
+    }
+    const order = await this.orderModel.findById(orderId).exec();
+    if (!order) throw new NotFoundException('Order not found');
+    if (staff.role === StaffRole.OPERATOR && order.claimedByStaffId !== actor.staffId) {
+      throw new ForbiddenException('Only the claiming operator may complete this order');
+    }
+    const deliveryData = deliveredNote?.trim() ? [deliveredNote.trim()] : undefined;
+    return this.completeOrderAtomically({ orderId, actor: `staff:${actor.staffId}`, deliveryData, note });
+  }
+
+  async forceReassignOrder(orderId: string, targetStaffId: string, reason: string, actor: AuditActorMeta): Promise<OrderDetailView> {
+    const target = await this.staffService.findById(targetStaffId);
+    if (!target || !target.isActive || !target.telegramUserId || ![StaffRole.OPERATOR, StaffRole.MANAGER, StaffRole.SUPER_ADMIN].includes(target.role)) {
+      throw new BadRequestException('Target staff must be active, whitelisted, and eligible for fulfillment');
+    }
+    const order = await this.orderModel.findById(orderId).exec();
+    if (!order) throw new NotFoundException('Order not found');
+    if (![OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL].includes(order.status)) {
+      throw new BadRequestException('Only open manual fulfillment orders can be reassigned');
+    }
+    const before = { status: order.status, claimedByStaffId: order.claimedByStaffId, claimedByOperatorTelegramId: order.claimedByOperatorTelegramId };
+    order.status = OrderStatus.IN_PROGRESS_MANUAL;
+    order.claimedByStaffId = targetStaffId;
+    order.claimedByOperatorTelegramId = target.telegramUserId;
+    order.claimedAt = new Date();
+    order.awaitingCustomerInfo = false;
+    order.customerInfoRequestedAt = null;
+    order.customerInfoPromptType = null;
+    order.slaPausedDurationMs = 0;
+    order.slaWarnedAt = null;
+    order.statusTimeline.push({ status: OrderStatus.IN_PROGRESS_MANUAL, actor: `staff:${actor.staffId}`, note: `Reassigned to ${target.name}: ${reason}`, at: new Date() } as OrderTimelineEntry);
+    await order.save();
+    await this.auditService.record({ ...actor, action: 'ORDER_FORCE_REASSIGNED', module: 'orders', targetId: order.id, beforeSnapshot: before, afterSnapshot: { claimedByStaffId: targetStaffId, claimedByOperatorTelegramId: target.telegramUserId, reason } });
+    return this.toDetailView(order);
+  }
+
+  async markApiOrderFailed(orderId: string, reason: string, externalApiRef?: string): Promise<OrderDetailView> {
+    const order = await this.orderModel.findById(orderId).exec();
+    if (!order) throw new NotFoundException('Order not found');
+    if (order.status === OrderStatus.FAILED_PENDING_REFUND) return this.toDetailView(order);
+    if (order.status !== OrderStatus.PROCESSING_API) return this.toDetailView(order);
+    const updated = await this.orderModel.findOneAndUpdate(
+      { _id: order._id, status: OrderStatus.PROCESSING_API },
+      {
+        $set: { status: OrderStatus.FAILED_PENDING_REFUND, failureReason: reason, ...(externalApiRef ? { externalApiRef } : {}) },
+        $push: { statusTimeline: { status: OrderStatus.FAILED_PENDING_REFUND, actor: 'system:auto_api', note: reason, at: new Date() } },
+      },
+      { new: true },
+    ).exec();
+    if (!updated) throw new ConflictException('Concurrent AUTO_API status update conflict');
+    return this.toDetailView(updated);
+  }
+
+  async autoRefundApiOrder(orderId: string, reason: string): Promise<OrderDetailView> {
+    const updated = await this.executeTransactionWithRetry(async (session) => {
+      const order = await this.orderModel.findById(orderId).session(session).exec();
+      if (!order) throw new NotFoundException('Order not found');
+      if (order.status === OrderStatus.REFUNDED) return order;
+      if (order.status !== OrderStatus.PROCESSING_API) throw new BadRequestException('AUTO_API order is no longer awaiting a provider result');
+      const amount = fromDecimal128(order.totalAmount);
+      await this.walletService.credit({
+        userId: order.userId.toString(),
+        type: WalletTxType.REFUND_CREDIT,
+        amount,
+        referenceType: WalletReferenceType.ORDER,
+        referenceId: order.id,
+        idempotencyKey: `ord_api_refund:${order.id}`,
+        note: `AUTO_API rejection refund: ${reason}`,
+      }, session);
+      const result = await this.orderModel.findOneAndUpdate(
+        { _id: order._id, status: OrderStatus.PROCESSING_API },
+        {
+          $set: { status: OrderStatus.REFUNDED, refundedAmount: order.totalAmount, refundedQuantity: order.quantity, failureReason: reason },
+          $push: { statusTimeline: { status: OrderStatus.REFUNDED, actor: 'system:auto_api', note: reason, at: new Date() } },
+        },
+        { new: true, session },
+      ).exec();
+      if (!result) throw new ConflictException('Concurrent AUTO_API refund conflict');
+      return result;
+    });
+    if (this.notificationsService) {
+      const buyer = await this.userModel.findById(updated.userId).select('telegramId').lean().exec();
+      if (buyer?.telegramId) {
+        await this.enqueuePostCommitNotification(`api-refund:${updated.id}`, () => this.notificationsService!.enqueueCustomerMessage({
+          chatId: buyer.telegramId,
+          html: CUSTOMER_COPY.orderApiFailedRefunded({ orderCode: updated.orderCode, reason }),
+          jobId: `ord_api_refund_notice_${updated.id}`,
+          metadata: { kind: 'ORDER_REFUNDED', orderId: updated.id, userId: updated.userId.toString() },
+        }));
+      }
+    }
+    return this.toDetailView(updated);
   }
 
   /** Transitions an eligible non-refunded order to REJECTED_NO_REFUND (FINANCE / MANAGER / SUPER_ADMIN only). */

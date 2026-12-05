@@ -17,7 +17,7 @@ import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, apiFetch } from '@/lib/api-client';
-import { CategoryView } from './category-modal';
+import { CategoryView, FulfillmentGroupOption } from './category-modal';
 import { EmojiPreview } from './emoji-preview';
 import { InputSchemaBuilder } from './input-schema-builder';
 import { TelegramEmojiPicker } from './telegram-emoji-picker';
@@ -50,6 +50,7 @@ interface ProductModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: CategoryView[];
+  fulfillmentGroups?: FulfillmentGroupOption[];
   defaultCategoryId?: string;
   editing: ProductView | null;
   onSaved: () => void;
@@ -67,6 +68,7 @@ export function ProductModal({
   open,
   onOpenChange,
   categories,
+  fulfillmentGroups = [],
   defaultCategoryId,
   editing,
   onSaved,
@@ -81,6 +83,7 @@ export function ProductModal({
   const [fulfillmentMode, setFulfillmentMode] = useState<FulfillmentMode>(
     FulfillmentMode.MANUAL_GROUP,
   );
+  const [fulfillmentGroupId, setFulfillmentGroupId] = useState('');
   const [providerKey, setProviderKey] = useState('pubg_mock');
   const [externalProductId, setExternalProductId] = useState('');
   const [supportsNicknameCheck, setSupportsNicknameCheck] = useState(false);
@@ -102,6 +105,7 @@ export function ProductModal({
       setDescription(editing.description);
       setProductType(editing.productType);
       setFulfillmentMode(editing.fulfillmentMode);
+      setFulfillmentGroupId(editing.fulfillmentGroupId ?? '');
       setProviderKey(editing.apiProviderConfig?.providerKey ?? 'pubg_mock');
       setExternalProductId(editing.apiProviderConfig?.externalProductId ?? '');
       setSupportsNicknameCheck(editing.apiProviderConfig?.supportsNicknameCheck ?? false);
@@ -118,6 +122,7 @@ export function ProductModal({
       setDescription('');
       setProductType(ProductType.MANUAL_DIRECT);
       setFulfillmentMode(FulfillmentMode.MANUAL_GROUP);
+      setFulfillmentGroupId('');
       setProviderKey('pubg_mock');
       setExternalProductId('');
       setSupportsNicknameCheck(false);
@@ -148,6 +153,7 @@ export function ProductModal({
       description,
       productType,
       fulfillmentMode,
+      fulfillmentGroupId: fulfillmentMode === FulfillmentMode.MANUAL_GROUP ? fulfillmentGroupId || null : null,
       apiProviderConfig:
         fulfillmentMode === FulfillmentMode.AUTO_API && externalProductId.trim()
           ? {
@@ -236,6 +242,14 @@ export function ProductModal({
               }}
             />
           </div>
+
+          {fulfillmentMode === FulfillmentMode.MANUAL_GROUP && <div className="sm:col-span-2">
+            <label htmlFor="prod-fulfillment-group" className="mb-1 block text-xs font-medium text-ink">Manual fulfillment group</label>
+            <Select id="prod-fulfillment-group" value={fulfillmentGroupId} onChange={(e) => setFulfillmentGroupId(e.target.value)}>
+              <option value="">Use category default</option>
+              {fulfillmentGroups.map((group) => <option key={group.id} value={group.id}>{group.name}{group.isActive ? '' : ' (inactive)'}</option>)}
+            </Select>
+          </div>}
 
           <div>
             <label htmlFor="prod-slug" className="mb-1 block text-xs font-medium text-ink">

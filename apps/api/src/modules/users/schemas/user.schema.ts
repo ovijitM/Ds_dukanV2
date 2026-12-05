@@ -34,6 +34,9 @@ export class User {
   @Prop({ type: String, required: true, uppercase: true, trim: true })
   referralCode!: string;
 
+  @Prop({ type: Number, default: 0 })
+  supportTicketMutex!: number;
+
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', default: null })
   referredBy!: Types.ObjectId | null;
 

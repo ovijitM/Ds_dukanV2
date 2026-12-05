@@ -17,6 +17,8 @@ import {
   ShoppingBag,
   UserCheck,
   Users,
+  Workflow,
+  LifeBuoy,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
@@ -160,6 +162,20 @@ export default function OverviewPage() {
       href: '/payments',
       icon: CreditCard,
       allowed: can(Permission.PAYMENTS_VIEW),
+    },
+    {
+      label: 'Order Bots & Routing',
+      description: 'Manage order bots and manual fulfillment groups',
+      href: '/fulfillment-groups',
+      icon: Workflow,
+      allowed: canAny([Permission.ORDER_BOTS_MANAGE, Permission.FULFILLMENT_GROUPS_MANAGE]),
+    },
+    {
+      label: 'Customer Support',
+      description: 'Review customer tickets and reply to open threads',
+      href: '/support',
+      icon: LifeBuoy,
+      allowed: can(Permission.SUPPORT_MANAGE),
     },
     {
       label: 'Encrypted Stock Vault',

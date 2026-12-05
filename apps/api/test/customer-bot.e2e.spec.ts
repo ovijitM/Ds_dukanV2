@@ -660,15 +660,17 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     last = getLastMessageCall()!;
     expect(String(last.payload.text)).toContain('6.0000 USDT');
 
-    // Non-AUTO_STOCK product gracefully replies with Phase 3/4 notice
+    // Manual fulfillment follows the same one-unit package selection and wallet shortfall flow.
     await sendWebhook(makeCallbackUpdate(userATgId, `prod:${manualProdId}`));
     await sendWebhook(makeCallbackUpdate(userATgId, `pkg:${manualPkgId}`));
     last = getLastMessageCall()!;
-    expect(String(last.payload.text)).toContain('This fulfillment mode opens in Phase 3/4 — check back soon.');
+    expect(String(last.payload.text)).toContain('Manual VIP Pass');
+    expect(String(last.payload.text)).toContain('Select quantity:');
+    expect(flattenCallbackData(last.payload.reply_markup as InlineKeyboardMarkup)).toContain(`qty:${manualPkgId}:1`);
 
     await sendWebhook(makeCallbackUpdate(userATgId, `qty:${manualPkgId}:1`));
     last = getLastMessageCall()!;
-    expect(String(last.payload.text)).toContain('This fulfillment mode opens in Phase 3/4 — check back soon.');
+    expect(String(last.payload.text)).toContain('5.0000 USDT');
   });
 
   it('enforces wallet-first shortfall guard without creating any Order', async () => {

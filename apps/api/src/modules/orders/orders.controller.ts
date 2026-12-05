@@ -1,5 +1,9 @@
 import {
   FulfillmentMode,
+  ForceReassignOrderDto,
+  forceReassignOrderSchema,
+  ManualCompleteOrderDto,
+  manualCompleteOrderSchema,
   OrderStatus,
   Permission,
   RefundOrderDto,
@@ -89,10 +93,38 @@ export class OrdersController {
     });
   }
 
+  @Get('assignable-staff')
+  @RequirePermissions(Permission.ORDERS_VIEW)
+  async assignableStaff(): Promise<Array<{ id: string; name: string; role: string }>> {
+    return this.ordersService.listAssignableStaff();
+  }
+
   @Get(':id')
   @RequirePermissions(Permission.ORDERS_VIEW)
   async findById(@Param('id') id: string): Promise<OrderDetailView> {
     return this.ordersService.findById(id);
+  }
+
+  @Post(':id/complete')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(Permission.ORDERS_FULFILL_MANUAL)
+  completeManual(
+    @CurrentStaff() staff: AuthenticatedStaff,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(manualCompleteOrderSchema)) dto: ManualCompleteOrderDto,
+  ): Promise<OrderDetailView> {
+    return this.ordersService.manualCompleteOrder(id, dto.deliveredNote, dto.note, this.toActor(staff));
+  }
+
+  @Post(':id/reassign')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(Permission.ORDERS_FORCE_REASSIGN)
+  reassignManual(
+    @CurrentStaff() staff: AuthenticatedStaff,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(forceReassignOrderSchema)) dto: ForceReassignOrderDto,
+  ): Promise<OrderDetailView> {
+    return this.ordersService.forceReassignOrder(id, dto.targetStaffId, dto.reason, this.toActor(staff));
   }
 
   @Post(':id/refund')

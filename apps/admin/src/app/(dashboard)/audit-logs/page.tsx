@@ -90,6 +90,9 @@ export default function AuditLogsPage() {
             <option value="wallet">wallet</option>
             <option value="stock">stock</option>
             <option value="orders">orders</option>
+            <option value="order_bots">order_bots</option>
+            <option value="fulfillment_groups">fulfillment_groups</option>
+            <option value="support">support</option>
             <option value="payments">payments</option>
           </Select>
 

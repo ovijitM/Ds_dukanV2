@@ -59,6 +59,16 @@ const ROUTE_HEADERS: Array<{ prefix: string; title: string; subtitle: string }> 
     title: 'Orders & Fulfillment',
     subtitle: 'Live order queue, manual claims, and automated delivery tracking',
   },
+  {
+    prefix: '/fulfillment-groups',
+    title: 'Order Bots & Routing',
+    subtitle: 'Connected Telegram bots, fulfillment groups, and manual order routing',
+  },
+  {
+    prefix: '/support',
+    title: 'Customer Support',
+    subtitle: 'Ticket queue, customer replies, and support operations',
+  },
 ];
 
 function resolvePageHeader(pathname: string): { title: string; subtitle: string } {

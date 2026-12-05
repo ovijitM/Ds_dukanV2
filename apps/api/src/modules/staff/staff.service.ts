@@ -85,6 +85,27 @@ export class StaffService {
     return this.staffModel.findOne({ email: email.trim().toLowerCase() }).exec();
   }
 
+  async findActiveByTelegramUserId(telegramUserId: string): Promise<PublicStaff | null> {
+    const normalizedId = telegramUserId.trim();
+    if (!normalizedId) return null;
+
+    const staff = await this.staffModel
+      .findOne({ telegramUserId: normalizedId, isActive: true })
+      .exec();
+    return staff ? this.toPublicStaff(staff) : null;
+  }
+
+  async findActiveByIds(ids: string[]): Promise<PublicStaff[]> {
+    const validIds = ids.filter((id) => Types.ObjectId.isValid(id));
+    if (validIds.length === 0) return [];
+
+    const staff = await this.staffModel
+      .find({ _id: { $in: validIds.map((id) => new Types.ObjectId(id)) }, isActive: true })
+      .sort({ createdAt: -1 })
+      .exec();
+    return staff.map((doc) => this.toPublicStaff(doc));
+  }
+
   /** Creates a new staff user with Argon2id password hash and immutable audit log entry. */
   async create(dto: CreateStaffDto, actor: AuditActorMeta): Promise<PublicStaff> {
     const passwordHash = await argon2.hash(dto.password, { type: argon2.argon2id });

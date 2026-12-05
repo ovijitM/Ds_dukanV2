@@ -8,8 +8,11 @@ import { RedisModule } from './common/redis/redis.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CustomerBotModule } from './modules/bots/customer-bot/customer-bot.module';
+import { OrderBotsModule } from './modules/bots/order-bots/order-bots.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { HealthModule } from './modules/health/health.module';
+import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
+import { SupportModule } from './modules/support/support.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -63,6 +66,9 @@ import { WalletModule } from './modules/wallet/wallet.module';
     OrdersModule,
     PaymentsModule,
     CustomerBotModule,
+    OrderBotsModule,
+    FulfillmentModule,
+    SupportModule,
     HealthModule,
   ],
   providers: [ReplicaSetCheckService],

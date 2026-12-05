@@ -1,4 +1,4 @@
-import { DepositMethod } from '@dsdukan/shared';
+import { DepositMethod, TicketTopic } from '@dsdukan/shared';
 import type { Context, SessionFlavor } from 'grammy';
 
 export type CustomerFlowStep =
@@ -9,7 +9,10 @@ export type CustomerFlowStep =
   | 'TOPUP_BINANCE_SENDER_ID'
   | 'TOPUP_BYBIT_SENDER_UID'
   | 'TOPUP_BYBIT_TX_ID'
-  | 'TOPUP_BEP20_TX_HASH';
+  | 'TOPUP_BEP20_TX_HASH'
+  | 'REPLYING_ORDER'
+  | 'SUPPORT_MESSAGE'
+  | 'SUPPORT_REPLY';
 
 export interface PendingOrderDraft {
   packageId: string;
@@ -27,10 +30,25 @@ export interface PendingDepositDraft {
   senderAccountId?: string;
 }
 
+export interface PendingOrderReply {
+  orderId: string;
+  orderCode: string;
+}
+
+export interface PendingSupportDraft {
+  step: 'TOPIC' | 'LINK_KIND' | 'LINK_ORDER' | 'LINK_DEPOSIT' | 'MESSAGE' | 'REPLY';
+  ticketId?: string;
+  topic?: TicketTopic;
+  relatedOrderId?: string | null;
+  relatedDepositId?: string | null;
+}
+
 export interface CustomerSessionData {
   step: CustomerFlowStep;
   pendingOrder: PendingOrderDraft | null;
   pendingDeposit: PendingDepositDraft | null;
+  pendingOrderReply?: PendingOrderReply | null;
+  pendingSupport?: PendingSupportDraft | null;
 }
 
 /** Creates a fresh idle Redis FSM session state for the customer bot. */
@@ -39,6 +57,8 @@ export function createInitialCustomerSession(): CustomerSessionData {
     step: 'IDLE',
     pendingOrder: null,
     pendingDeposit: null,
+    pendingOrderReply: null,
+    pendingSupport: null,
   };
 }
 

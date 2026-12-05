@@ -11,6 +11,9 @@ import {
   subUsdt,
   txHashSchema,
   UserStatus,
+  OrderStatus,
+  TicketTopic,
+  TicketAttachmentDto,
   verifyBinanceFallbackSchema,
   verifyBybitDepositSchema,
 } from '@dsdukan/shared';
@@ -42,6 +45,9 @@ import { DepositVerificationResult, DepositView } from '../../payments/payments.
 import { SettingsService, SystemSettingsView } from '../../settings/settings.service';
 import { UsersService, UserView } from '../../users/users.service';
 import { WalletService, WalletTxView } from '../../wallet/wallet.service';
+import { FulfillmentService } from '../../fulfillment/fulfillment.service';
+import { ManualFulfillmentService } from '../../fulfillment/manual-fulfillment.service';
+import { SupportService } from '../../support/support.service';
 import {
   createInitialCustomerSession,
   CustomerBotContext,
@@ -53,7 +59,6 @@ const CATALOG_PAGE_SIZE = 8;
 const ORDERS_PAGE_SIZE = 5;
 const WALLET_LEDGER_PAGE_SIZE = 5;
 const DEPOSITS_PAGE_SIZE = 5;
-const PHASE_3_4_NOTICE = 'This fulfillment mode opens in Phase 3/4 — check back soon.';
 
 export interface CustomerBotHandlerDeps {
   usersService: UsersService;
@@ -64,6 +69,9 @@ export interface CustomerBotHandlerDeps {
   ordersService: OrdersService;
   settingsService: SettingsService;
   paymentsService: PaymentsService;
+  fulfillmentService?: FulfillmentService;
+  manualFulfillmentService?: ManualFulfillmentService;
+  supportService?: SupportService;
 }
 
 function toTelegramHtmlApi(ctx: CustomerBotContext): TelegramHtmlApi {
@@ -131,11 +139,28 @@ function homeMenuKeyboard(): InlineKeyboard {
     .text('💳 Wallet', 'wallet:home')
     .row()
     .text('🤝 Referral Program', 'ref:home')
-    .text('💳 Top Up Wallet', 'topup:home');
+    .text('💳 Top Up Wallet', 'topup:home')
+    .row()
+    .text('🛟 Customer Support', 'support:home');
 }
 
 function homeOnlyKeyboard(): InlineKeyboard {
   return new InlineKeyboard().text('🏠 Home', 'nav:home');
+}
+
+function supportHomeKeyboard(): InlineKeyboard {
+  return new InlineKeyboard().text('🆕 New Support Ticket', 'support:new').row()
+    .text('🎫 My Tickets', 'support:tickets:1').row().text('🏠 Home', 'nav:home');
+}
+
+function supportTicketHtml(ticket: Awaited<ReturnType<SupportService['getUserTicketById']>>): string {
+  const lines = [`🛟 <b>${escapeHtml(ticket.ticketCode)}</b> · ${escapeHtml(ticket.status)}`, `Topic: ${escapeHtml(ticket.topic)}`, ''];
+  for (const message of ticket.messages) {
+    lines.push(`<b>${message.senderType === 'CUSTOMER' ? 'You' : 'Support'}:</b> ${escapeHtml(message.text) || '(attachment)'}`);
+    for (const attachment of message.attachments) lines.push(`📎 ${escapeHtml(attachment.fileName)}`);
+    lines.push('');
+  }
+  return lines.join('\n');
 }
 
 function shortfallKeyboard(packageId: string): InlineKeyboard {
@@ -321,6 +346,7 @@ function buildMaskedCustomerInputs(
 
 async function enterConfirmationStep(
   ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
   user: UserView,
   product: ProductView,
   pkg: PackageView,
@@ -359,7 +385,7 @@ async function enterConfirmationStep(
     pendingDeposit: null,
   };
 
-  const confirmHtml = CUSTOMER_COPY.checkoutConfirm({
+  let confirmHtml = CUSTOMER_COPY.checkoutConfirm({
     productName: product.name,
     packageName: pkg.name,
     quantity: draft.quantity,
@@ -369,6 +395,28 @@ async function enterConfirmationStep(
     balanceAfter,
     customerInputs: maskedInputs,
   });
+
+  if (product.fulfillmentMode === FulfillmentMode.AUTO_API && product.apiProviderConfig?.supportsNicknameCheck && deps.fulfillmentService) {
+    const checkedField = sortedSchema.find((field) => /player|account|uid|id/i.test(`${field.key} ${field.label}`));
+    if (checkedField && draft.customerInputs[checkedField.key]) {
+      try {
+        const nickname = await deps.fulfillmentService.checkProductNickname(product, draft.customerInputs);
+        if (nickname.status === 'NOT_FOUND') {
+          const stepIndex = sortedSchema.findIndex((field) => field.key === checkedField.key);
+          draft.inputStepIndex = Math.max(0, stepIndex);
+          delete draft.customerInputs[checkedField.key];
+          ctx.session = { step: 'COLLECTING_INPUT', pendingOrder: draft, pendingDeposit: null };
+          const prompt = buildInputPromptView({ product, pkg, quantity: 1, field: checkedField, stepIndex: draft.inputStepIndex, totalSteps: sortedSchema.length, errorNote: 'Player Not Found. Please check the ID and try again.' });
+          await renderScreen(ctx, prompt.html, prompt.keyboard, { forceNewMessage });
+          return;
+        }
+        if (nickname.status === 'FOUND') confirmHtml += `\n\n👤 <b>Nickname:</b> ${escapeHtml(nickname.nickname)}`;
+        else confirmHtml += `\n\n⚠️ Nickname check unavailable right now — please double-check ID ${escapeHtml(draft.customerInputs[checkedField.key])} before confirming.`;
+      } catch {
+        confirmHtml += `\n\n⚠️ Nickname check unavailable right now — please double-check your player ID before confirming.`;
+      }
+    }
+  }
 
   const keyboard = new InlineKeyboard()
     .text('✅ Confirm Order', 'buy:confirm')
@@ -759,8 +807,9 @@ async function showPackageDetail(
   const keyboard = new InlineKeyboard();
 
   if (!isAutoStock) {
+    if (pkg.minQuantity <= 1 && pkg.maxQuantity >= 1) keyboard.text('1x', `qty:${pkg.id}:1`).row();
     keyboard.text('⬅️ Back', `prod:${product.id}`).text('🏠 Home', 'nav:home');
-    await renderScreen(ctx, `${detailHtml}\n\nℹ️ ${PHASE_3_4_NOTICE}`, keyboard);
+    await renderScreen(ctx, `${detailHtml}\n\nSelect quantity:`, keyboard);
     return;
   }
 
@@ -812,23 +861,21 @@ async function handleQuantitySelection(
     return;
   }
 
-  if (product.fulfillmentMode !== FulfillmentMode.AUTO_STOCK) {
-    resetSession(ctx);
-    const kb = new InlineKeyboard().text('⬅️ Back', `prod:${product.id}`).text('🏠 Home', 'nav:home');
-    await renderScreen(ctx, PHASE_3_4_NOTICE, kb);
+  const isAutoStock = product.fulfillmentMode === FulfillmentMode.AUTO_STOCK;
+  if (!isAutoStock && (pkg.minQuantity > 1 || pkg.maxQuantity < 1)) {
+    await renderScreen(ctx, '⚠️ This one-unit fulfillment product must allow quantity 1.', homeOnlyKeyboard());
     return;
   }
-
   const availableCount = pkg.stockCountCached;
-  if (availableCount < pkg.minQuantity) {
+  if (isAutoStock && availableCount < pkg.minQuantity) {
     resetSession(ctx);
     const kb = new InlineKeyboard().text('⬅️ Back', `prod:${product.id}`).text('🏠 Home', 'nav:home');
     await renderScreen(ctx, '❌ <b>Out of Stock</b>\n\nPlease check back soon.', kb);
     return;
   }
 
-  const maxAllowed = Math.min(pkg.maxQuantity, availableCount);
-  const quantity = Math.max(pkg.minQuantity, Math.min(maxAllowed, requestedQuantity));
+  const maxAllowed = isAutoStock ? Math.min(pkg.maxQuantity, availableCount) : 1;
+  const quantity = isAutoStock ? Math.max(pkg.minQuantity, Math.min(maxAllowed, requestedQuantity)) : 1;
 
   const totalAmount = multiplyUsdt(pkg.price, quantity);
   if (compareUsdt(user.walletBalance, totalAmount) < 0) {
@@ -856,7 +903,7 @@ async function handleQuantitySelection(
   };
 
   if (sortedSchema.length === 0) {
-    await enterConfirmationStep(ctx, user, product, pkg, draft);
+    await enterConfirmationStep(ctx, deps, user, product, pkg, draft);
     return;
   }
 
@@ -914,7 +961,7 @@ async function advanceInputStep(
   const sortedSchema = getSortedInputSchema(product);
   const field = sortedSchema[draft.inputStepIndex];
   if (!field) {
-    await enterConfirmationStep(ctx, user, product, pkg, draft, options?.forceNewMessage);
+    await enterConfirmationStep(ctx, deps, user, product, pkg, draft, options?.forceNewMessage);
     return;
   }
 
@@ -944,7 +991,7 @@ async function advanceInputStep(
   }
 
   if (draft.inputStepIndex >= sortedSchema.length) {
-    await enterConfirmationStep(ctx, user, product, pkg, draft, options?.forceNewMessage);
+    await enterConfirmationStep(ctx, deps, user, product, pkg, draft, options?.forceNewMessage);
     return;
   }
 
@@ -988,7 +1035,7 @@ async function handleBuyConfirm(
     draft.pendingOrderIdempotencyKey ?? `tg_${user.id}_${randomBytes(12).toString('hex')}`;
 
   try {
-    const result = await deps.ordersService.createAutoStockOrder({
+    const result = await deps.ordersService.createOrder({
       userId: user.id,
       dto: {
         packageId: draft.packageId,
@@ -1007,6 +1054,16 @@ async function handleBuyConfirm(
         `✅ <b>Order ${escapeHtml(result.order.orderCode)} already completed.</b>`,
         new InlineKeyboard().text('📦 My Orders', 'orders:1').text('🏠 Home', 'nav:home'),
       );
+      return;
+    }
+
+    if (result.order.status === OrderStatus.PROCESSING_API || result.order.status === OrderStatus.QUEUED_MANUAL) {
+      const product = (await deps.productsService.findAll()).find((item) => item.id === draft.productId);
+      const pkg = (await deps.packagesService.findAll()).find((item) => item.id === draft.packageId);
+      const html = result.order.status === OrderStatus.PROCESSING_API
+        ? CUSTOMER_COPY.orderProcessing({ orderCode: result.order.orderCode, productName: product?.name ?? 'Product', packageName: pkg?.name ?? 'Package' })
+        : CUSTOMER_COPY.orderQueuedManual({ orderCode: result.order.orderCode, productName: product?.name ?? 'Product', packageName: pkg?.name ?? 'Package' });
+      await renderScreen(ctx, html, new InlineKeyboard().text('📦 My Orders', 'orders:1').text('🏠 Home', 'nav:home'));
       return;
     }
 
@@ -1764,6 +1821,13 @@ export function registerCustomerBotHandlers(
     await showHomeScreen(ctx, user);
   });
 
+  bot.command('support', async (ctx) => {
+    resetSession(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    await renderScreen(ctx, '🛟 <b>Customer Support</b>\n\nCreate a ticket or review your recent conversations.', supportHomeKeyboard());
+  });
+
   bot.command('cancel', async (ctx) => {
     resetSession(ctx);
     const user = await ensureUser(ctx, deps);
@@ -1948,6 +2012,124 @@ export function registerCustomerBotHandlers(
     }
     const kb = new InlineKeyboard().text('⬅️ My Orders', 'orders:1').text('🏠 Home', 'nav:home');
     await renderScreen(ctx, formatOrderDetailHtml(order), kb);
+  });
+
+  bot.callbackQuery(/^ord:reply:([a-fA-F0-9]{24})$/, async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    const order = await findUserOrderById(deps.ordersService, user.id, ctx.match[1]!);
+    if (!order || !order.awaitingCustomerInfo || !deps.manualFulfillmentService) {
+      await renderScreen(ctx, 'This order is no longer waiting for information. Your other orders are unchanged.', new InlineKeyboard().text('📦 My Orders', 'orders:1').text('🏠 Home', 'nav:home'));
+      return;
+    }
+    ctx.session = { ...createInitialCustomerSession(), step: 'REPLYING_ORDER', pendingOrderReply: { orderId: order.id, orderCode: order.orderCode } };
+    await renderScreen(ctx, `📨 <b>Reply for ${escapeHtml(order.orderCode)}</b>\n\nSend the requested information in a private message.`, new InlineKeyboard().text('❌ Cancel', 'buy:cancel'));
+  });
+
+  bot.callbackQuery('support:home', async (ctx) => {
+    await safeAnswerCallback(ctx);
+    resetSession(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    await renderScreen(ctx, '🛟 <b>Customer Support</b>\n\nCreate a ticket or review your recent conversations.', supportHomeKeyboard());
+  });
+
+  bot.callbackQuery('support:new', async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    ctx.session = { ...createInitialCustomerSession(), pendingSupport: { step: 'TOPIC' } };
+    const keyboard = new InlineKeyboard();
+    for (const topic of Object.values(TicketTopic)) keyboard.text(topic.replace('_', ' '), `support:topic:${topic}`).row();
+    keyboard.text('❌ Cancel', 'support:home');
+    await renderScreen(ctx, 'Choose a topic for your support ticket:', keyboard);
+  });
+
+  bot.callbackQuery(/^support:topic:(ORDER|DEPOSIT|WALLET|DELIVERY|FAILED_TX|OTHER)$/, async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    const topic = ctx.match[1]! as TicketTopic;
+    ctx.session.pendingSupport = { step: 'LINK_KIND', topic };
+    const keyboard = new InlineKeyboard().text('🔗 Link an Order', 'support:link:orders').row()
+      .text('🔗 Link a Deposit', 'support:link:deposits').row()
+      .text('⏭ Skip Link', 'support:link:skip');
+    await renderScreen(ctx, 'Would you like to link one recent order or deposit?', keyboard);
+  });
+
+  bot.callbackQuery('support:link:orders', async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    const orders = await deps.ordersService.listByUser(user.id, 1, 5);
+    const keyboard = new InlineKeyboard();
+    for (const order of orders.items) keyboard.text(`${order.orderCode} · ${order.status}`, `support:link:order:${order.id}`).row();
+    keyboard.text('⏭ Skip Link', 'support:link:skip');
+    await renderScreen(ctx, 'Select a recent order to attach:', keyboard);
+  });
+
+  bot.callbackQuery('support:link:deposits', async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    const deposits = await deps.paymentsService.listUserDeposits(user.id, 1, 5);
+    const keyboard = new InlineKeyboard();
+    for (const deposit of deposits.items) keyboard.text(`${deposit.depositCode} · ${deposit.status}`, `support:link:deposit:${deposit.id}`).row();
+    keyboard.text('⏭ Skip Link', 'support:link:skip');
+    await renderScreen(ctx, 'Select a recent deposit to attach:', keyboard);
+  });
+
+  bot.callbackQuery('support:link:skip', async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const pending = ctx.session.pendingSupport;
+    if (!pending?.topic) return;
+    ctx.session.step = 'SUPPORT_MESSAGE';
+    ctx.session.pendingSupport = { ...pending, step: 'MESSAGE' };
+    await renderScreen(ctx, 'Send your message, or attach a photo or document.');
+  });
+
+  bot.callbackQuery(/^support:link:(order|deposit):([a-fA-F0-9]{24})$/, async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const pending = ctx.session.pendingSupport;
+    if (!pending?.topic) return;
+    ctx.session.step = 'SUPPORT_MESSAGE';
+    ctx.session.pendingSupport = {
+      ...pending,
+      step: 'MESSAGE',
+      ...(ctx.match[1] === 'order' ? { relatedOrderId: ctx.match[2]! } : { relatedDepositId: ctx.match[2]! }),
+    };
+    await renderScreen(ctx, 'Send your message, or attach a photo or document.');
+  });
+
+  bot.callbackQuery(/^support:tickets:(\d+)$/, async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user)) || !deps.supportService) return;
+    const page = await deps.supportService.listUserTickets(user.id, Number(ctx.match[1]) || 1, 5);
+    const keyboard = new InlineKeyboard();
+    for (const ticket of page.items) keyboard.text(`${ticket.ticketCode} · ${ticket.status}`, `support:view:${ticket.id}`).row();
+    keyboard.text('🆕 New Ticket', 'support:new').row().text('🏠 Home', 'support:home');
+    await renderScreen(ctx, page.items.length ? '🎫 <b>Your support tickets</b>' : 'You have no support tickets yet.', keyboard);
+  });
+
+  bot.callbackQuery(/^support:view:([a-fA-F0-9]{24})$/, async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user)) || !deps.supportService) return;
+    const ticket = await deps.supportService.getUserTicketById(user.id, ctx.match[1]!);
+    const keyboard = new InlineKeyboard();
+    if (ticket.status === 'OPEN' || ticket.status === 'IN_PROGRESS') keyboard.text('💬 Reply', `support:reply:${ticket.id}`).row();
+    keyboard.text('🎫 My Tickets', 'support:tickets:1').text('🏠 Home', 'nav:home');
+    await renderScreen(ctx, supportTicketHtml(ticket), keyboard);
+  });
+
+  bot.callbackQuery(/^support:reply:([a-fA-F0-9]{24})$/, async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user)) || !deps.supportService) return;
+    ctx.session = { ...createInitialCustomerSession(), step: 'SUPPORT_REPLY', pendingSupport: { step: 'REPLY', ticketId: ctx.match[1]! } };
+    await renderScreen(ctx, 'Send a reply to support, or attach a photo or document.');
   });
 
   bot.callbackQuery('wallet:home', async (ctx) => {
@@ -2231,6 +2413,24 @@ export function registerCustomerBotHandlers(
       return;
     }
 
+    if (ctx.session.pendingOrderReply && deps.manualFulfillmentService) {
+      const pending = ctx.session.pendingOrderReply;
+      try {
+        const reply = await deps.manualFulfillmentService.submitCustomerInfoReply(user.id, pending.orderId, ctx.message.text);
+        resetSession(ctx);
+        await renderScreen(ctx, `✅ Your reply was sent to the operator for <code>${escapeHtml(reply.orderCode)}</code>.`, new InlineKeyboard().text('📦 My Orders', 'orders:1').text('🏠 Home', 'nav:home'), { forceNewMessage: true });
+      } catch (error) {
+        resetSession(ctx);
+        await renderScreen(ctx, error instanceof NotFoundException ? 'This order is no longer waiting for information.' : 'Your reply could not be sent. Please contact support.', new InlineKeyboard().text('🛟 Support', 'support:home').text('🏠 Home', 'nav:home'), { forceNewMessage: true });
+      }
+      return;
+    }
+
+    if (ctx.session.pendingSupport && ['MESSAGE', 'REPLY'].includes(ctx.session.pendingSupport.step)) {
+      await handleSupportInput(ctx, deps, user, ctx.message.text, []);
+      return;
+    }
+
     if (ctx.session.step === 'COLLECTING_INPUT' && ctx.session.pendingOrder) {
       await advanceInputStep(ctx, deps, user, ctx.message.text, { forceNewMessage: true });
       return;
@@ -2265,4 +2465,64 @@ export function registerCustomerBotHandlers(
       { forceNewMessage: true },
     );
   });
+
+  bot.on(['message:photo', 'message:document'], async (ctx) => {
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    if (!ctx.session.pendingSupport || !['MESSAGE', 'REPLY'].includes(ctx.session.pendingSupport.step)) {
+      await renderScreen(ctx, 'Use 🛟 Customer Support to attach a file to a ticket.', supportHomeKeyboard(), { forceNewMessage: true });
+      return;
+    }
+    const message = ctx.message;
+    let attachment: TicketAttachmentDto | undefined;
+    if ('photo' in message && message.photo?.length) {
+      const photo = message.photo[message.photo.length - 1]!;
+      attachment = { telegramFileId: photo.file_id, mimeType: 'image/jpeg', fileName: `photo-${photo.file_unique_id}.jpg`, mediaType: 'PHOTO' };
+    } else if ('document' in message && message.document) {
+      const document = message.document;
+      attachment = { telegramFileId: document.file_id, mimeType: document.mime_type ?? 'application/octet-stream', fileName: document.file_name ?? `document-${document.file_unique_id}`, mediaType: 'DOCUMENT' };
+    }
+    if (attachment) await handleSupportInput(ctx, deps, user, ('caption' in message ? message.caption : undefined) ?? '', [attachment]);
+  });
+}
+
+async function handleSupportInput(
+  ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
+  user: UserView,
+  text: string,
+  attachments: TicketAttachmentDto[],
+): Promise<void> {
+  const pending = ctx.session.pendingSupport;
+  if (!pending || !deps.supportService) {
+    resetSession(ctx);
+    await renderScreen(ctx, 'Support is temporarily unavailable.', homeOnlyKeyboard(), { forceNewMessage: true });
+    return;
+  }
+  try {
+    if (pending.step === 'MESSAGE' && pending.topic) {
+      const ticket = await deps.supportService.createCustomerTicket(user.id, {
+        topic: pending.topic,
+        relatedOrderId: pending.relatedOrderId,
+        relatedDepositId: pending.relatedDepositId,
+        message: text.trim() || (attachments.length ? 'Attachment submitted.' : ''),
+        attachments,
+      });
+      resetSession(ctx);
+      await renderScreen(ctx, `✅ Ticket <code>${escapeHtml(ticket.ticketCode)}</code> was created.`, new InlineKeyboard().text('🎫 My Tickets', 'support:tickets:1').text('🏠 Home', 'nav:home'), { forceNewMessage: true });
+      return;
+    }
+    if (pending.step === 'REPLY' && pending.ticketId) {
+      const ticket = await deps.supportService.appendCustomerReply(user.id, pending.ticketId, { text: text.trim(), attachments });
+      resetSession(ctx);
+      await renderScreen(ctx, `✅ Reply added to <code>${escapeHtml(ticket.ticketCode)}</code>.`, new InlineKeyboard().text('🎫 My Tickets', 'support:tickets:1').text('🏠 Home', 'nav:home'), { forceNewMessage: true });
+      return;
+    }
+  } catch (error) {
+    resetSession(ctx);
+    const message = error instanceof ConflictException ? 'You already have three open tickets. Close or resolve one before opening another.' : 'Your support message could not be sent. Please try again.';
+    await renderScreen(ctx, message, supportHomeKeyboard(), { forceNewMessage: true });
+    return;
+  }
+  resetSession(ctx);
 }

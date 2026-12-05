@@ -23,6 +23,7 @@ describe('Health & Replica Set ACID Transaction Probe', () => {
       status: 'ok',
       mongoReplicaSet: 'rs0',
       redis: 'ok',
+      orderBots: { total: 0, active: 0, webhookError: 0 },
     });
   });
 

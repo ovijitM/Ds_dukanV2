@@ -6,6 +6,10 @@ import { CryptoModule } from './common/crypto/crypto.module';
 import { RedisModule } from './common/redis/redis.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { OrderBotsModule } from './modules/bots/order-bots/order-bots.module';
+import { OrderBotRegistryService } from './modules/bots/order-bots/order-bot-registry.service';
+import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
+import { FulfillmentWorker } from './modules/fulfillment/fulfillment.worker';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { NotificationsWorker } from './modules/notifications/notifications.worker';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -52,8 +56,22 @@ import { WalletModule } from './modules/wallet/wallet.module';
     UsersModule,
     WalletModule,
     PaymentsModule,
+    OrderBotsModule,
+    FulfillmentModule,
   ],
-  providers: [NotificationsWorker, PaymentsWorker],
+  providers: [
+    NotificationsWorker,
+    PaymentsWorker,
+    FulfillmentWorker,
+    {
+      provide: 'ORDER_BOTS_NOTIFICATIONS_BINDING',
+      inject: [OrderBotRegistryService, NotificationsWorker],
+      useFactory: (registry: OrderBotRegistryService, worker: NotificationsWorker): true => {
+        registry.attachNotificationsWorker(worker);
+        return true;
+      },
+    },
+  ],
   exports: [NotificationsWorker, PaymentsWorker],
 })
 export class WorkerModule {}

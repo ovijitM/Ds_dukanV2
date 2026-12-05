@@ -28,10 +28,13 @@ export interface CategoryView {
   isActive: boolean;
 }
 
+export interface FulfillmentGroupOption { id: string; name: string; isActive: boolean; }
+
 interface CategoryModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: CategoryView[];
+  fulfillmentGroups?: FulfillmentGroupOption[];
   editing: CategoryView | null;
   onSaved: () => void;
 }
@@ -48,6 +51,7 @@ export function CategoryModal({
   open,
   onOpenChange,
   categories,
+  fulfillmentGroups = [],
   editing,
   onSaved,
 }: CategoryModalProps) {
@@ -58,6 +62,7 @@ export function CategoryModal({
   const [fallbackEmoji, setFallbackEmoji] = useState('🎮');
   const [sortOrder, setSortOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
+  const [defaultFulfillmentGroupId, setDefaultFulfillmentGroupId] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -71,6 +76,7 @@ export function CategoryModal({
       setFallbackEmoji(editing.fallbackEmoji);
       setSortOrder(editing.sortOrder);
       setIsActive(editing.isActive);
+      setDefaultFulfillmentGroupId(editing.defaultFulfillmentGroupId ?? '');
     } else {
       setName('');
       setSlug('');
@@ -79,6 +85,7 @@ export function CategoryModal({
       setFallbackEmoji('🎮');
       setSortOrder(0);
       setIsActive(true);
+      setDefaultFulfillmentGroupId('');
     }
   }, [editing, open]);
 
@@ -94,6 +101,7 @@ export function CategoryModal({
       fallbackEmoji,
       sortOrder: Number(sortOrder) || 0,
       isActive,
+      defaultFulfillmentGroupId: defaultFulfillmentGroupId || null,
     };
 
     const parsed = (editing ? updateCategorySchema : createCategorySchema).safeParse(payload);
@@ -195,6 +203,14 @@ export function CategoryModal({
               value={sortOrder}
               onChange={(e) => setSortOrder(Number(e.target.value))}
             />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label htmlFor="cat-fulfillment-group" className="mb-1 block text-xs font-medium text-ink">Default manual fulfillment group</label>
+            <Select id="cat-fulfillment-group" value={defaultFulfillmentGroupId} onChange={(e) => setDefaultFulfillmentGroupId(e.target.value)}>
+              <option value="">No default group</option>
+              {fulfillmentGroups.map((group) => <option key={group.id} value={group.id}>{group.name}{group.isActive ? '' : ' (inactive)'}</option>)}
+            </Select>
           </div>
 
           <div>

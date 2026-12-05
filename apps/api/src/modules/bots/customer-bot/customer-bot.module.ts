@@ -4,11 +4,13 @@ import { OrdersModule } from '../../orders/orders.module';
 import { PaymentsModule } from '../../payments/payments.module';
 import { UsersModule } from '../../users/users.module';
 import { WalletModule } from '../../wallet/wallet.module';
+import { FulfillmentModule } from '../../fulfillment/fulfillment.module';
+import { SupportModule } from '../../support/support.module';
 import { CustomerBotService } from './customer-bot.service';
 import { CustomerBotWebhookController } from './customer-bot.webhook.controller';
 
 @Module({
-  imports: [UsersModule, WalletModule, CatalogModule, OrdersModule, PaymentsModule],
+  imports: [UsersModule, WalletModule, CatalogModule, OrdersModule, PaymentsModule, FulfillmentModule, SupportModule],
   controllers: [CustomerBotWebhookController],
   providers: [CustomerBotService],
   exports: [CustomerBotService],

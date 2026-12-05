@@ -5,6 +5,8 @@ import {
   FolderTree,
   KeyRound,
   LayoutDashboard,
+  LifeBuoy,
+  Workflow,
   Settings,
   ShoppingBag,
   UserCheck,
@@ -32,6 +34,18 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/orders',
     permission: Permission.ORDERS_VIEW,
     icon: ShoppingBag,
+  },
+  {
+    label: 'Order Bots & Routing',
+    href: '/fulfillment-groups',
+    anyPermissions: [Permission.ORDER_BOTS_MANAGE, Permission.FULFILLMENT_GROUPS_MANAGE],
+    icon: Workflow,
+  },
+  {
+    label: 'Support',
+    href: '/support',
+    permission: Permission.SUPPORT_MANAGE,
+    icon: LifeBuoy,
   },
   {
     label: 'Payments',
