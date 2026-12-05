@@ -16,6 +16,14 @@ export interface BinancePayTransactionRecord {
   raw?: Record<string, unknown>;
 }
 
+export interface BinancePollSummary {
+  expiredCount: number;
+  fetchedTransactions: number;
+  matchedCredited: number;
+  exceptionsRecorded: number;
+  ignoredCount: number;
+}
+
 /** Read-only Binance Pay SAPI client interface. */
 export interface IBinancePayClient {
   isConfigured(): boolean;
