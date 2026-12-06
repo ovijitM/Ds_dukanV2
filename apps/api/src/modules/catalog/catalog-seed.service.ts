@@ -45,6 +45,11 @@ const LEGACY_CATEGORY_SLUGS = [
   'telegram-subscription-username',
 ] as const;
 
+/** Old default seeded category names that should auto-rename on re-seed. */
+const LEGACY_CATEGORY_NAMES: Readonly<Record<string, readonly string[]>> = {
+  'login-game-top-up': ['Login Game Top-Up'],
+};
+
 /** Old default seeded product names that should auto-rename to the current variant labels on re-seed. */
 const LEGACY_PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> = {
   'pubg-auto-top-up': ['PUBG Auto Top-up'],
@@ -62,12 +67,32 @@ const LEGACY_PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> = {
   '8-ball-pool-uid': ['8 Ball Pool Cash & Coins (UID)'],
   'genshin-impact-uid': ['Genshin Impact Crystals (UID)'],
   'magic-chess-go-go-uid': ['Magic Chess: Go Go Diamonds (UID)'],
-  'pubg-game-keys': ['PUBG'],
-  'free-fire-mena': ['Free Fire MENA'],
-  'free-fire-uc-bd': ['Free Fire UC BD'],
-  'yalla-ludo-diamonds': ['Yalla Ludo Diamonds'],
+  'pubg-game-keys': ['PUBG', 'PUBG Voucher Keys'],
+  'free-fire-mena': ['Free Fire MENA', 'Free Fire MENA Voucher'],
+  'free-fire-uc-bd': ['Free Fire UC BD', 'Free Fire UC BD Voucher'],
+  'yalla-ludo-diamonds': ['Yalla Ludo Diamonds', 'Yalla Ludo Diamonds Voucher'],
   'yalla-ludo-gold': ['Yalla Ludo Gold'],
+  'apple-gift-card': ['Apple Gift Card'],
+  'xbox-gift-card': ['Xbox Gift Card'],
+  'roblox-gift-card': ['Roblox Gift Card'],
+  'psn-gift-card': ['PSN Gift Card'],
+  'razer-gold-gift-card': ['Razer Gold Gift Card'],
+  'itunes-loaded-account': ['iTunes Loaded Account'],
+  'xbox-loaded-account': ['Xbox Loaded Account'],
+  'psn-loaded-account': ['PSN Loaded Account'],
+  'yalla-ludo-mail-login': ['Yalla Ludo Mail Login'],
+  'call-of-duty-mobile': ['Call of Duty Mobile'],
 };
+
+/** Retired default seeded placeholders to safely hide (isActive: false) if untouched. */
+const RETIRED_DEFAULT_PRODUCTS: ReadonlyArray<{ slug: string; name: string }> = [
+  { slug: 'free-fire-global-uid', name: 'Free Fire Global UID' },
+  { slug: 'xbox-live-gift-card', name: 'Xbox Live Gift Card' },
+  { slug: 'steam-gift-card', name: 'Steam Gift Card' },
+  { slug: 'roblox-loaded-account', name: 'Roblox Loaded Account' },
+  { slug: 'razer-loaded-account', name: 'Razer Loaded Account' },
+  { slug: 'yalla-ludo-yalla-chat', name: 'Yalla Ludo Yalla Chat' },
+];
 
 const FF_UID_SCHEMA: InputSchemaFieldDto[] = [
   {
@@ -142,6 +167,49 @@ const GENSHIN_SCHEMA: InputSchemaFieldDto[] = [
   },
 ];
 
+const SUPERCELL_LOGIN_SCHEMA: InputSchemaFieldDto[] = [
+  {
+    key: 'supercell_email',
+    label: 'Supercell ID Email',
+    type: InputFieldType.EMAIL,
+    required: true,
+    isSensitive: true,
+    stepOrder: 1,
+  },
+];
+
+const PUBG_QR_LOGIN_SCHEMA: InputSchemaFieldDto[] = [
+  {
+    key: 'player_id',
+    label: 'PUBG Player ID',
+    type: InputFieldType.NUMBER,
+    required: true,
+    validationRegex: '^[0-9]{7,12}$',
+    placeholder: 'e.g. 5123456789',
+    isSensitive: false,
+    stepOrder: 1,
+  },
+];
+
+const LOGIN_CREDENTIALS_SCHEMA: InputSchemaFieldDto[] = [
+  {
+    key: 'login_email',
+    label: 'Login Email / Username',
+    type: InputFieldType.TEXT,
+    required: true,
+    isSensitive: true,
+    stepOrder: 1,
+  },
+  {
+    key: 'login_password',
+    label: 'Login Password',
+    type: InputFieldType.PASSWORD,
+    required: true,
+    isSensitive: true,
+    stepOrder: 2,
+  },
+];
+
 const CATEGORIES: SeedCategoryDef[] = [
   // Step 1: Discover Products (Root Categories)
   { slug: 'game-top-up', name: 'Game Top-Up', fallbackEmoji: '🎮', sortOrder: 1 },
@@ -149,7 +217,7 @@ const CATEGORIES: SeedCategoryDef[] = [
   { slug: 'gift-cards', name: 'Gift Cards', fallbackEmoji: '🎁', sortOrder: 3 },
   { slug: 'loaded-accounts', name: 'Loaded Accounts', fallbackEmoji: '👤', sortOrder: 4 },
   { slug: 'supercell-login-top-up', name: 'Supercell Login Top-Up', fallbackEmoji: '👑', sortOrder: 5 },
-  { slug: 'login-game-top-up', name: 'Login Game Top-Up', fallbackEmoji: '🔐', sortOrder: 6 },
+  { slug: 'login-game-top-up', name: 'Login Top-Up', fallbackEmoji: '🔐', sortOrder: 6 },
 
   // Step 2: Game Top-Up Sub-Categories (each holds Variants -> Packages)
   { slug: 'pubg-mobile-top-up', parentSlug: 'game-top-up', name: 'PUBG Mobile Top-Up', fallbackEmoji: '🔫', sortOrder: 1 },
@@ -788,14 +856,22 @@ const PRODUCTS: SeedProductDef[] = [
   // Supercell Login Top-Up
   {
     categorySlug: 'supercell-login-top-up',
+    slug: 'brawl-stars',
+    name: 'Brawl Stars',
+    fallbackEmoji: '⭐',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: SUPERCELL_LOGIN_SCHEMA,
+    packages: [{ name: 'Brawl Pass Plus', price: '9.8000', costPrice: '8.9000' }],
+  },
+  {
+    categorySlug: 'supercell-login-top-up',
     slug: 'clash-of-clans',
     name: 'Clash of Clans',
     fallbackEmoji: '🛡️',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      { key: 'supercell_email', label: 'Supercell ID Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
-    ],
+    inputSchema: SUPERCELL_LOGIN_SCHEMA,
     packages: [{ name: 'Gold Pass', price: '6.8000', costPrice: '6.1000' }],
   },
   {
@@ -805,69 +881,154 @@ const PRODUCTS: SeedProductDef[] = [
     fallbackEmoji: '🏰',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      { key: 'supercell_email', label: 'Supercell ID Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
-    ],
+    inputSchema: SUPERCELL_LOGIN_SCHEMA,
     packages: [{ name: 'Pass Royale Diamond', price: '11.8000', costPrice: '10.9000' }],
   },
   {
     categorySlug: 'supercell-login-top-up',
-    slug: 'brawl-stars',
-    name: 'Brawl Stars',
-    fallbackEmoji: '⭐',
+    slug: 'hay-day',
+    name: 'Hay Day',
+    fallbackEmoji: '🌾',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      { key: 'supercell_email', label: 'Supercell ID Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
+    inputSchema: SUPERCELL_LOGIN_SCHEMA,
+    packages: [
+      { name: 'Farm Pass', price: '4.9500', costPrice: '4.4500' },
+      { name: '130 Diamonds', price: '4.9000', costPrice: '4.4000' },
     ],
-    packages: [{ name: 'Brawl Pass Plus', price: '9.8000', costPrice: '8.9000' }],
   },
 
-  // Login Game Top-Up
+  // Login Top-Up
   {
     categorySlug: 'login-game-top-up',
-    slug: 'call-of-duty-mobile',
-    name: 'Call of Duty Mobile',
-    fallbackEmoji: '🎖️',
+    slug: 'pubg-mobile-login-qr-huawei',
+    name: 'PUBG Mobile Login QR (Huawei)',
+    fallbackEmoji: '🔫',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      { key: 'activision_email', label: 'Activision Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
-      { key: 'activision_password', label: 'Activision Password', type: InputFieldType.PASSWORD, required: true, isSensitive: true, stepOrder: 2 },
+    inputSchema: PUBG_QR_LOGIN_SCHEMA,
+    packages: [
+      { name: '660 UC (Huawei QR)', price: '9.4000', costPrice: '8.6500' },
+      { name: '1800 UC (Huawei QR)', price: '23.5000', costPrice: '21.8000' },
     ],
-    packages: [{ name: '880 CP', price: '9.5000', costPrice: '8.7000' }],
+  },
+  {
+    categorySlug: 'login-game-top-up',
+    slug: 'pubg-mobile-login-qr-ios',
+    name: 'PUBG Mobile Login QR (iOS)',
+    fallbackEmoji: '🍎',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: PUBG_QR_LOGIN_SCHEMA,
+    packages: [
+      { name: '660 UC (iOS QR)', price: '9.6000', costPrice: '8.8500' },
+      { name: '1800 UC (iOS QR)', price: '24.0000', costPrice: '22.2000' },
+    ],
+  },
+  {
+    categorySlug: 'login-game-top-up',
+    slug: 'pubg-mobile-wow-token-qr-huawei',
+    name: 'PUBG Mobile WOW Token QR (Huawei)',
+    fallbackEmoji: '🎁',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: PUBG_QR_LOGIN_SCHEMA,
+    packages: [
+      { name: 'WOW Token 1x (Huawei QR)', price: '1.1500', costPrice: '1.0000' },
+      { name: 'WOW Token 5x (Huawei QR)', price: '5.4000', costPrice: '4.8500' },
+    ],
+  },
+  {
+    categorySlug: 'login-game-top-up',
+    slug: 'efootball-coin-android',
+    name: 'eFootball Coin (Android)',
+    fallbackEmoji: '⚽',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    packages: [
+      { name: '1040 Coins (Android)', price: '9.5000', costPrice: '8.7000' },
+      { name: '2130 Coins (Android)', price: '18.9000', costPrice: '17.4000' },
+    ],
+  },
+  {
+    categorySlug: 'login-game-top-up',
+    slug: 'efootball-coin-ios',
+    name: 'eFootball Coin (iOS)',
+    fallbackEmoji: '⚽',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    packages: [
+      { name: '1040 Coins (iOS)', price: '9.7000', costPrice: '8.9000' },
+      { name: '2130 Coins (iOS)', price: '19.2000', costPrice: '17.7000' },
+    ],
   },
   {
     categorySlug: 'login-game-top-up',
     slug: 'yalla-ludo-mail-login',
-    name: 'Yalla Ludo Mail Login',
+    name: 'Yalla Ludo Login (Google)',
     fallbackEmoji: '🎲',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
-      { key: 'email', label: 'Yalla Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
-      { key: 'password', label: 'Yalla Password', type: InputFieldType.PASSWORD, required: true, isSensitive: true, stepOrder: 2 },
+      { key: 'email', label: 'Google Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
+      { key: 'password', label: 'Google Password', type: InputFieldType.PASSWORD, required: true, isSensitive: true, stepOrder: 2 },
     ],
-    packages: [{ name: '5,150 Diamonds (Login)', price: '9.8000', costPrice: '9.1000' }],
+    packages: [{ name: '5,150 Diamonds (Google Login)', price: '9.8000', costPrice: '9.1000' }],
   },
   {
     categorySlug: 'login-game-top-up',
-    slug: 'yalla-ludo-yalla-chat',
-    name: 'Yalla Ludo Yalla Chat',
-    fallbackEmoji: '💬',
+    slug: 'yalla-ludo-login-huawei',
+    name: 'Yalla Ludo Login (Huawei)',
+    fallbackEmoji: '🎲',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    packages: [{ name: '5,150 Diamonds (Huawei Login)', price: '9.6000', costPrice: '8.9000' }],
+  },
+  {
+    categorySlug: 'login-game-top-up',
+    slug: 'call-of-duty-mobile',
+    name: 'Call of Duty CP (Google)',
+    fallbackEmoji: '🎖️',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
-      { key: 'yalla_id', label: 'Yalla ID', type: InputFieldType.NUMBER, required: true, validationRegex: '^[0-9]{5,12}$', isSensitive: false, stepOrder: 1 },
+      { key: 'activision_email', label: 'Google / Activision Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
+      { key: 'activision_password', label: 'Password', type: InputFieldType.PASSWORD, required: true, isSensitive: true, stepOrder: 2 },
     ],
-    packages: [{ name: '2,230 Diamonds (ID)', price: '4.9500', costPrice: '4.6000' }],
+    packages: [{ name: '880 CP (Google)', price: '9.5000', costPrice: '8.7000' }],
+  },
+  {
+    categorySlug: 'login-game-top-up',
+    slug: 'call-of-duty-cp-ios',
+    name: 'Call of Duty CP (iOS)',
+    fallbackEmoji: '🎖️',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    packages: [{ name: '880 CP (iOS)', price: '9.7000', costPrice: '8.9000' }],
+  },
+  {
+    categorySlug: 'login-game-top-up',
+    slug: 'tiktok-coins-login-visa',
+    name: 'TikTok Coins Login (Visa Card)',
+    fallbackEmoji: '🎵',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    packages: [
+      { name: '700 TikTok Coins', price: '7.8000', costPrice: '7.1000' },
+      { name: '1,400 TikTok Coins', price: '15.2000', costPrice: '13.9000' },
+    ],
   },
 
   // Voucher Products
   {
     categorySlug: 'voucher-products',
     slug: 'pubg-game-keys',
-    name: 'PUBG Voucher Keys',
+    name: 'PUBG Mobile Voucher',
     fallbackEmoji: '🗝️',
     productType: ProductType.DIGITAL_STOCK,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
@@ -876,7 +1037,7 @@ const PRODUCTS: SeedProductDef[] = [
   {
     categorySlug: 'voucher-products',
     slug: 'free-fire-mena',
-    name: 'Free Fire MENA Voucher',
+    name: 'Free Fire MENA Key',
     fallbackEmoji: '🌍',
     productType: ProductType.DIGITAL_STOCK,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
@@ -885,7 +1046,7 @@ const PRODUCTS: SeedProductDef[] = [
   {
     categorySlug: 'voucher-products',
     slug: 'free-fire-uc-bd',
-    name: 'Free Fire UC BD Voucher',
+    name: 'Free Fire BD UC Voucher',
     fallbackEmoji: '🇧🇩',
     productType: ProductType.DIGITAL_STOCK,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
@@ -894,7 +1055,7 @@ const PRODUCTS: SeedProductDef[] = [
   {
     categorySlug: 'voucher-products',
     slug: 'yalla-ludo-diamonds',
-    name: 'Yalla Ludo Diamonds Voucher',
+    name: 'Yalla Ludo Diamond Voucher',
     fallbackEmoji: '💠',
     productType: ProductType.DIGITAL_STOCK,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
@@ -914,128 +1075,166 @@ const PRODUCTS: SeedProductDef[] = [
   {
     categorySlug: 'gift-cards',
     slug: 'apple-gift-card',
-    name: 'Apple Gift Card',
-    fallbackEmoji: '🍎',
+    name: 'iTunes Gift Card (USA)',
+    fallbackEmoji: '🇺🇸',
     productType: ProductType.GIFT_CARD,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: '$10 Apple US', price: '10.1000', costPrice: '9.6500', regionLabel: 'US', maxQuantity: 10 }],
+    packages: [{ name: '$10 iTunes USA', price: '10.1000', costPrice: '9.6500', regionLabel: 'USA', maxQuantity: 10 }],
   },
   {
     categorySlug: 'gift-cards',
     slug: 'xbox-gift-card',
-    name: 'Xbox Gift Card',
+    name: 'Xbox Gift (USA)',
     fallbackEmoji: '🟩',
     productType: ProductType.GIFT_CARD,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: '$10 Xbox US', price: '9.8500', costPrice: '9.3500', regionLabel: 'US', maxQuantity: 10 }],
-  },
-  {
-    categorySlug: 'gift-cards',
-    slug: 'psn-gift-card',
-    name: 'PSN Gift Card',
-    fallbackEmoji: '🎮',
-    productType: ProductType.GIFT_CARD,
-    fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: '$10 PSN US', price: '9.9000', costPrice: '9.4000', regionLabel: 'US', maxQuantity: 10 }],
+    packages: [{ name: '$10 Xbox USA', price: '9.8500', costPrice: '9.3500', regionLabel: 'USA', maxQuantity: 10 }],
   },
   {
     categorySlug: 'gift-cards',
     slug: 'roblox-gift-card',
-    name: 'Roblox Gift Card',
+    name: 'Roblox Gift (USA)',
     fallbackEmoji: '🧱',
     productType: ProductType.GIFT_CARD,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: '$10 Roblox US', price: '9.8000', costPrice: '9.3000', regionLabel: 'US', maxQuantity: 10 }],
+    packages: [{ name: '$10 Roblox USA', price: '9.8000', costPrice: '9.3000', regionLabel: 'USA', maxQuantity: 10 }],
   },
   {
     categorySlug: 'gift-cards',
-    slug: 'xbox-live-gift-card',
-    name: 'Xbox Live Gift Card',
-    fallbackEmoji: '🟢',
+    slug: 'psn-gift-card',
+    name: 'PSN Gift (USA)',
+    fallbackEmoji: '🎮',
     productType: ProductType.GIFT_CARD,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: 'Xbox Live Gold 1 Month', price: '9.5000', costPrice: '8.9000', regionLabel: 'US', maxQuantity: 10 }],
+    packages: [{ name: '$10 PSN USA', price: '9.9000', costPrice: '9.4000', regionLabel: 'USA', maxQuantity: 10 }],
   },
   {
     categorySlug: 'gift-cards',
-    slug: 'steam-gift-card',
-    name: 'Steam Gift Card',
-    fallbackEmoji: '🚂',
+    slug: 'psn-gift-card-uae',
+    name: 'PSN Gift (UAE)',
+    fallbackEmoji: '🇦🇪',
     productType: ProductType.GIFT_CARD,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: '$10 Steam US', price: '10.2000', costPrice: '9.7000', regionLabel: 'US', maxQuantity: 10 }],
+    packages: [{ name: '$10 PSN UAE', price: '10.2000', costPrice: '9.6500', regionLabel: 'UAE', maxQuantity: 10 }],
+  },
+  {
+    categorySlug: 'gift-cards',
+    slug: 'razer-gold-gift-card-usa',
+    name: 'Razer Gold Gift (USA)',
+    fallbackEmoji: '🐍',
+    productType: ProductType.GIFT_CARD,
+    fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+    packages: [{ name: '$10 Razer Gold USA', price: '10.1000', costPrice: '9.6500', regionLabel: 'USA', maxQuantity: 10 }],
   },
   {
     categorySlug: 'gift-cards',
     slug: 'razer-gold-gift-card',
-    name: 'Razer Gold Gift Card',
-    fallbackEmoji: '🐍',
+    name: 'Razer Gold Gift (Global)',
+    fallbackEmoji: '🌐',
     productType: ProductType.GIFT_CARD,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
     packages: [{ name: '$10 Razer Gold Global', price: '10.1500', costPrice: '9.7500', regionLabel: 'Global', maxQuantity: 10 }],
+  },
+  {
+    categorySlug: 'gift-cards',
+    slug: 'google-play-gift-card-usa',
+    name: 'Google Play Gift (USA)',
+    fallbackEmoji: '🇺🇸',
+    productType: ProductType.GIFT_CARD,
+    fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+    packages: [{ name: '$10 Google Play USA', price: '10.2500', costPrice: '9.7500', regionLabel: 'USA', maxQuantity: 10 }],
+  },
+  {
+    categorySlug: 'gift-cards',
+    slug: 'huawei-gift-card-sar',
+    name: 'Huawei Gift Card (SAR)',
+    fallbackEmoji: '🇸🇦',
+    productType: ProductType.GIFT_CARD,
+    fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+    packages: [{ name: '50 SAR Huawei Gift Card', price: '13.8000', costPrice: '13.1000', regionLabel: 'SAR', maxQuantity: 10 }],
+  },
+  {
+    categorySlug: 'gift-cards',
+    slug: 'huawei-gift-card-uae',
+    name: 'Huawei Gift Card (UAE)',
+    fallbackEmoji: '🇦🇪',
+    productType: ProductType.GIFT_CARD,
+    fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+    packages: [{ name: '50 AED Huawei Gift Card', price: '14.1000', costPrice: '13.4000', regionLabel: 'UAE', maxQuantity: 10 }],
+  },
+  {
+    categorySlug: 'gift-cards',
+    slug: 'huawei-gift-card-iraq',
+    name: 'Huawei Gift Card (Iraq)',
+    fallbackEmoji: '🇮🇶',
+    productType: ProductType.GIFT_CARD,
+    fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+    packages: [{ name: '$10 Huawei Gift Card (Iraq)', price: '10.3000', costPrice: '9.8000', regionLabel: 'IQ', maxQuantity: 10 }],
   },
 
   // Loaded Accounts
   {
     categorySlug: 'loaded-accounts',
     slug: 'itunes-loaded-account',
-    name: 'iTunes Loaded Account',
-    fallbackEmoji: '🎵',
+    name: '9+ USA iTunes Account',
+    fallbackEmoji: '🇺🇸',
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [
-      { name: 'iTunes Loaded (US)', price: '10.5000', costPrice: '9.8000', regionLabel: 'US', maxQuantity: 5 },
-      { name: 'iTunes Loaded (AUD)', price: '7.5000', costPrice: '6.9000', regionLabel: 'AUD', maxQuantity: 5 },
-      { name: 'iTunes Loaded (SAR)', price: '11.2000', costPrice: '10.4000', regionLabel: 'SAR', maxQuantity: 5 },
-    ],
+    packages: [{ name: '9+ USA iTunes Loaded ($10)', price: '10.5000', costPrice: '9.8000', regionLabel: 'USA', maxQuantity: 5 }],
+  },
+  {
+    categorySlug: 'loaded-accounts',
+    slug: 'itunes-loaded-account-aud',
+    name: '9+ AUD iTunes Account',
+    fallbackEmoji: '🇦🇺',
+    productType: ProductType.LOADED_ACCOUNT,
+    fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+    packages: [{ name: '9+ AUD iTunes Loaded (A$10)', price: '7.5000', costPrice: '6.9000', regionLabel: 'AUD', maxQuantity: 5 }],
+  },
+  {
+    categorySlug: 'loaded-accounts',
+    slug: 'itunes-loaded-account-sar',
+    name: '9+ SAR iTunes Account',
+    fallbackEmoji: '🇸🇦',
+    productType: ProductType.LOADED_ACCOUNT,
+    fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+    packages: [{ name: '9+ SAR iTunes Loaded (50 SAR)', price: '13.8000', costPrice: '12.9000', regionLabel: 'SAR', maxQuantity: 5 }],
   },
   {
     categorySlug: 'loaded-accounts',
     slug: 'xbox-loaded-account',
-    name: 'Xbox Loaded Account',
+    name: 'Xbox USA Account',
     fallbackEmoji: '🟩',
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [
-      { name: 'Xbox Loaded (USA)', price: '10.4000', costPrice: '9.7000', regionLabel: 'USA', maxQuantity: 5 },
-      { name: 'Xbox Loaded (EUR)', price: '11.1000', costPrice: '10.3000', regionLabel: 'EUR', maxQuantity: 5 },
-      { name: 'Xbox Loaded (CAD)', price: '8.2000', costPrice: '7.6000', regionLabel: 'CAD', maxQuantity: 5 },
-    ],
+    packages: [{ name: 'Xbox Loaded Account (USA)', price: '10.4000', costPrice: '9.7000', regionLabel: 'USA', maxQuantity: 5 }],
   },
   {
     categorySlug: 'loaded-accounts',
     slug: 'psn-loaded-account',
-    name: 'PSN Loaded Account',
-    fallbackEmoji: '🎮',
+    name: 'PSN Account (USA)',
+    fallbackEmoji: '🇺🇸',
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [
-      { name: 'PSN Loaded (USA)', price: '10.5000', costPrice: '9.8000', regionLabel: 'USA', maxQuantity: 5 },
-      { name: 'PSN Loaded (Italy)', price: '11.4000', costPrice: '10.6000', regionLabel: 'Italy', maxQuantity: 5 },
-      { name: 'PSN Loaded (UK)', price: '13.2000', costPrice: '12.3000', regionLabel: 'UK', maxQuantity: 5 },
-    ],
+    packages: [{ name: 'PSN Loaded Account (USA)', price: '10.5000', costPrice: '9.8000', regionLabel: 'USA', maxQuantity: 5 }],
   },
   {
     categorySlug: 'loaded-accounts',
-    slug: 'roblox-loaded-account',
-    name: 'Roblox Loaded Account',
-    fallbackEmoji: '🧱',
+    slug: 'psn-loaded-account-uk',
+    name: 'PSN Account (UK)',
+    fallbackEmoji: '🇬🇧',
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: 'Roblox Loaded (US)', price: '10.3000', costPrice: '9.6000', regionLabel: 'US', maxQuantity: 5 }],
+    packages: [{ name: 'PSN Loaded Account (UK)', price: '13.2000', costPrice: '12.3000', regionLabel: 'UK', maxQuantity: 5 }],
   },
   {
     categorySlug: 'loaded-accounts',
-    slug: 'razer-loaded-account',
-    name: 'Razer Loaded Account',
-    fallbackEmoji: '🐍',
+    slug: 'psn-loaded-account-euro',
+    name: 'PSN Account (Euro)',
+    fallbackEmoji: '🇪🇺',
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [
-      { name: 'Razer Loaded (US)', price: '10.4000', costPrice: '9.7500', regionLabel: 'US', maxQuantity: 5 },
-      { name: 'Razer Loaded (Global)', price: '10.5000', costPrice: '9.8500', regionLabel: 'Global', maxQuantity: 5 },
-      { name: 'Razer Loaded (CN)', price: '10.8000', costPrice: '10.1000', regionLabel: 'CN', maxQuantity: 5 },
-    ],
+    packages: [{ name: 'PSN Loaded Account (Euro)', price: '11.4000', costPrice: '10.6000', regionLabel: 'EUR', maxQuantity: 5 }],
   },
 ];
 
@@ -1089,6 +1288,10 @@ export class CatalogSeedService {
       }
       if (parentId && !doc.parentId) {
         patch.parentId = parentId;
+      }
+      const legacyCategoryNames = LEGACY_CATEGORY_NAMES[cat.slug];
+      if (legacyCategoryNames && legacyCategoryNames.includes(doc.name)) {
+        patch.name = cat.name;
       }
       if (Object.keys(patch).length > 0) {
         await this.categoryModel.updateOne({ _id: doc._id }, { $set: patch }).exec();
@@ -1180,13 +1383,15 @@ export class CatalogSeedService {
       }
     }
 
-    // Safely hide retired Free Fire placeholder variant if untouched
-    await this.productModel
-      .updateOne(
-        { slug: 'free-fire-global-uid', name: 'Free Fire Global UID' },
-        { $set: { isActive: false } },
-      )
-      .exec();
+    // Safely hide retired default placeholders if untouched
+    for (const retired of RETIRED_DEFAULT_PRODUCTS) {
+      await this.productModel
+        .updateOne(
+          { slug: retired.slug, name: retired.name },
+          { $set: { isActive: false } },
+        )
+        .exec();
+    }
 
     // Remove retired categories only if no products or subcategories remain under them
     for (const legacyCat of legacyCategories) {

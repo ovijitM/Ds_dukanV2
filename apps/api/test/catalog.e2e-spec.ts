@@ -348,12 +348,15 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       'pubg-auto-top-up',
       'free-fire-bd',
       'mobile-legends-myanmar',
+      'whiteout-survival-frost-stars',
       'yalla-ludo-mail-login',
+      'tiktok-coins-login-visa',
       'apple-gift-card',
-      'steam-gift-card',
+      'google-play-gift-card-usa',
+      'huawei-gift-card-sar',
       'itunes-loaded-account',
       'psn-loaded-account',
-      'razer-loaded-account',
+      'hay-day',
     ]) {
       const prod = prodBySlug.get(expectedSlug);
       expect(prod, `seeded ${expectedSlug}`).toBeDefined();
@@ -393,6 +396,20 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       expect(subCat?.parentId, `sub-category ${subSlug}`).toBe(gameTopUp?.id);
       const variants = await productModel.find({ categoryId: subCat?.id }).lean();
       expect(variants.length, `variant count for ${subSlug}`).toBe(expectedCount);
+    }
+
+    const expectedRootCounts: Array<[string, number]> = [
+      ['voucher-products', 5],
+      ['gift-cards', 11],
+      ['loaded-accounts', 7],
+      ['supercell-login-top-up', 4],
+      ['login-game-top-up', 10],
+    ];
+    for (const [rootSlug, expectedCount] of expectedRootCounts) {
+      const rootCat = catBySlug.get(rootSlug);
+      expect(rootCat?.parentId, `root category ${rootSlug}`).toBeNull();
+      const variants = await productModel.find({ categoryId: rootCat?.id }).lean();
+      expect(variants.length, `variant count for ${rootSlug}`).toBe(expectedCount);
     }
   });
 });
