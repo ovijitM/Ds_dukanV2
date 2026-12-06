@@ -1,28 +1,4 @@
 services:
-  mongo:
-    image: mongo:7
-    container_name: dsdukan-mongo
-    restart: unless-stopped
-    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
-    volumes:
-      - mongo_data:/data/db
-    networks:
-      - dsdukan-internal
-    healthcheck:
-      test: >
-        mongosh --quiet --eval "
-        try {
-          if (rs.status().ok === 1) { quit(0); }
-        } catch (e) {
-          rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] });
-        }
-        quit(rs.status().ok === 1 ? 0 : 1);
-        "
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-
   redis:
     image: redis:7-alpine
     container_name: dsdukan-redis
@@ -40,22 +16,19 @@ services:
 
   api:
     build:
-      context: ..
+      context: .
       dockerfile: apps/api/Dockerfile
     container_name: dsdukan-api
     restart: unless-stopped
     env_file:
-      - ../.env
+      - .env
     environment:
       NODE_ENV: production
       PORT: 4000
-      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/dsdukan?replicaSet=rs0}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      REDIS_URL: redis://redis:6379
       API_PUBLIC_URL: ${API_PUBLIC_URL:-https://dukan2.dsdukan.cloud}
       ADMIN_PUBLIC_URL: ${ADMIN_PUBLIC_URL:-https://dukan2.dsdukan.cloud}
     depends_on:
-      mongo:
-        condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
@@ -69,7 +42,7 @@ services:
       - traefik
     labels:
       - "traefik.enable=true"
-      - "traefik.docker.network=${TRAEFIK_NETWORK:-traefik}"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-traefik-public}"
       - "traefik.http.routers.dsdukan-api.rule=Host(`${API_DOMAIN:-dukan2.dsdukan.cloud}`) && (PathPrefix(`/api/v1`) || PathPrefix(`/webhooks`))"
       - "traefik.http.routers.dsdukan-api.priority=100"
       - "traefik.http.routers.dsdukan-api.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
@@ -82,20 +55,17 @@ services:
 
   worker:
     build:
-      context: ..
+      context: .
       dockerfile: apps/api/Dockerfile
     container_name: dsdukan-worker
     restart: unless-stopped
     command: ["node", "dist/worker.js"]
     env_file:
-      - ../.env
+      - .env
     environment:
       NODE_ENV: production
-      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/dsdukan?replicaSet=rs0}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      REDIS_URL: redis://redis:6379
     depends_on:
-      mongo:
-        condition: service_healthy
       redis:
         condition: service_healthy
     networks:
@@ -103,7 +73,7 @@ services:
 
   admin:
     build:
-      context: ..
+      context: .
       dockerfile: apps/admin/Dockerfile
     container_name: dsdukan-admin
     restart: unless-stopped
@@ -126,7 +96,7 @@ services:
       - traefik
     labels:
       - "traefik.enable=true"
-      - "traefik.docker.network=${TRAEFIK_NETWORK:-traefik}"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-traefik-public}"
       - "traefik.http.routers.dsdukan-admin.rule=Host(`${ADMIN_DOMAIN:-dukan2.dsdukan.cloud}`)"
       - "traefik.http.routers.dsdukan-admin.priority=10"
       - "traefik.http.routers.dsdukan-admin.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
@@ -138,9 +108,8 @@ networks:
   dsdukan-internal:
     driver: bridge
   traefik:
-    name: ${TRAEFIK_NETWORK:-traefik}
+    name: ${TRAEFIK_NETWORK:-traefik-public}
     external: true
 
 volumes:
-  mongo_data:
   redis_data:

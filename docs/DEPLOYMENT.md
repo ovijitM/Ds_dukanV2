@@ -1,12 +1,12 @@
 # Production Deployment & Operations Runbook
 
-This runbook deploys the **1 Web Admin Dashboard (`apps/admin`) + 1 Main Customer Bot + Multiple Group Order Bots (`apps/api` + `worker`) + MongoDB 7 Replica Set (`rs0`) + Redis 7** stack onto a single Linux VPS behind an existing **Traefik** reverse proxy.
+This runbook deploys the **1 Web Admin Dashboard (`apps/admin`) + 1 Main Customer Bot + Multiple Group Order Bots (`apps/api` + `worker`) + Redis 7** stack onto a Linux VPS behind an existing **Traefik** reverse proxy, using your configured MongoDB Atlas / external MongoDB replica set (`MONGODB_URI`).
 
 ## 1. VPS Prerequisites
 
 - Ubuntu 24.04 / Debian 12 VPS (minimum 4 vCPU, 8 GB RAM, 80 GB NVMe SSD)
 - Docker Engine `>= 26` and Docker Compose plugin (`docker compose`)
-- Host Traefik running on external Docker network `traefik` (`TRAEFIK_NETWORK`) with `websecure` entrypoint and Let's Encrypt cert resolver (`letsencrypt`)
+- Host Traefik running on external Docker network `traefik-public` (`TRAEFIK_NETWORK`) with `websecure` entrypoint and Let's Encrypt cert resolver (`letsencrypt`)
 - DNS `A` record pointing to the VPS IP (`187.127.133.161`):
   - `ADMIN_DOMAIN=dukan2.dsdukan.cloud`
   - `API_DOMAIN=dukan2.dsdukan.cloud` (single-domain Traefik routing: `/api/v1/*` and `/webhooks/*` route at priority `100` to `api:4000`, while `/` routes at priority `10` to `admin:3000`)
@@ -57,18 +57,18 @@ Required production values in `.env`:
 ## 3. Build & Launch Production Stack
 
 ```bash
-docker compose -f infra/docker-compose.prod.yml up -d --build
-docker compose -f infra/docker-compose.prod.yml ps
+docker compose up -d --build
+docker compose ps
 ```
 
-All services (`mongo`, `redis`, `api`, `worker`, `admin`) should report `Up (healthy)` / `Up`. Zero database or application ports are exposed publicly—all ingress terminates TLS at Traefik.
+All services (`redis`, `api`, `worker`, `admin`) should report `Up (healthy)` / `Up`. Zero database or application ports are exposed publicly—all ingress terminates TLS at Traefik.
 
 ## 4. Bootstrap `SUPER_ADMIN`, Catalog & Bots
 
 1. Seed the initial `SUPER_ADMIN` account and default gaming taxonomy via the bootstrap script or API container:
 
 ```bash
-docker compose -f infra/docker-compose.prod.yml exec api node dist/modules/staff/seed-super-admin.js
+docker compose exec api node dist/modules/staff/seed-super-admin.js
 ```
 
 2. Sign in to `https://<ADMIN_DOMAIN>/login`, enable TOTP 2FA on `SUPER_ADMIN`, and configure:

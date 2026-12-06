@@ -198,7 +198,7 @@ describe('Phase 5 Verification Gate (e2e + deployment artifacts)', () => {
     const apiDockerfile = fs.readFileSync(path.join(REPO_ROOT, 'apps/api/Dockerfile'), 'utf8');
     const adminDockerfile = fs.readFileSync(path.join(REPO_ROOT, 'apps/admin/Dockerfile'), 'utf8');
     const nextConfig = fs.readFileSync(path.join(REPO_ROOT, 'apps/admin/next.config.ts'), 'utf8');
-    const prodCompose = fs.readFileSync(path.join(REPO_ROOT, 'infra/docker-compose.prod.yml'), 'utf8');
+    const prodCompose = fs.readFileSync(path.join(REPO_ROOT, 'docker-compose.yml'), 'utf8');
     const runbook = fs.readFileSync(path.join(REPO_ROOT, 'docs/DEPLOYMENT.md'), 'utf8');
 
     expect(dockerignore).toContain('.env');
