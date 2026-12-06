@@ -1,13 +1,61 @@
+# Dependencies & package manager caches
 node_modules/
-dist/
-.next/
-.turbo/
-.superpowers/
 .pnpm-store/
 .cache/
-coverage/
-.env
-.env.local
-*.log
-.DS_Store
+.turbo/
+.eslintcache
+.vite/
+
+# Build & TypeScript outputs
+dist/
+build/
+.next/
+out/
 *.tsbuildinfo
+
+# Test & coverage outputs
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+
+# Environment & secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+acme.json
+
+# Backups, database dumps & local runtime artifacts
+backups/
+*.dump
+*.dump.enc
+*.tar.gz.enc
+*.age
+*.gpg
+dump.rdb
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# Local agent/tooling scratch
+.superpowers/
