@@ -1086,34 +1086,42 @@ describe('Phase 4 Verification Gate 4 (Multi-Order-Bots, AUTO_API, MANUAL_GROUP,
     expect(operator2StaffId).toBeTruthy();
   });
 
-  it('5. sends persistent ⊞ Reply Keyboard with custom emoji icons & button styles on /start, plus Search Games and Player Name Check', async () => {
+  it('5. removes legacy bottom reply keyboard on /start and provides inline Search Games & Player Name Check menus', async () => {
     const startIdx = botCalls.length;
     await sendCustomerText(CUSTOMER_TG, '/start');
     const startCalls = botCalls.slice(startIdx).filter((c) => c.bot === 'customer' && c.method === 'sendMessage');
-    const dockCall = startCalls.find((c) => {
+    const removeCall = startCalls.find((c) => {
       const rm = c.payload.reply_markup as Record<string, unknown> | undefined;
-      return Boolean(rm && 'keyboard' in rm && rm.is_persistent === true);
+      return Boolean(rm && rm.remove_keyboard === true);
     });
-    expect(dockCall).toBeDefined();
-    const replyMarkup = dockCall!.payload.reply_markup as {
-      keyboard: Array<Array<{ text: string; icon_custom_emoji_id?: string; style?: string }>>;
-      is_persistent: boolean;
-      resize_keyboard: boolean;
-    };
-    expect(replyMarkup.resize_keyboard).toBe(true);
-    const flatReplyBtns = replyMarkup.keyboard.flat();
-    expect(flatReplyBtns.some((b) => b.text === 'Top Up Wallet' && b.style === 'success' && Boolean(b.icon_custom_emoji_id))).toBe(true);
-    expect(flatReplyBtns.some((b) => b.text === '🛟 Support' && b.style === 'primary')).toBe(true);
+    expect(removeCall).toBeDefined();
+    const persistentDockCall = startCalls.find((c) => {
+      const rm = c.payload.reply_markup as Record<string, unknown> | undefined;
+      return Boolean(rm && 'keyboard' in rm);
+    });
+    expect(persistentDockCall).toBeUndefined();
 
-    // Tap "Search Games" from persistent keyboard -> search "PUBG" -> returns matching products with package counts
-    await sendCustomerText(CUSTOMER_TG, '🔍 Search Games');
+    const homeCall = startCalls.find((c) => {
+      const rm = c.payload.reply_markup as Record<string, unknown> | undefined;
+      return Boolean(rm && 'inline_keyboard' in rm);
+    });
+    expect(homeCall).toBeDefined();
+    const homeMarkup = homeCall!.payload.reply_markup as {
+      inline_keyboard: Array<Array<{ text: string; callback_data?: string }>>;
+    };
+    const homeCallbacks = homeMarkup.inline_keyboard.flat().map((b) => b.callback_data);
+    expect(homeCallbacks).toContain('cat:search');
+    expect(homeCallbacks).toContain('nick:home');
+
+    // Tap inline "Search Games" button -> search "PUBG" -> returns matching products with package counts
+    await sendCustomerCallback(CUSTOMER_TG, 'cat:search');
     await sendCustomerText(CUSTOMER_TG, 'PUBG');
     const searchMsg = botCalls[botCalls.length - 1]!;
     expect(String(searchMsg.payload.text)).toContain('Search Results for');
     expect(String(searchMsg.payload.text)).toContain('PUBG Auto Top-up');
 
-    // Tap "Player Name Check" -> select PUBG Auto Top-up -> verify ID 5123456789
-    await sendCustomerText(CUSTOMER_TG, '🔎 Player Name Check');
+    // Tap inline "Player Name Check" -> select PUBG Auto Top-up -> verify ID 5123456789
+    await sendCustomerCallback(CUSTOMER_TG, 'nick:home');
     const nickMenu = botCalls[botCalls.length - 1]!;
     const nickMarkup = nickMenu.payload.reply_markup as { inline_keyboard: Array<Array<{ callback_data?: string }>> };
     const pubgNickCb = nickMarkup.inline_keyboard

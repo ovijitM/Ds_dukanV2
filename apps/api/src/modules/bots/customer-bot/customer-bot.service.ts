@@ -146,7 +146,7 @@ export class CustomerBotService implements OnModuleInit, OnModuleDestroy {
 
     await bot.api
       .setMyCommands([
-        { command: 'start', description: 'Open store & persistent quick menu' },
+        { command: 'start', description: 'Open store main menu' },
         { command: 'menu', description: 'Show main menu' },
         { command: 'search', description: 'Search games & products' },
         { command: 'support', description: 'Contact customer support' },
