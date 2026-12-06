@@ -13,8 +13,6 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { ApiError, apiFetch } from '@/lib/api-client';
-import { EmojiPreview } from './emoji-preview';
-import { TelegramEmojiPicker } from './telegram-emoji-picker';
 
 export interface PackageView {
   id: string;
@@ -53,7 +51,6 @@ export function PackageModal({
   const isSingleQtyOnly = fulfillmentMode !== FulfillmentMode.AUTO_STOCK;
 
   const [name, setName] = useState('');
-  const [customEmojiId, setCustomEmojiId] = useState('');
   const [fallbackEmoji, setFallbackEmoji] = useState('💎');
   const [price, setPrice] = useState('');
   const [costPrice, setCostPrice] = useState('');
@@ -69,7 +66,6 @@ export function PackageModal({
     setError(null);
     if (editing) {
       setName(editing.name);
-      setCustomEmojiId(editing.customEmojiId ?? '');
       setFallbackEmoji(editing.fallbackEmoji);
       setPrice(editing.price);
       setCostPrice(editing.costPrice);
@@ -80,7 +76,6 @@ export function PackageModal({
       setIsActive(editing.isActive);
     } else {
       setName('');
-      setCustomEmojiId('');
       setFallbackEmoji('💎');
       setPrice('');
       setCostPrice('');
@@ -99,7 +94,7 @@ export function PackageModal({
     const payload = {
       ...(editing ? {} : { productId }),
       name,
-      customEmojiId: customEmojiId.trim() || null,
+      customEmojiId: null,
       fallbackEmoji,
       price: price.trim(),
       costPrice: costPrice.trim(),
@@ -163,25 +158,12 @@ export function PackageModal({
 
           <div>
             <label htmlFor="pkg-emoji" className="mb-1 block text-xs font-medium text-ink">
-              Fallback emoji
+              Emoji
             </label>
             <Input
               id="pkg-emoji"
               value={fallbackEmoji}
               onChange={(e) => setFallbackEmoji(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="pkg-custom-emoji" className="mb-1 block text-xs font-medium text-ink">
-              Telegram Custom Emoji ID (optional)
-            </label>
-            <Input
-              id="pkg-custom-emoji"
-              className="font-mono"
-              placeholder="e.g. 5368324170671202888"
-              value={customEmojiId}
-              onChange={(e) => setCustomEmojiId(e.target.value)}
             />
           </div>
 
@@ -264,21 +246,6 @@ export function PackageModal({
             />
           </div>
         </div>
-
-        <TelegramEmojiPicker
-          selectedCustomEmojiId={customEmojiId}
-          onSelect={(sel) => {
-            setCustomEmojiId(sel.customEmojiId);
-            setFallbackEmoji(sel.fallbackEmoji);
-          }}
-          onClear={() => setCustomEmojiId('')}
-        />
-
-        <EmojiPreview
-          customEmojiId={customEmojiId}
-          fallbackEmoji={fallbackEmoji}
-          label={name || 'Package'}
-        />
 
         <div className="flex items-center justify-between rounded-xl border border-border bg-[#0B1120] px-3 py-2.5">
           <span className="text-xs font-medium text-ink">Package active</span>

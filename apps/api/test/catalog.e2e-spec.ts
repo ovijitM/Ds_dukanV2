@@ -357,26 +357,8 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     ]) {
       const prod = prodBySlug.get(expectedSlug);
       expect(prod, `seeded ${expectedSlug}`).toBeDefined();
-      expect(prod?.customEmojiId).toMatch(/^\d{6,30}$/);
+      expect(prod?.customEmojiId).toBeNull();
     }
-
-    // Backfills null customEmojiId on existing rows without overwriting manual overrides
-    const apple = prodBySlug.get('apple-gift-card')!;
-    const pubg = prodBySlug.get('pubg-auto-top-up')!;
-    await productModel.updateOne({ _id: apple.id }, { $set: { customEmojiId: null } });
-    await productModel.updateOne({ _id: pubg.id }, { $set: { customEmojiId: '9999999999999999999' } });
-
-    const seed3 = await ctx.app.inject({
-      method: 'POST',
-      url: '/api/v1/catalog/seed',
-      headers: { cookie: managerCookie },
-    });
-    expect(seed3.statusCode).toBe(200);
-
-    const appleAfter = await productModel.findById(apple.id).lean();
-    const pubgAfter = await productModel.findById(pubg.id).lean();
-    expect(appleAfter?.customEmojiId).toBe('5219708621373324203');
-    expect(pubgAfter?.customEmojiId).toBe('9999999999999999999');
 
     // Verifies 4-step Game Top-Up hierarchy: Discover (game-top-up) -> Game (pubg-mobile-top-up) -> 5 Methods -> Packages
     const catsRes = await ctx.app.inject({

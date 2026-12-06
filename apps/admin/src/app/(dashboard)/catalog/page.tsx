@@ -5,7 +5,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Sprout, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CategoryModal, CategoryView, FulfillmentGroupOption } from '@/components/catalog/category-modal';
-import { CustomEmojiBadge } from '@/components/catalog/custom-emoji-badge';
 import { PackageModal, PackageView } from '@/components/catalog/package-modal';
 import { ProductModal, ProductView } from '@/components/catalog/product-modal';
 import { AccessDenied } from '@/components/ui/access-denied';
@@ -288,11 +287,7 @@ export default function CatalogPage() {
                       setSelectedProductId(null);
                     }}
                   >
-                    <CustomEmojiBadge
-                      customEmojiId={cat.customEmojiId}
-                      fallbackEmoji={cat.fallbackEmoji}
-                      size="sm"
-                    />
+                    <span className="shrink-0 leading-none">{cat.fallbackEmoji || '📦'}</span>
                     <span className="truncate">{cat.name}</span>
                   </button>
                   <span className="shrink-0 text-[10px] text-muted">{badgeCount}</span>
@@ -383,11 +378,7 @@ export default function CatalogPage() {
                         setSelectedProductId(null);
                       }}
                     >
-                      <CustomEmojiBadge
-                        customEmojiId={sub.customEmojiId}
-                        fallbackEmoji={sub.fallbackEmoji}
-                        size="sm"
-                      />
+                      <span className="shrink-0 leading-none">{sub.fallbackEmoji || '📦'}</span>
                       <span className="truncate">{sub.name}</span>
                     </button>
                     <span className="shrink-0 text-[10px] text-muted">{methodCount}</span>
@@ -471,11 +462,7 @@ export default function CatalogPage() {
                       onClick={() => setSelectedProductId(prod.id)}
                     >
                       <p className="flex items-center gap-1.5 text-xs font-medium text-ink">
-                        <CustomEmojiBadge
-                          customEmojiId={prod.customEmojiId}
-                          fallbackEmoji={prod.fallbackEmoji}
-                          size="sm"
-                        />
+                        <span className="shrink-0 leading-none">{prod.fallbackEmoji || '📦'}</span>
                         <span className="truncate">{prod.name}</span>
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1">
@@ -562,11 +549,7 @@ export default function CatalogPage() {
                     <TableRow key={pkg.id}>
                       <TableCell>
                         <p className="flex items-center gap-1.5 text-xs font-medium text-ink">
-                          <CustomEmojiBadge
-                            customEmojiId={pkg.customEmojiId}
-                            fallbackEmoji={pkg.fallbackEmoji}
-                            size="sm"
-                          />
+                          <span className="shrink-0 leading-none">{pkg.fallbackEmoji || '📦'}</span>
                           <span>{pkg.name}</span>
                         </p>
                         {pkg.regionLabel && (

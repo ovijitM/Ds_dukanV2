@@ -4,7 +4,6 @@ import { FulfillmentMode, Permission, StockItemStatus } from '@dsdukan/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Eye, KeyRound, Plus, ShieldOff, RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { CustomEmojiBadge } from '@/components/catalog/custom-emoji-badge';
 import { PackageView } from '@/components/catalog/package-modal';
 import { ProductView } from '@/components/catalog/product-modal';
 import { BulkUploadModal, BulkUploadResult } from '@/components/stock/bulk-upload-modal';
@@ -314,11 +313,7 @@ export default function StockPage() {
                     <TableCell className="text-xs text-slate-300">
                       {pkg ? (
                         <span className="inline-flex items-center gap-1.5">
-                          <CustomEmojiBadge
-                            customEmojiId={pkg.customEmojiId}
-                            fallbackEmoji={pkg.fallbackEmoji}
-                            size="sm"
-                          />
+                          <span className="shrink-0 leading-none">{pkg.fallbackEmoji || '📦'}</span>
                           <span>{pkg.name}</span>
                         </span>
                       ) : (

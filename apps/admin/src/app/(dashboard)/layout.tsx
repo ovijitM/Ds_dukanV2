@@ -27,7 +27,7 @@ const ROUTE_HEADERS: Array<{ prefix: string; title: string; subtitle: string }> 
   {
     prefix: '/catalog',
     title: 'Product Catalog & Pricing',
-    subtitle: 'Categories, custom Telegram emojis, FSM schemas, and USDT packages',
+    subtitle: 'Categories, games, top-up methods, FSM schemas, and USDT packages',
   },
   {
     prefix: '/staff',

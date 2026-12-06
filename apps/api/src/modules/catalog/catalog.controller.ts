@@ -24,10 +24,8 @@ import {
   Patch,
   Post,
   Query,
-  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { FastifyReply } from 'fastify';
 import { AuthenticatedStaff, CurrentStaff } from '../../common/auth/current-staff.decorator';
 import { JwtCookieAuthGuard } from '../../common/auth/jwt-cookie-auth.guard';
 import { PermissionsGuard } from '../../common/auth/permissions.guard';
@@ -37,7 +35,6 @@ import { CatalogSeedService } from './catalog-seed.service';
 import { CategoriesService, CategoryView } from './categories.service';
 import { PackagesService, PackageView } from './packages.service';
 import { ProductsService, ProductView } from './products.service';
-import { TelegramEmojiPackView, TelegramEmojiService } from './telegram-emoji.service';
 
 @Controller('catalog')
 @UseGuards(JwtCookieAuthGuard, PermissionsGuard)
@@ -47,7 +44,6 @@ export class CatalogController {
     private readonly productsService: ProductsService,
     private readonly packagesService: PackagesService,
     private readonly catalogSeedService: CatalogSeedService,
-    private readonly telegramEmojiService: TelegramEmojiService,
   ) {}
 
   private toActor(staff: AuthenticatedStaff) {
@@ -159,25 +155,6 @@ export class CatalogController {
     @Param('id') id: string,
   ): Promise<{ deleted: true; id: string }> {
     return this.packagesService.remove(id, this.toActor(staff));
-  }
-
-  @Get('emojis/pack')
-  @RequirePermissions(Permission.CATALOG_MANAGE)
-  async getEmojiPack(@Query('name') name?: string): Promise<TelegramEmojiPackView> {
-    return this.telegramEmojiService.getEmojiPack(name ?? '');
-  }
-
-  @Get('emojis/:customEmojiId/image')
-  @RequirePermissions(Permission.DASHBOARD_VIEW)
-  async getCustomEmojiImage(
-    @Param('customEmojiId') customEmojiId: string,
-    @Res() reply: FastifyReply,
-  ): Promise<void> {
-    const result = await this.telegramEmojiService.getCustomEmojiImage(customEmojiId);
-    reply
-      .header('Content-Type', result.contentType)
-      .header('Cache-Control', 'private, max-age=3600')
-      .send(result.bytes);
   }
 
   @Post('seed')

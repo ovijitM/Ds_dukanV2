@@ -18,9 +18,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, apiFetch } from '@/lib/api-client';
 import { CategoryView, FulfillmentGroupOption } from './category-modal';
-import { EmojiPreview } from './emoji-preview';
 import { InputSchemaBuilder } from './input-schema-builder';
-import { TelegramEmojiPicker } from './telegram-emoji-picker';
 
 export interface ProductView {
   id: string;
@@ -76,7 +74,6 @@ export function ProductModal({
   const [categoryId, setCategoryId] = useState('');
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
-  const [customEmojiId, setCustomEmojiId] = useState('');
   const [fallbackEmoji, setFallbackEmoji] = useState('🎯');
   const [description, setDescription] = useState('');
   const [productType, setProductType] = useState<ProductType>(ProductType.MANUAL_DIRECT);
@@ -100,7 +97,6 @@ export function ProductModal({
       setCategoryId(editing.categoryId);
       setName(editing.name);
       setSlug(editing.slug);
-      setCustomEmojiId(editing.customEmojiId ?? '');
       setFallbackEmoji(editing.fallbackEmoji);
       setDescription(editing.description);
       setProductType(editing.productType);
@@ -117,7 +113,6 @@ export function ProductModal({
       setCategoryId(defaultCategoryId || categories[0]?.id || '');
       setName('');
       setSlug('');
-      setCustomEmojiId('');
       setFallbackEmoji('🎯');
       setDescription('');
       setProductType(ProductType.MANUAL_DIRECT);
@@ -148,7 +143,7 @@ export function ProductModal({
       categoryId,
       name,
       slug,
-      customEmojiId: customEmojiId.trim() || null,
+      customEmojiId: null,
       fallbackEmoji,
       description,
       productType,
@@ -301,9 +296,9 @@ export function ProductModal({
             </div>
           </div>
 
-          <div>
+          <div className="sm:col-span-2">
             <label htmlFor="prod-fallback" className="mb-1 block text-xs font-medium text-ink">
-              Fallback emoji
+              Emoji
             </label>
             <Input
               id="prod-fallback"
@@ -311,34 +306,7 @@ export function ProductModal({
               onChange={(e) => setFallbackEmoji(e.target.value)}
             />
           </div>
-
-          <div>
-            <label htmlFor="prod-custom-emoji" className="mb-1 block text-xs font-medium text-ink">
-              Custom Emoji ID
-            </label>
-            <Input
-              id="prod-custom-emoji"
-              className="font-mono"
-              value={customEmojiId}
-              onChange={(e) => setCustomEmojiId(e.target.value)}
-            />
-          </div>
         </div>
-
-        <TelegramEmojiPicker
-          selectedCustomEmojiId={customEmojiId}
-          onSelect={(sel) => {
-            setCustomEmojiId(sel.customEmojiId);
-            setFallbackEmoji(sel.fallbackEmoji);
-          }}
-          onClear={() => setCustomEmojiId('')}
-        />
-
-        <EmojiPreview
-          customEmojiId={customEmojiId}
-          fallbackEmoji={fallbackEmoji}
-          label={name || 'Product'}
-        />
 
         <div>
           <label htmlFor="prod-desc" className="mb-1 block text-xs font-medium text-ink">

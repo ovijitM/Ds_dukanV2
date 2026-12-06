@@ -13,8 +13,6 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { ApiError, apiFetch } from '@/lib/api-client';
-import { EmojiPreview } from './emoji-preview';
-import { TelegramEmojiPicker } from './telegram-emoji-picker';
 
 export interface CategoryView {
   id: string;
@@ -60,7 +58,6 @@ export function CategoryModal({
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [parentId, setParentId] = useState('');
-  const [customEmojiId, setCustomEmojiId] = useState('');
   const [fallbackEmoji, setFallbackEmoji] = useState('🎮');
   const [sortOrder, setSortOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
@@ -74,7 +71,6 @@ export function CategoryModal({
       setName(editing.name);
       setSlug(editing.slug);
       setParentId(editing.parentId ?? '');
-      setCustomEmojiId(editing.customEmojiId ?? '');
       setFallbackEmoji(editing.fallbackEmoji);
       setSortOrder(editing.sortOrder);
       setIsActive(editing.isActive);
@@ -83,7 +79,6 @@ export function CategoryModal({
       setName('');
       setSlug('');
       setParentId(defaultParentId ?? '');
-      setCustomEmojiId('');
       setFallbackEmoji('🎮');
       setSortOrder(0);
       setIsActive(true);
@@ -99,7 +94,7 @@ export function CategoryModal({
       name,
       slug,
       parentId: parentId || null,
-      customEmojiId: customEmojiId.trim() || null,
+      customEmojiId: null,
       fallbackEmoji,
       sortOrder: Number(sortOrder) || 0,
       isActive,
@@ -215,9 +210,9 @@ export function CategoryModal({
             </Select>
           </div>
 
-          <div>
+          <div className="sm:col-span-2">
             <label htmlFor="cat-fallback" className="mb-1 block text-xs font-medium text-ink">
-              Fallback Unicode emoji
+              Emoji
             </label>
             <Input
               id="cat-fallback"
@@ -225,35 +220,7 @@ export function CategoryModal({
               onChange={(e) => setFallbackEmoji(e.target.value)}
             />
           </div>
-
-          <div>
-            <label htmlFor="cat-custom-emoji" className="mb-1 block text-xs font-medium text-ink">
-              Telegram Custom Emoji ID (optional)
-            </label>
-            <Input
-              id="cat-custom-emoji"
-              className="font-mono"
-              placeholder="e.g. 5368324170671202286"
-              value={customEmojiId}
-              onChange={(e) => setCustomEmojiId(e.target.value)}
-            />
-          </div>
         </div>
-
-        <TelegramEmojiPicker
-          selectedCustomEmojiId={customEmojiId}
-          onSelect={(sel) => {
-            setCustomEmojiId(sel.customEmojiId);
-            setFallbackEmoji(sel.fallbackEmoji);
-          }}
-          onClear={() => setCustomEmojiId('')}
-        />
-
-        <EmojiPreview
-          customEmojiId={customEmojiId}
-          fallbackEmoji={fallbackEmoji}
-          label={name || 'Category'}
-        />
 
         <div className="flex items-center justify-between rounded-xl border border-border bg-[#0B1120] px-3 py-2.5">
           <span className="text-xs font-medium text-ink">Category active</span>

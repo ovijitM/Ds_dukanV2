@@ -4,10 +4,6 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { toDecimal128 } from '../../common/db/decimal128.util';
 import { AuditActorMeta, AuditService } from '../audit/audit.service';
-import {
-  DEFAULT_CATEGORY_CUSTOM_EMOJI_IDS,
-  DEFAULT_PRODUCT_CUSTOM_EMOJI_IDS,
-} from './product-emoji-presets';
 import { Category, CategoryDocument } from './schemas/category.schema';
 import { Package, PackageDocument } from './schemas/package.schema';
 import { ApiProviderConfigDoc, Product, ProductDocument } from './schemas/product.schema';
@@ -728,7 +724,6 @@ export class CatalogSeedService {
 
     for (const cat of CATEGORIES) {
       const parentId = cat.parentSlug ? (categoryIdBySlug.get(cat.parentSlug) ?? null) : null;
-      const defaultCustomEmojiId = DEFAULT_CATEGORY_CUSTOM_EMOJI_IDS[cat.slug] ?? null;
       const doc = await this.categoryModel
         .findOneAndUpdate(
           { slug: cat.slug },
@@ -737,7 +732,7 @@ export class CatalogSeedService {
               parentId,
               name: cat.name,
               slug: cat.slug,
-              customEmojiId: defaultCustomEmojiId,
+              customEmojiId: null,
               fallbackEmoji: cat.fallbackEmoji,
               sortOrder: cat.sortOrder,
               isActive: true,
@@ -748,8 +743,8 @@ export class CatalogSeedService {
         .exec();
 
       const patch: Record<string, unknown> = {};
-      if (defaultCustomEmojiId && !doc.customEmojiId) {
-        patch.customEmojiId = defaultCustomEmojiId;
+      if (doc.customEmojiId) {
+        patch.customEmojiId = null;
       }
       if (parentId && !doc.parentId) {
         patch.parentId = parentId;
@@ -764,7 +759,6 @@ export class CatalogSeedService {
     for (let i = 0; i < PRODUCTS.length; i += 1) {
       const prod = PRODUCTS[i];
       const categoryId = categoryIdBySlug.get(prod.categorySlug)!;
-      const defaultProductEmojiId = DEFAULT_PRODUCT_CUSTOM_EMOJI_IDS[prod.slug] ?? null;
       const prodDoc = await this.productModel
         .findOneAndUpdate(
           { slug: prod.slug },
@@ -773,7 +767,7 @@ export class CatalogSeedService {
               categoryId,
               name: prod.name,
               slug: prod.slug,
-              customEmojiId: defaultProductEmojiId,
+              customEmojiId: null,
               fallbackEmoji: prod.fallbackEmoji,
               description: '',
               productType: prod.productType,
@@ -791,8 +785,8 @@ export class CatalogSeedService {
         .exec();
 
       const prodPatch: Record<string, unknown> = {};
-      if (defaultProductEmojiId && !prodDoc.customEmojiId) {
-        prodPatch.customEmojiId = defaultProductEmojiId;
+      if (prodDoc.customEmojiId) {
+        prodPatch.customEmojiId = null;
       }
       // Migrate existing seeded products off retired flat legacy categories into their new 4-step sub-category
       if (prodDoc.categoryId && legacyCategoryIds.has(prodDoc.categoryId.toString())) {
@@ -815,7 +809,7 @@ export class CatalogSeedService {
               $setOnInsert: {
                 productId: prodDoc._id,
                 name: pkg.name,
-                customEmojiId: defaultProductEmojiId,
+                customEmojiId: null,
                 fallbackEmoji: prod.fallbackEmoji,
                 price: toDecimal128(pkg.price),
                 costPrice: toDecimal128(pkg.costPrice),
@@ -835,19 +829,9 @@ export class CatalogSeedService {
           )
           .exec();
 
-        if (defaultProductEmojiId && !pkgDoc.customEmojiId) {
+        if (pkgDoc.customEmojiId) {
           await this.packageModel
-            .updateOne(
-              {
-                _id: pkgDoc._id,
-                $or: [
-                  { customEmojiId: null },
-                  { customEmojiId: '' },
-                  { customEmojiId: { $exists: false } },
-                ],
-              },
-              { $set: { customEmojiId: defaultProductEmojiId } },
-            )
+            .updateOne({ _id: pkgDoc._id }, { $set: { customEmojiId: null } })
             .exec();
         }
         pkgTotal += 1;
