@@ -156,14 +156,14 @@ export default function CatalogPage() {
     }
   }, [subCategories, selectedSubCatId]);
 
-  const activeMethodCategoryId = subCategories.length > 0 ? selectedSubCatId : selectedRootId;
+  const activeVariantCategoryId = subCategories.length > 0 ? selectedSubCatId : selectedRootId;
 
   const filteredProducts = useMemo(() => {
-    if (!activeMethodCategoryId) return [];
+    if (!activeVariantCategoryId) return [];
     return products
-      .filter((p) => p.categoryId === activeMethodCategoryId)
+      .filter((p) => p.categoryId === activeVariantCategoryId)
       .sort((a, b) => a.sortOrder - b.sortOrder);
-  }, [products, activeMethodCategoryId]);
+  }, [products, activeVariantCategoryId]);
 
   const selectedProduct = useMemo(
     () => products.find((p) => p.id === selectedProductId) ?? null,
@@ -196,7 +196,7 @@ export default function CatalogPage() {
         <div>
           <h1 className="text-xl font-semibold text-ink">Product catalog</h1>
           <p className="mt-1 text-sm text-muted">
-            4-step catalog hierarchy: Discover → Games / Sub-Categories → Methods / Products → USDT
+            4-step catalog hierarchy: Discover → Games / Sub-Categories → Variants → USDT
             Packages.
           </p>
         </div>
@@ -229,7 +229,7 @@ export default function CatalogPage() {
               }}
             >
               <Plus className="h-4 w-4" />
-              New method / product
+              New variant
             </Button>
           </div>
         )}
@@ -359,7 +359,7 @@ export default function CatalogPage() {
               </div>
             ) : (
               subCategories.map((sub) => {
-                const methodCount = productCountByCat.get(sub.id) ?? 0;
+                const variantCount = productCountByCat.get(sub.id) ?? 0;
                 return (
                   <div
                     key={sub.id}
@@ -381,7 +381,7 @@ export default function CatalogPage() {
                       <span className="shrink-0 leading-none">{sub.fallbackEmoji || '📦'}</span>
                       <span className="truncate">{sub.name}</span>
                     </button>
-                    <span className="shrink-0 text-[10px] text-muted">{methodCount}</span>
+                    <span className="shrink-0 text-[10px] text-muted">{variantCount}</span>
                     {canManage && (
                       <div className="flex shrink-0 items-center">
                         <button
@@ -413,13 +413,13 @@ export default function CatalogPage() {
           </CardContent>
         </Card>
 
-        {/* Step 3: Methods / Products */}
+        {/* Step 3: Variants */}
         <Card className="xl:col-span-3">
           <CardHeader className="flex flex-row items-center justify-between gap-2 px-3.5 py-3">
             <CardTitle className="truncate text-xs font-semibold uppercase tracking-wide text-slate-300">
-              3. Methods ({filteredProducts.length})
+              3. Variants ({filteredProducts.length})
             </CardTitle>
-            {canManage && activeMethodCategoryId && (
+            {canManage && activeVariantCategoryId && (
               <Button
                 size="sm"
                 variant="outline"
@@ -435,13 +435,13 @@ export default function CatalogPage() {
             )}
           </CardHeader>
           <CardContent className="space-y-2 p-2.5">
-            {!activeMethodCategoryId ? (
+            {!activeVariantCategoryId ? (
               <p className="p-3 text-xs text-muted">
-                Select a game or section on the left to view its methods/products.
+                Select a game or section on the left to view its variants.
               </p>
             ) : filteredProducts.length === 0 ? (
               <p className="p-3 text-xs text-muted">
-                No methods under{' '}
+                No variants under{' '}
                 <strong>{selectedSubCat?.name ?? selectedRoot?.name ?? 'this section'}</strong> yet.
               </p>
             ) : (
@@ -529,7 +529,7 @@ export default function CatalogPage() {
           <CardContent className="p-0">
             {!selectedProduct ? (
               <p className="p-5 text-xs text-muted">
-                Choose a method/product in Step 3 to view or configure its USDT packages.
+                Choose a variant in Step 3 to view or configure its USDT packages.
               </p>
             ) : packagesQuery.isLoading ? (
               <p className="p-5 text-xs text-muted">Loading packages...</p>
@@ -612,7 +612,7 @@ export default function CatalogPage() {
         onOpenChange={setProdModalOpen}
         categories={categories}
         fulfillmentGroups={fulfillmentGroupsQuery.data?.items ?? []}
-        defaultCategoryId={activeMethodCategoryId ?? undefined}
+        defaultCategoryId={activeVariantCategoryId ?? undefined}
         editing={editingProduct}
         onSaved={() => void queryClient.invalidateQueries({ queryKey: ['catalog'] })}
       />

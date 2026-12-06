@@ -719,9 +719,9 @@ async function showCategoryPage(
   const itemLines = pageEntries.map((entry) => {
     const tag = renderEmojiTag(entry.item.customEmojiId, entry.item.fallbackEmoji);
     if (entry.kind === 'category') {
-      const methodCount = activeProductCountByCategory.get(entry.item.id) ?? 0;
+      const variantCount = activeProductCountByCategory.get(entry.item.id) ?? 0;
       const suffix =
-        methodCount > 0 ? ` <i>(${methodCount} method${methodCount === 1 ? '' : 's'})</i>` : '';
+        variantCount > 0 ? ` <i>(${variantCount} variant${variantCount === 1 ? '' : 's'})</i>` : '';
       return `${tag} <b>${escapeHtml(entry.item.name)}</b>${suffix}`;
     }
     const pkgCount = activePackageCountByProduct.get(entry.item.id) ?? 0;

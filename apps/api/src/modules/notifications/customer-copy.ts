@@ -78,7 +78,7 @@ export const CUSTOMER_COPY = {
     const prompt = params.onlySubCategories
       ? 'Select a game below:'
       : params.parentName
-        ? 'Select a method below:'
+        ? 'Select a variant below:'
         : params.hasChildren
           ? 'Select a subcategory or product:'
           : 'Select a product:';
