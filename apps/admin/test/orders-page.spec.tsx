@@ -222,7 +222,7 @@ describe('/orders Console & Partial Refund Modal', () => {
     const orderCodeEl = await screen.findByText('ORD-20261204-0001');
     expect(orderCodeEl).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Details/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Details/i }));
 
     expect(await screen.findByText('GATE••••DE-1')).toBeInTheDocument();
     expect(screen.getByText('GATE••••DE-2')).toBeInTheDocument();
@@ -311,7 +311,7 @@ describe('/orders Console & Partial Refund Modal', () => {
     renderOrdersPage(StaffRole.OPERATOR);
 
     await screen.findByText('ORD-20261204-0002');
-    fireEvent.click(screen.getByRole('button', { name: /Details/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Details/i }));
     await screen.findByText('Operator flagged suspicious chargeback risk');
 
     expect(screen.getByRole('button', { name: /Refund Order/i })).toBeInTheDocument();
@@ -324,7 +324,7 @@ describe('/orders Console & Partial Refund Modal', () => {
     renderOrdersPage(StaffRole.FINANCE);
 
     await screen.findByText('ORD-20261204-0002');
-    fireEvent.click(screen.getByRole('button', { name: /Details/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Details/i }));
 
     const rejectBtn = await screen.findByRole('button', { name: /Reject Without Refund/i });
     expect(rejectBtn).toBeInTheDocument();
@@ -374,7 +374,7 @@ describe('/orders Console & Partial Refund Modal', () => {
     renderOrdersPage(StaffRole.FINANCE);
 
     await screen.findByText('ORD-20261204-0001');
-    fireEvent.click(screen.getByRole('button', { name: /Details/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Details/i }));
 
     expect(
       await screen.findByRole('dialog', { name: /Order fulfillment details/i }),
@@ -403,6 +403,143 @@ describe('/orders Console & Partial Refund Modal', () => {
       expect(
         screen.queryByRole('dialog', { name: /Order fulfillment details/i }),
       ).not.toBeInTheDocument();
+    });
+  });
+
+  it('filters by Order Bot dropdown, renders Phase 4 telemetry + Refund button on open manual order, and submits Manual Complete & Force Reassign modals', async () => {
+    const ORDER_BOT_ID = '507f1f77bcf86cd799439081';
+    const GROUP_ID = '507f1f77bcf86cd799439082';
+    const MANUAL_ORDER_ID = '507f1f77bcf86cd799439039';
+    const TARGET_STAFF_ID = '507f1f77bcf86cd799439077';
+
+    const manualSummary = {
+      ...baseOrderCompleted,
+      id: MANUAL_ORDER_ID,
+      orderCode: 'ORD-20261206-M001',
+      quantity: 1,
+      unitPrice: '15.0000',
+      totalAmount: '15.0000',
+      fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+      status: OrderStatus.IN_PROGRESS_MANUAL,
+      assignedOrderBotId: ORDER_BOT_ID,
+      assignedGroupId: GROUP_ID,
+      claimedByOperatorTelegramId: '777000111',
+      claimedAt: '2026-12-06T12:01:00.000Z',
+    };
+    const manualDetail = {
+      ...manualSummary,
+      customerInputsPlain: { player_id: '55112233' },
+      hasSensitiveInputs: true,
+      awaitingCustomerInfo: true,
+      customerInfoRequestedAt: '2026-12-06T12:02:00.000Z',
+      customerInfoPromptType: 'OTP',
+      slaPausedDurationMs: 125_000,
+      slaWarnedAt: null,
+      externalApiRef: 'pubg_mock-REF99',
+      statusTimeline: [],
+      stockItems: [],
+    };
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/order-bots')) {
+        return new Response(
+          JSON.stringify({
+            items: [{ id: ORDER_BOT_ID, name: 'PUBG Manual Bot', botUsername: 'pubg_man_bot' }],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/orders/assignable-staff')) {
+        return new Response(
+          JSON.stringify([{ id: TARGET_STAFF_ID, name: 'Operator Two', role: StaffRole.OPERATOR }]),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes(`/orders/${MANUAL_ORDER_ID}/reassign`) && init?.method === 'POST') {
+        return new Response(JSON.stringify(manualDetail), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes(`/orders/${MANUAL_ORDER_ID}/complete`) && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({ ...manualDetail, status: OrderStatus.COMPLETED }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes(`/orders/${MANUAL_ORDER_ID}`)) {
+        return new Response(JSON.stringify(manualDetail), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/orders')) {
+        return new Response(
+          JSON.stringify({ items: [manualSummary], total: 1, page: 1, limit: 20 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderOrdersPage(StaffRole.MANAGER);
+
+    await screen.findByText('ORD-20261206-M001');
+    const botSelect = await screen.findByLabelText(/Filter by assigned Order Bot/i);
+    await screen.findByRole('option', { name: /PUBG Manual Bot/i });
+    fireEvent.change(botSelect, { target: { value: ORDER_BOT_ID } });
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([u]) => String(u).includes(`assignedOrderBotId=${ORDER_BOT_ID}`)),
+      ).toBe(true);
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Details/i }));
+    expect(await screen.findByText('pubg_mock-REF99')).toBeInTheDocument();
+    expect(screen.getByText('2m 5s')).toBeInTheDocument();
+    expect(screen.getByText(/Awaiting customer info \(OTP\)/i)).toBeInTheDocument();
+    // Refund Order button is now available for open IN_PROGRESS_MANUAL orders
+    expect(screen.getByRole('button', { name: /Refund Order/i })).toBeInTheDocument();
+
+    // Open Force Reassign modal and submit
+    fireEvent.click(screen.getByRole('button', { name: /Force Reassign/i }));
+    const targetSelect = await screen.findByLabelText(/Target operator/i);
+    await screen.findByRole('option', { name: /Operator Two/i });
+    fireEvent.change(targetSelect, { target: { value: TARGET_STAFF_ID } });
+    fireEvent.change(screen.getByLabelText(/Reassignment reason/i), {
+      target: { value: 'Shift handover' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Reassign/i }));
+
+    await waitFor(() => {
+      const reassignCall = fetchMock.mock.calls.find(
+        ([u, i]) => String(u).includes(`/orders/${MANUAL_ORDER_ID}/reassign`) && i?.method === 'POST',
+      );
+      expect(reassignCall).toBeDefined();
+      expect(JSON.parse(String(reassignCall?.[1]?.body))).toEqual({
+        targetStaffId: TARGET_STAFF_ID,
+        reason: 'Shift handover',
+      });
+    });
+
+    // Open Manual Complete modal and submit
+    fireEvent.click(screen.getByRole('button', { name: /Manual Complete/i }));
+    fireEvent.change(await screen.findByLabelText(/Delivered reference/i), {
+      target: { value: 'Top-up ref #8841' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Completion/i }));
+
+    await waitFor(() => {
+      const completeCall = fetchMock.mock.calls.find(
+        ([u, i]) => String(u).includes(`/orders/${MANUAL_ORDER_ID}/complete`) && i?.method === 'POST',
+      );
+      expect(completeCall).toBeDefined();
+      expect(JSON.parse(String(completeCall?.[1]?.body))).toEqual({
+        deliveredNote: 'Top-up ref #8841',
+        note: 'Manual fulfillment completed',
+      });
     });
   });
 });

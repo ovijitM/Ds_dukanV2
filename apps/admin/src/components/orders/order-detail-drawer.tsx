@@ -7,13 +7,21 @@ import {
   OrderStatus,
   StockItemStatus,
 } from '@dsdukan/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Ban, Clock, KeyRound, RotateCcw, ShieldAlert, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+  Clock,
+  KeyRound,
+  Repeat2,
+  RotateCcw,
+  ShieldAlert,
+  X,
+} from 'lucide-react';
+import { useEffect } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -138,6 +146,9 @@ function stockStatusBadgeVariant(
 }
 
 const REFUNDABLE_STATUSES = new Set<OrderStatus>([
+  OrderStatus.PROCESSING_API,
+  OrderStatus.QUEUED_MANUAL,
+  OrderStatus.IN_PROGRESS_MANUAL,
   OrderStatus.COMPLETED,
   OrderStatus.PARTIALLY_REFUNDED,
   OrderStatus.FAILED_PENDING_REFUND,
@@ -160,6 +171,15 @@ export function isOrderRejectableWithoutRefund(order: OrderSummaryView): boolean
   return !NON_REJECTABLE_STATUSES.has(order.status);
 }
 
+function formatPausedMs(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '0s';
+  const secs = Math.round(ms / 1000);
+  if (secs < 60) return `${secs}s`;
+  const mins = Math.floor(secs / 60);
+  const rem = secs % 60;
+  return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
+}
+
 interface OrderDetailDrawerProps {
   orderId: string | null;
   escapeDisabled?: boolean;
@@ -170,6 +190,8 @@ interface OrderDetailDrawerProps {
   canRejectNoRefund: boolean;
   onOpenRefund: (order: OrderDetailView) => void;
   onOpenReject: (order: OrderDetailView) => void;
+  onOpenManualComplete: (order: OrderDetailView) => void;
+  onOpenReassign: (order: OrderDetailView) => void;
 }
 
 export function OrderDetailDrawer({
@@ -182,13 +204,9 @@ export function OrderDetailDrawer({
   canRejectNoRefund,
   onOpenRefund,
   onOpenReject,
+  onOpenManualComplete,
+  onOpenReassign,
 }: OrderDetailDrawerProps) {
-  const queryClient = useQueryClient();
-  const [deliveredNote, setDeliveredNote] = useState('');
-  const [completionNote, setCompletionNote] = useState('Manual fulfillment completed');
-  const [targetStaffId, setTargetStaffId] = useState('');
-  const [reassignReason, setReassignReason] = useState('');
-  const [actionMessage, setActionMessage] = useState('');
   useEffect(() => {
     if (!orderId || escapeDisabled) return;
     const onKey = (e: KeyboardEvent) => {
@@ -205,16 +223,13 @@ export function OrderDetailDrawer({
   });
 
   const order = detailQuery.data;
-  const staffQuery = useQuery({
-    queryKey: ['assignable-staff'],
-    enabled: Boolean(order && canReassignManual && order.fulfillmentMode === FulfillmentMode.MANUAL_GROUP),
-    queryFn: () => apiFetch<Array<{id:string;name:string;role:string}>>('/orders/assignable-staff'),
-  });
-  const manualAction = useMutation({
-    mutationFn: ({path, body}: {path:string;body:object}) => apiFetch<OrderDetailView>(path,{method:'POST',body:JSON.stringify(body)}),
-    onSuccess: (updated) => {setActionMessage('Order action saved.'); queryClient.setQueryData(['order-detail',orderId],updated); void queryClient.invalidateQueries({queryKey:['orders']});},
-    onError: () => setActionMessage('Order action failed. Refresh and try again.'),
-  });
+  const isOpenManual = Boolean(
+    order &&
+      order.fulfillmentMode === FulfillmentMode.MANUAL_GROUP &&
+      [OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL].includes(order.status),
+  );
+  const showCompleteButton = Boolean(isOpenManual && canCompleteManual);
+  const showReassignButton = Boolean(isOpenManual && canReassignManual);
   const showRefundButton = Boolean(order && canRefund && isOrderRefundable(order));
   const showRejectButton = Boolean(
     order && canRejectNoRefund && isOrderRejectableWithoutRefund(order),
@@ -260,6 +275,18 @@ export function OrderDetailDrawer({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {showCompleteButton && order && (
+              <Button size="sm" onClick={() => onOpenManualComplete(order)}>
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Manual Complete
+              </Button>
+            )}
+            {showReassignButton && order && (
+              <Button size="sm" variant="outline" onClick={() => onOpenReassign(order)}>
+                <Repeat2 className="h-3.5 w-3.5" />
+                Force Reassign
+              </Button>
+            )}
             {showRefundButton && order && (
               <Button size="sm" onClick={() => onOpenRefund(order)}>
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -304,12 +331,80 @@ export function OrderDetailDrawer({
                 </div>
               )}
 
-              {(canCompleteManual || canReassignManual) && order.fulfillmentMode === FulfillmentMode.MANUAL_GROUP && [OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL].includes(order.status) && <section className="space-y-3 rounded-xl border border-border bg-[#0B1120] p-4">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-ink">Manual fulfillment controls</h4>
-                {actionMessage && <p role="status" className="text-xs text-muted">{actionMessage}</p>}
-                {canCompleteManual && <div className="grid gap-2 sm:grid-cols-2"><Input aria-label="Delivered note" placeholder="Delivery reference or note (optional)" value={deliveredNote} onChange={(e)=>setDeliveredNote(e.target.value)} /><Input aria-label="Completion audit note" placeholder="Completion reason" value={completionNote} onChange={(e)=>setCompletionNote(e.target.value)} /><Button size="sm" disabled={manualAction.isPending || completionNote.trim().length < 3} onClick={()=>manualAction.mutate({path:`/orders/${order.id}/complete`,body:{deliveredNote,note:completionNote}})}>Mark complete</Button></div>}
-                {canReassignManual && <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"><Select aria-label="Reassign to staff" value={targetStaffId} onChange={(e)=>setTargetStaffId(e.target.value)}><option value="">Select eligible staff</option>{(staffQuery.data ?? []).map((staff)=><option key={staff.id} value={staff.id}>{staff.name} · {staff.role}</option>)}</Select><Input aria-label="Reassignment reason" placeholder="Reason for reassignment" value={reassignReason} onChange={(e)=>setReassignReason(e.target.value)} /><Button size="sm" variant="outline" disabled={manualAction.isPending || !targetStaffId || reassignReason.trim().length < 3} onClick={()=>manualAction.mutate({path:`/orders/${order.id}/reassign`,body:{targetStaffId,reason:reassignReason}})}>Reassign</Button></div>}
-              </section>}
+              {(order.fulfillmentMode === FulfillmentMode.MANUAL_GROUP ||
+                order.fulfillmentMode === FulfillmentMode.AUTO_API ||
+                order.externalApiRef ||
+                order.assignedOrderBotId ||
+                order.assignedGroupId) && (
+                <section className="space-y-3 rounded-xl border border-border bg-[#0B1120] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-ink">
+                      Fulfillment & SLA telemetry
+                    </h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {order.awaitingCustomerInfo && (
+                        <Badge variant="warning">
+                          Awaiting customer info
+                          {order.customerInfoPromptType
+                            ? ` (${order.customerInfoPromptType})`
+                            : ''}
+                        </Badge>
+                      )}
+                      {order.slaWarnedAt && (
+                        <Badge variant="danger">
+                          SLA warned {new Date(order.slaWarnedAt).toLocaleTimeString()}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+
+                  <dl className="grid gap-2 text-xs sm:grid-cols-2">
+                    {order.externalApiRef && (
+                      <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                        <dt className="text-[11px] text-muted">External API Ref</dt>
+                        <dd className="mt-0.5 break-all font-mono text-ink">
+                          {order.externalApiRef}
+                        </dd>
+                      </div>
+                    )}
+                    {order.assignedOrderBotId && (
+                      <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                        <dt className="text-[11px] text-muted">Assigned Order Bot</dt>
+                        <dd className="mt-0.5 break-all font-mono text-ink">
+                          {order.assignedOrderBotId}
+                        </dd>
+                      </div>
+                    )}
+                    {order.assignedGroupId && (
+                      <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                        <dt className="text-[11px] text-muted">Assigned Fulfillment Group</dt>
+                        <dd className="mt-0.5 break-all font-mono text-ink">
+                          {order.assignedGroupId}
+                        </dd>
+                      </div>
+                    )}
+                    {order.claimedByOperatorTelegramId && (
+                      <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                        <dt className="text-[11px] text-muted">Claimed By Operator TG</dt>
+                        <dd className="mt-0.5 font-mono text-ink">
+                          {order.claimedByOperatorTelegramId}
+                          {order.claimedAt
+                            ? ` · ${new Date(order.claimedAt).toLocaleTimeString()}`
+                            : ''}
+                        </dd>
+                      </div>
+                    )}
+                    {order.fulfillmentMode === FulfillmentMode.MANUAL_GROUP && (
+                      <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                        <dt className="text-[11px] text-muted">SLA Paused Duration</dt>
+                        <dd className="mt-0.5 font-mono tabular-nums text-ink">
+                          {formatPausedMs(order.slaPausedDurationMs)}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+              )}
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">

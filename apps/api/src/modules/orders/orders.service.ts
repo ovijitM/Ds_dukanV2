@@ -455,6 +455,7 @@ export class OrdersService {
       refundedQuantity: doc.refundedQuantity,
       fulfillmentMode: doc.fulfillmentMode,
       status: doc.status,
+      awaitingCustomerInfo: Boolean(doc.awaitingCustomerInfo),
       customerInputsPlain: (doc.customerInputsPlain ?? {}) as Record<string, string>,
       hasSensitiveInputs: Boolean(doc.customerInputsEncrypted),
       customerInputsPurgedAt: doc.customerInputsPurgedAt ?? null,

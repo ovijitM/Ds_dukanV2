@@ -4,6 +4,7 @@ import { compareUsdt, FulfillmentMode, OrderStatus, Permission, StaffRole } from
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Search } from 'lucide-react';
 import { useState } from 'react';
+import { ManualCompleteModal } from '@/components/orders/manual-complete-modal';
 import {
   fulfillmentModeBadgeVariant,
   OrderDetailDrawer,
@@ -11,6 +12,7 @@ import {
   orderStatusBadgeVariant,
   OrderSummaryView,
 } from '@/components/orders/order-detail-drawer';
+import { ReassignOrderModal } from '@/components/orders/reassign-order-modal';
 import { RefundOrderModal } from '@/components/orders/refund-order-modal';
 import { RejectOrderModal } from '@/components/orders/reject-order-modal';
 import { AccessDenied } from '@/components/ui/access-denied';
@@ -50,6 +52,8 @@ export default function OrdersPage() {
   const canRefund = can(Permission.ORDERS_REFUND);
   const canCompleteManual = can(Permission.ORDERS_FULFILL_MANUAL);
   const canReassignManual = can(Permission.ORDERS_FORCE_REASSIGN);
+  const canListOrderBots =
+    can(Permission.ORDER_BOTS_MANAGE) || can(Permission.FULFILLMENT_GROUPS_MANAGE);
   const canRejectNoRefund = Boolean(
     canRefund && role !== null && REJECT_NO_REFUND_ROLES.has(role),
   );
@@ -64,6 +68,8 @@ export default function OrdersPage() {
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
   const [refundTarget, setRefundTarget] = useState<OrderDetailView | null>(null);
   const [rejectTarget, setRejectTarget] = useState<OrderDetailView | null>(null);
+  const [completeTarget, setCompleteTarget] = useState<OrderDetailView | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<OrderDetailView | null>(null);
 
   const queryParams = new URLSearchParams({
     page: String(page),
@@ -78,6 +84,14 @@ export default function OrdersPage() {
     queryKey: ['orders', search, statusFilter, modeFilter, assignedBotFilter, page],
     enabled: allowed,
     queryFn: () => apiFetch<OrdersPageResponse>(`/orders?${queryParams.toString()}`),
+  });
+
+  const orderBotsQuery = useQuery({
+    queryKey: ['order-bots-filter'],
+    enabled: allowed && canListOrderBots,
+    queryFn: () =>
+      apiFetch<{ items: Array<{ id: string; name: string; botUsername: string }> }>('/order-bots')
+        .catch(() => ({ items: [] })),
   });
 
   if (!allowed) {
@@ -162,7 +176,21 @@ export default function OrdersPage() {
             </Select>
           </div>
           <div className="md:col-span-3">
-            <Input aria-label="Filter by assigned Order Bot ID" placeholder="Assigned Order Bot ID" value={assignedBotFilter} onChange={(e)=>{setAssignedBotFilter(e.target.value);setPage(1);}} />
+            <Select
+              aria-label="Filter by assigned Order Bot"
+              value={assignedBotFilter}
+              onChange={(e) => {
+                setAssignedBotFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All Order Bots</option>
+              {(orderBotsQuery.data?.items ?? []).map((bot) => (
+                <option key={bot.id} value={bot.id}>
+                  {bot.name} (@{bot.botUsername})
+                </option>
+              ))}
+            </Select>
           </div>
         </div>
       </Card>
@@ -300,7 +328,7 @@ export default function OrdersPage() {
 
       <OrderDetailDrawer
         orderId={detailOrderId}
-        escapeDisabled={Boolean(refundTarget || rejectTarget)}
+        escapeDisabled={Boolean(refundTarget || rejectTarget || completeTarget || reassignTarget)}
         onClose={() => setDetailOrderId(null)}
         canRefund={canRefund}
         canCompleteManual={canCompleteManual}
@@ -308,6 +336,26 @@ export default function OrdersPage() {
         canRejectNoRefund={canRejectNoRefund}
         onOpenRefund={(order) => setRefundTarget(order)}
         onOpenReject={(order) => setRejectTarget(order)}
+        onOpenManualComplete={(order) => setCompleteTarget(order)}
+        onOpenReassign={(order) => setReassignTarget(order)}
+      />
+
+      <ManualCompleteModal
+        open={Boolean(completeTarget)}
+        onOpenChange={(open) => {
+          if (!open) setCompleteTarget(null);
+        }}
+        order={completeTarget}
+        onCompleted={() => invalidateOrderData(completeTarget?.id)}
+      />
+
+      <ReassignOrderModal
+        open={Boolean(reassignTarget)}
+        onOpenChange={(open) => {
+          if (!open) setReassignTarget(null);
+        }}
+        order={reassignTarget}
+        onReassigned={() => invalidateOrderData(reassignTarget?.id)}
       />
 
       <RefundOrderModal

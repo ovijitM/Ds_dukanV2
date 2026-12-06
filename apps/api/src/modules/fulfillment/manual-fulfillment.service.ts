@@ -5,12 +5,14 @@ import {
   StaffRole,
   compareUsdt,
 } from '@dsdukan/shared';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { InlineKeyboard, GrammyError } from 'grammy';
+import Redis from 'ioredis';
 import { Model } from 'mongoose';
 import { AesGcmService } from '../../common/crypto/aes-gcm.service';
 import { fromDecimal128 } from '../../common/db/decimal128.util';
+import { REDIS_CLIENT } from '../../common/redis/redis.module';
 import { AuditActorMeta, AuditService } from '../audit/audit.service';
 import { FulfillmentGroupsService } from '../bots/order-bots/fulfillment-groups.service';
 import { OrderBotRegistryService } from '../bots/order-bots/order-bot-registry.service';
@@ -47,6 +49,7 @@ export class ManualFulfillmentService {
     private readonly queue: FulfillmentQueueService,
     private readonly audit: AuditService,
     private readonly aes: AesGcmService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
   async dispatchManualOrder(orderId: string): Promise<void> {
@@ -68,27 +71,35 @@ export class ManualFulfillmentService {
       { _id: order._id, status: OrderStatus.QUEUED_MANUAL },
       { $set: { groupMessageId: message.message_id } },
     ).exec();
-    const options = await this.settings.getSettings();
-    await this.queue.enqueueManualSlaWarning(order.id, options.manualSlaMinutes * 60_000);
   }
 
   async handleClaimCallback(botId: string, staffTgId: string, actorLabel: string, orderId: string): Promise<ManualActionResult> {
     const staff = await this.staff.findActiveByTelegramUserId(staffTgId);
     if (!staff || !WHITELISTED_ROLES.has(staff.role)) return { ok: false, alert: 'This Telegram account is not authorized.' };
+    const claimedAt = new Date();
     const order = await this.orderModel.findOneAndUpdate(
       { _id: orderId, assignedOrderBotId: botId, status: OrderStatus.QUEUED_MANUAL, claimedByOperatorTelegramId: null },
       {
-        $set: { status: OrderStatus.IN_PROGRESS_MANUAL, claimedByOperatorTelegramId: staffTgId, claimedByStaffId: staff.id, claimedAt: new Date(), slaPausedDurationMs: 0 },
-        $push: { statusTimeline: { status: OrderStatus.IN_PROGRESS_MANUAL, actor: `staff:${staff.id}`, note: 'Claimed from Order Bot group', at: new Date() } },
+        $set: { status: OrderStatus.IN_PROGRESS_MANUAL, claimedByOperatorTelegramId: staffTgId, claimedByStaffId: staff.id, claimedAt, slaPausedDurationMs: 0 },
+        $push: { statusTimeline: { status: OrderStatus.IN_PROGRESS_MANUAL, actor: `staff:${staff.id}`, note: 'Claimed from Order Bot group', at: claimedAt } },
       },
       { new: true },
     ).exec();
     if (!order) return { ok: false, alert: 'Order is already claimed or belongs to another Order Bot.' };
-    await this.refreshGroupCard(order, `🔒 Claimed by ${escapeHtml(actorLabel)}`);
+    const options = await this.settings.getSettings();
+    await this.queue.enqueueManualSlaWarning(order.id, options.manualSlaMinutes * 60_000, claimedAt.getTime());
     const credentials = this.getSensitiveInputs(order);
-    if (!credentials) return { ok: true, alert: 'Order claimed. No private credentials were submitted.' };
+    if (!credentials) {
+      await this.refreshGroupCard(order, `🔒 Claimed by ${escapeHtml(actorLabel)}`);
+      return { ok: true, alert: 'Order claimed. No private credentials were submitted.' };
+    }
     const sent = await this.sendCredentials(order, staffTgId, credentials);
-    return sent.ok ? { ok: true, alert: 'Order claimed. Credentials sent privately.' } : sent;
+    if (sent.ok) {
+      await this.refreshGroupCard(order, `🔒 Claimed by ${escapeHtml(actorLabel)}`);
+      return { ok: true, alert: 'Order claimed. Credentials sent privately.' };
+    }
+    await this.refreshGroupCard(order, `🔒 Claimed by ${escapeHtml(actorLabel)} — open Order Bot DM for credentials`, sent.deepLink);
+    return sent;
   }
 
   async handleCredentialDeepLinkStart(botId: string, userTgId: string, orderId: string): Promise<{ ok: boolean; html?: string; alert?: string }> {
@@ -137,16 +148,83 @@ export class ManualFulfillmentService {
     order.slaPausedDurationMs += Math.max(0, now.getTime() - requestedAt.getTime());
     order.customerInfoRequestedAt = null;
     await order.save();
-    const runtime = this.registry.getRuntimeBot(order.assignedOrderBotId?.toString() ?? '');
-    if (runtime && order.claimedByOperatorTelegramId) {
-      await runtime.bot.api.sendMessage(order.claimedByOperatorTelegramId, `📩 Customer replied to order ${order.orderCode}:\n<code>${escapeHtml(replyText.trim())}</code>`, { parse_mode: 'HTML' });
+    if (order.assignedOrderBotId && order.claimedByOperatorTelegramId) {
+      await this.notifications.enqueueBotMessage({
+        botId: order.assignedOrderBotId.toString(),
+        chatId: order.claimedByOperatorTelegramId,
+        html: `📩 Customer replied to order <b>${escapeHtml(order.orderCode)}</b>:\n<code>${escapeHtml(replyText.trim())}</code>`,
+        jobId: `ord_info_op_${order.id}_${now.getTime()}`,
+        metadata: { kind: 'ORDER_INFO_OPERATOR_RELAY', orderId: order.id },
+      });
     }
     await this.refreshGroupCard(order, `📩 Customer sent requested info at ${now.toISOString()}`);
     const options = await this.settings.getSettings();
     const activeElapsed = now.getTime() - (order.claimedAt?.getTime() ?? now.getTime()) - order.slaPausedDurationMs;
     const remaining = Math.max(0, options.manualSlaMinutes * 60_000 - activeElapsed);
-    await this.queue.enqueueManualSlaWarning(order.id, remaining);
+    await this.queue.enqueueManualSlaWarning(order.id, remaining, now.getTime());
     return { orderCode: order.orderCode };
+  }
+
+  async beginCustomInfoPrompt(
+    botId: string,
+    staffTgId: string,
+    orderId: string,
+  ): Promise<ManualActionResult & { orderCode?: string }> {
+    const auth = await this.authorizeClaimer(botId, staffTgId, orderId);
+    if (!auth.ok || !auth.order) return auth;
+    await this.redis.set(this.customPromptKey(botId, staffTgId), orderId, 'EX', 600);
+    return { ok: true, orderCode: auth.order.orderCode };
+  }
+
+  async handleCustomPromptText(
+    botId: string,
+    staffTgId: string,
+    text: string,
+  ): Promise<ManualActionResult | null> {
+    const key = this.customPromptKey(botId, staffTgId);
+    const orderId = await this.redis.get(key);
+    if (!orderId) return null;
+    await this.redis.del(key);
+    const cleaned = text.trim();
+    if (!cleaned) {
+      return { ok: false, alert: 'Custom prompt cannot be empty.' };
+    }
+    return this.handleRequestInfoPreset(
+      botId,
+      staffTgId,
+      orderId,
+      CustomerInfoPromptType.CUSTOM,
+      cleaned,
+    );
+  }
+
+  async listReassignCandidates(
+    botId: string,
+    actorTgId: string,
+    orderId: string,
+  ): Promise<ManualActionResult & { candidates?: Array<{ id: string; name: string; role: StaffRole }> }> {
+    const actor = await this.staff.findActiveByTelegramUserId(actorTgId);
+    if (!actor || !MANAGER_ROLES.has(actor.role)) {
+      return { ok: false, alert: 'Only managers can reassign orders.' };
+    }
+    const order = await this.orderModel.findOne({ _id: orderId, assignedOrderBotId: botId }).exec();
+    if (!order) return { ok: false, alert: 'Order not found for this Order Bot.' };
+    if (![OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL].includes(order.status)) {
+      return { ok: false, alert: 'Only open manual orders can be reassigned.' };
+    }
+    const candidates = await this.orders.listAssignableStaff();
+    return { ok: true, candidates };
+  }
+
+  async restoreGroupCard(botId: string, staffTgId: string, orderId: string): Promise<ManualActionResult> {
+    const actor = await this.staff.findActiveByTelegramUserId(staffTgId);
+    if (!actor || !WHITELISTED_ROLES.has(actor.role)) {
+      return { ok: false, alert: 'This Telegram account is not authorized.' };
+    }
+    const order = await this.orderModel.findOne({ _id: orderId, assignedOrderBotId: botId }).exec();
+    if (!order) return { ok: false, alert: 'Order not found for this Order Bot.' };
+    await this.refreshGroupCard(order);
+    return { ok: true };
   }
 
   async handleReleaseCallback(botId: string, staffTgId: string, orderId: string): Promise<ManualActionResult> {
@@ -217,7 +295,7 @@ export class ManualFulfillmentService {
     const elapsed = now.getTime() - order.claimedAt.getTime() - order.slaPausedDurationMs;
     const remaining = options.manualSlaMinutes * 60_000 - elapsed;
     if (remaining > 0) {
-      await this.queue.enqueueManualSlaWarning(order.id, remaining);
+      await this.queue.enqueueManualSlaWarning(order.id, remaining, now.getTime());
       return;
     }
     order.slaWarnedAt = now;
@@ -253,8 +331,9 @@ export class ManualFulfillmentService {
     });
     await this.refreshGroupCard(order, '⌛ Customer information request timed out; operator can fail or retry the order');
     const options = await this.settings.getSettings();
-    const activeElapsed = Date.now() - (order.claimedAt?.getTime() ?? Date.now()) - order.slaPausedDurationMs;
-    await this.queue.enqueueManualSlaWarning(order.id, Math.max(0, options.manualSlaMinutes * 60_000 - activeElapsed));
+    const nowMs = Date.now();
+    const activeElapsed = nowMs - (order.claimedAt?.getTime() ?? nowMs) - order.slaPausedDurationMs;
+    await this.queue.enqueueManualSlaWarning(order.id, Math.max(0, options.manualSlaMinutes * 60_000 - activeElapsed), nowMs);
   }
 
   async verifyCallbackOrder(botId: string, staffTgId: string, orderId: string): Promise<ManualActionResult> {
@@ -280,7 +359,7 @@ export class ManualFulfillmentService {
     } catch (error) {
       if (error instanceof GrammyError && error.error_code === 403) {
         const link = `https://t.me/${runtime.username}?start=cred_${order.id}`;
-        return { ok: false, deepLink: link, alert: `Start this Order Bot privately to receive credentials: ${link}` };
+        return { ok: false, deepLink: link, alert: 'Start this Order Bot privately to receive credentials.' };
       }
       throw error;
     }
@@ -312,27 +391,40 @@ export class ManualFulfillmentService {
     return new InlineKeyboard().text('Claim Order', `mord:claim:${orderId}`);
   }
 
-  private activeKeyboard(order: OrderDocument): InlineKeyboard {
-    return new InlineKeyboard()
+  private activeKeyboard(order: OrderDocument, credentialDeepLink?: string): InlineKeyboard {
+    const kb = new InlineKeyboard();
+    if (credentialDeepLink) {
+      kb.url('🔐 Open Bot DM for Credentials', credentialDeepLink).row();
+    }
+    return kb
       .text('Request OTP / Info', `mord:otp_menu:${order.id}`).text('Mark Completed', `mord:done:${order.id}`).row()
-      .text('Fail & Refund', `mord:fail:${order.id}`).text('Release', `mord:release:${order.id}`);
+      .text('Fail & Refund', `mord:fail:${order.id}`).text('Release', `mord:release:${order.id}`).row()
+      .text('🔁 Reassign (Manager)', `mord:reassign_menu:${order.id}`);
   }
 
-  private async refreshGroupCard(order: OrderDocument, note?: string): Promise<void> {
+  private async refreshGroupCard(order: OrderDocument, note?: string, credentialDeepLink?: string): Promise<void> {
     const current = await this.orderModel.findById(order._id).exec();
     if (!current) return;
     order = current;
     if (!order.assignedGroupId || !order.groupMessageId || !order.assignedOrderBotId) return;
     const group = await this.groups.getGroupById(order.assignedGroupId.toString());
-    const runtime = this.registry.getRuntimeBot(order.assignedOrderBotId.toString());
-    if (!runtime) return;
     const product = await this.orderModel.db.model('Product').findById(order.productId).select('name').lean().exec() as { name?: string } | null;
     const pkg = await this.orderModel.db.model('Package').findById(order.packageId).select('name').lean().exec() as { name?: string } | null;
     const keyboard = order.status === OrderStatus.QUEUED_MANUAL ? this.claimKeyboard(order.id) :
-      order.status === OrderStatus.IN_PROGRESS_MANUAL ? this.activeKeyboard(order) : new InlineKeyboard();
-    await runtime.bot.api.editMessageText(group.telegramChatId, order.groupMessageId, this.cardHtml(order, product?.name ?? 'Product', pkg?.name ?? 'Package', note), {
-      parse_mode: 'HTML', reply_markup: keyboard,
-    }).catch(() => undefined);
+      order.status === OrderStatus.IN_PROGRESS_MANUAL ? this.activeKeyboard(order, credentialDeepLink) : new InlineKeyboard();
+    await this.notifications.enqueueBotMessage({
+      botId: order.assignedOrderBotId.toString(),
+      chatId: group.telegramChatId,
+      action: 'editMessageText',
+      messageId: order.groupMessageId,
+      html: this.cardHtml(order, product?.name ?? 'Product', pkg?.name ?? 'Package', note),
+      extra: { reply_markup: keyboard },
+      metadata: { kind: 'ORDER_GROUP_CARD_UPDATE', orderId: order.id },
+    });
+  }
+
+  private customPromptKey(botId: string, staffTgId: string): string {
+    return `order-bot:custom-prompt:${botId}:${staffTgId}`;
   }
 
   private promptFor(type: CustomerInfoPromptType): string {

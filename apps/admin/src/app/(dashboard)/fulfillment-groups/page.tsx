@@ -2,18 +2,48 @@
 
 import { OrderBotStatus, Permission } from '@dsdukan/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import {
+  Activity,
+  Bot,
+  KeyRound,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Send,
+  Workflow,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { FulfillmentGroupModal } from '@/components/fulfillment-groups/fulfillment-group-modal';
+import { OrderBotModal } from '@/components/fulfillment-groups/order-bot-modal';
+import { RotateBotTokenModal } from '@/components/fulfillment-groups/rotate-bot-token-modal';
+import {
+  CategoryOption,
+  FulfillmentGroupView,
+  GroupSlaStats,
+  OrderBotSafeView,
+} from '@/components/fulfillment-groups/types';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
-import { apiFetch } from '@/lib/api-client';
+import { ApiError, apiFetch } from '@/lib/api-client';
 import { usePermissions } from '@/lib/auth-context';
+import { cn } from '@/lib/cn';
 
-interface Bot { id: string; name: string; botUsername: string; status: OrderBotStatus; isWebhookEnabled: boolean; }
-interface Group { id: string; name: string; orderBotId: string; telegramChatId: string; isActive: boolean; assignedCategoryIds: string[]; }
+function formatDurationMs(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return '—';
+  const totalSec = Math.max(0, Math.round(ms / 1000));
+  if (totalSec < 60) return `${totalSec}s`;
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+}
+
+function botStatusVariant(status: OrderBotStatus): 'success' | 'danger' | 'default' {
+  if (status === OrderBotStatus.ACTIVE) return 'success';
+  if (status === OrderBotStatus.WEBHOOK_ERROR) return 'danger';
+  return 'default';
+}
 
 export default function FulfillmentGroupsPage() {
   const { can } = usePermissions();
@@ -21,32 +51,453 @@ export default function FulfillmentGroupsPage() {
   const canManageGroups = can(Permission.FULFILLMENT_GROUPS_MANAGE);
   const allowed = canManageBots || canManageGroups;
   const queryClient = useQueryClient();
-  const [botName, setBotName] = useState('');
-  const [botToken, setBotToken] = useState('');
-  const [groupName, setGroupName] = useState('');
-  const [chatId, setChatId] = useState('');
-  const [threadId, setThreadId] = useState('');
-  const [botId, setBotId] = useState('');
-  const [notice, setNotice] = useState('');
-  const bots = useQuery({ queryKey: ['order-bots'], enabled: allowed, queryFn: () => apiFetch<{items: Bot[]}>('/order-bots') });
-  const groups = useQuery({ queryKey: ['fulfillment-groups'], enabled: allowed, queryFn: () => apiFetch<{items: Group[]}>('/fulfillment-groups') });
-  const refresh = () => { void queryClient.invalidateQueries({ queryKey: ['order-bots'] }); void queryClient.invalidateQueries({ queryKey: ['fulfillment-groups'] }); };
-  const createBot = useMutation({ mutationFn: () => apiFetch<Bot>('/order-bots', { method: 'POST', body: JSON.stringify({name: botName, token: botToken}) }), onSuccess: () => { setBotName(''); setBotToken(''); setNotice('Order Bot added.'); refresh(); }, onError: () => setNotice('Could not add the Order Bot. Check its name and token.') });
-  const createGroup = useMutation({ mutationFn: () => apiFetch<Group>('/fulfillment-groups', { method: 'POST', body: JSON.stringify({name: groupName, orderBotId: botId, telegramChatId: chatId, messageThreadId: threadId ? Number(threadId) : null, isActive: true, assignedCategoryIds: []}) }), onSuccess: () => { setGroupName(''); setChatId(''); setThreadId(''); setNotice('Fulfillment group added.'); refresh(); }, onError: () => setNotice('Could not add the group. Check the Telegram chat ID and selected bot.') });
-  const action = useMutation({ mutationFn: ({path, method, body}: {path: string; method: string; body?: object}) => apiFetch(path, {method, ...(body ? {body: JSON.stringify(body)} : {})}), onSuccess: () => { setNotice('Change saved.'); refresh(); }, onError: () => setNotice('Action failed. Review the connection and try again.') });
-  if (!allowed) return <AccessDenied requiredPermission={Permission.FULFILLMENT_GROUPS_MANAGE} />;
-  return <div className="space-y-5">
-    <div><h1 className="text-xl font-semibold text-ink">Order Bots & fulfillment</h1><p className="mt-1 text-sm text-muted">Connect Telegram bots, route manual orders, and verify each destination.</p></div>
-    {notice && <p role="status" className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-muted">{notice}</p>}
-    <div className="grid gap-5 xl:grid-cols-2">
-      {canManageBots && <Card className="p-5"><h2 className="text-sm font-semibold text-ink">Add an Order Bot</h2><p className="mb-4 mt-1 text-xs text-muted">Bot tokens are write-only and never shown after saving.</p>
-        <form className="space-y-3" onSubmit={(e) => {e.preventDefault(); createBot.mutate();}}><Input aria-label="Bot name" placeholder="Bot name" value={botName} onChange={(e)=>setBotName(e.target.value)} required /><Input aria-label="Telegram bot token" placeholder="Telegram bot token" type="password" autoComplete="new-password" value={botToken} onChange={(e)=>setBotToken(e.target.value)} required /><Button type="submit" disabled={createBot.isPending}>Add bot</Button></form>
-        <div className="mt-6 space-y-2"><h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Connected bots</h3>{bots.isLoading ? <p className="text-sm text-muted">Loading bots…</p> : (bots.data?.items ?? []).map((bot) => <div key={bot.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-rail/60 p-3"><div><p className="text-sm font-medium text-ink">{bot.name} {bot.botUsername ? <span className="text-muted">@{bot.botUsername}</span> : null}</p><Badge variant={bot.status === OrderBotStatus.ACTIVE ? 'success' : 'default'}>{bot.status}</Badge></div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={()=>action.mutate({path:`/order-bots/${bot.id}/test`,method:'POST'})}>Test</Button><Button size="sm" variant="outline" onClick={()=>action.mutate({path:`/order-bots/${bot.id}`,method:'PATCH',body:{status:bot.status === OrderBotStatus.ACTIVE ? OrderBotStatus.INACTIVE : OrderBotStatus.ACTIVE}})}>{bot.status === OrderBotStatus.ACTIVE ? 'Pause' : 'Activate'}</Button><Button size="sm" variant="outline" onClick={()=>{const token=window.prompt('Enter the replacement Telegram bot token'); if(token) action.mutate({path:`/order-bots/${bot.id}/rotate-token`,method:'POST',body:{token}});}}>Rotate token</Button></div></div>)}</div>
-      </Card>}
-      {canManageGroups && <Card className="p-5"><h2 className="text-sm font-semibold text-ink">Add a fulfillment group</h2><p className="mb-4 mt-1 text-xs text-muted">Choose the order bot that will post claims into the staff group.</p>
-        <form className="space-y-3" onSubmit={(e)=>{e.preventDefault(); createGroup.mutate();}}><Input aria-label="Group name" placeholder="Group name" value={groupName} onChange={(e)=>setGroupName(e.target.value)} required /><Select aria-label="Order Bot" value={botId} onChange={(e)=>setBotId(e.target.value)} required><option value="">Select Order Bot</option>{(bots.data?.items ?? []).map((bot)=><option key={bot.id} value={bot.id}>{bot.name}</option>)}</Select><Input aria-label="Telegram group chat ID" placeholder="Telegram group chat ID (for example -100...)" value={chatId} onChange={(e)=>setChatId(e.target.value)} required /><Input aria-label="Topic ID" placeholder="Topic ID (optional)" inputMode="numeric" value={threadId} onChange={(e)=>setThreadId(e.target.value)} /><Button type="submit" disabled={createGroup.isPending || !botId}>Add group</Button></form>
-        <div className="mt-6 space-y-2"><h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Fulfillment groups</h3>{groups.isLoading ? <p className="text-sm text-muted">Loading groups…</p> : (groups.data?.items ?? []).map((group)=><div key={group.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-rail/60 p-3"><div><p className="text-sm font-medium text-ink">{group.name}</p><p className="font-mono text-xs text-muted">{group.telegramChatId}</p></div><div className="flex gap-2"><Badge variant={group.isActive ? 'success' : 'default'}>{group.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge><Button size="sm" variant="outline" onClick={()=>action.mutate({path:`/fulfillment-groups/${group.id}/test-post`,method:'POST'})}>Test post</Button><Button size="sm" variant="outline" onClick={()=>action.mutate({path:`/fulfillment-groups/${group.id}/sla`,method:'GET'})}>Refresh SLA</Button></div></div>)}</div>
-      </Card>}
+
+  const [activeTab, setActiveTab] = useState<'bots' | 'groups'>(canManageBots ? 'bots' : 'groups');
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+
+  const [botModalOpen, setBotModalOpen] = useState(false);
+  const [editingBot, setEditingBot] = useState<OrderBotSafeView | null>(null);
+  const [rotatingBot, setRotatingBot] = useState<OrderBotSafeView | null>(null);
+
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<FulfillmentGroupView | null>(null);
+  const [slaByGroup, setSlaByGroup] = useState<Record<string, GroupSlaStats>>({});
+
+  const botsQuery = useQuery({
+    queryKey: ['order-bots'],
+    enabled: allowed,
+    queryFn: () => apiFetch<{ items: OrderBotSafeView[] }>('/order-bots'),
+  });
+
+  const groupsQuery = useQuery({
+    queryKey: ['fulfillment-groups'],
+    enabled: allowed,
+    queryFn: () => apiFetch<{ items: FulfillmentGroupView[] }>('/fulfillment-groups'),
+  });
+
+  const categoriesQuery = useQuery({
+    queryKey: ['catalog', 'categories'],
+    enabled: canManageGroups,
+    queryFn: () => apiFetch<{ items: CategoryOption[] }>('/catalog/categories'),
+  });
+
+  const categoryNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const cat of categoriesQuery.data?.items ?? []) {
+      map.set(cat.id, `${cat.fallbackEmoji} ${cat.name}`);
+    }
+    return map;
+  }, [categoriesQuery.data]);
+
+  const refreshAll = () => {
+    void queryClient.invalidateQueries({ queryKey: ['order-bots'] });
+    void queryClient.invalidateQueries({ queryKey: ['fulfillment-groups'] });
+  };
+
+  const testBotMutation = useMutation({
+    mutationFn: (id: string) => apiFetch<OrderBotSafeView>(`/order-bots/${id}/test`, { method: 'POST' }),
+    onSuccess: (bot) => {
+      setNotice({
+        kind: bot.status === OrderBotStatus.ACTIVE ? 'ok' : 'error',
+        text:
+          bot.status === OrderBotStatus.ACTIVE
+            ? `Order Bot "${bot.name}" (@${bot.botUsername}) is healthy.`
+            : `Order Bot "${bot.name}" reported error: ${bot.lastError ?? 'health check failed'}`,
+      });
+      refreshAll();
+    },
+    onError: (err) =>
+      setNotice({
+        kind: 'error',
+        text: err instanceof ApiError ? err.message : 'Order Bot test failed.',
+      }),
+  });
+
+  const toggleBotStatusMutation = useMutation({
+    mutationFn: (bot: OrderBotSafeView) =>
+      apiFetch<OrderBotSafeView>(`/order-bots/${bot.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status:
+            bot.status === OrderBotStatus.ACTIVE
+              ? OrderBotStatus.INACTIVE
+              : OrderBotStatus.ACTIVE,
+        }),
+      }),
+    onSuccess: (bot) => {
+      setNotice({ kind: 'ok', text: `Order Bot "${bot.name}" is now ${bot.status}.` });
+      refreshAll();
+    },
+    onError: (err) =>
+      setNotice({
+        kind: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to update Order Bot status.',
+      }),
+  });
+
+  const testPostMutation = useMutation({
+    mutationFn: (group: FulfillmentGroupView) =>
+      apiFetch<{ sent: true }>(`/fulfillment-groups/${group.id}/test-post`, { method: 'POST' }).then(
+        () => group,
+      ),
+    onSuccess: (group) => {
+      setNotice({ kind: 'ok', text: `Test message sent to "${group.name}".` });
+    },
+    onError: (err) =>
+      setNotice({
+        kind: 'error',
+        text: err instanceof ApiError ? err.message : 'Test post failed. Verify bot group admin access.',
+      }),
+  });
+
+  const fetchSlaMutation = useMutation({
+    mutationFn: async (groupId: string) => {
+      const stats = await apiFetch<GroupSlaStats>(`/fulfillment-groups/${groupId}/sla`);
+      return { groupId, stats };
+    },
+    onSuccess: ({ groupId, stats }) => {
+      setSlaByGroup((prev) => ({ ...prev, [groupId]: stats }));
+      setNotice({ kind: 'ok', text: 'Group SLA metrics refreshed.' });
+    },
+    onError: (err) =>
+      setNotice({
+        kind: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to load SLA metrics.',
+      }),
+  });
+
+  if (!allowed) {
+    return <AccessDenied requiredPermission={Permission.FULFILLMENT_GROUPS_MANAGE} />;
+  }
+
+  const bots = botsQuery.data?.items ?? [];
+  const groups = groupsQuery.data?.items ?? [];
+  const categories = categoriesQuery.data?.items ?? [];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-ink">Order Bots & fulfillment routing</h1>
+          <p className="mt-1 text-sm text-muted">
+            Manage Telegram Order Bot runtimes, assign fulfillment groups, and monitor operator SLA.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {canManageBots && (
+            <Button
+              variant={activeTab === 'bots' ? 'primary' : 'outline'}
+              onClick={() => {
+                setEditingBot(null);
+                setBotModalOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Add Order Bot
+            </Button>
+          )}
+          {canManageGroups && (
+            <Button
+              variant={activeTab === 'groups' ? 'primary' : 'outline'}
+              onClick={() => {
+                setEditingGroup(null);
+                setGroupModalOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Add Fulfillment Group
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {notice && (
+        <div
+          role="status"
+          className={cn(
+            'rounded-xl border px-4 py-3 text-xs',
+            notice.kind === 'error'
+              ? 'border-rose-500/30 bg-rose-950/40 text-rose-300'
+              : 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300',
+          )}
+        >
+          {notice.text}
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2 border-b border-border pb-2">
+        {canManageBots && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('bots')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors',
+              activeTab === 'bots'
+                ? 'border border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                : 'text-muted hover:bg-surface hover:text-ink',
+            )}
+          >
+            <Bot className="h-4 w-4" />
+            Order Bots Registry ({bots.length})
+          </button>
+        )}
+        {canManageGroups && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('groups')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors',
+              activeTab === 'groups'
+                ? 'border border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                : 'text-muted hover:bg-surface hover:text-ink',
+            )}
+          >
+            <Workflow className="h-4 w-4" />
+            Fulfillment Groups & Routing ({groups.length})
+          </button>
+        )}
+      </div>
+
+      {activeTab === 'bots' && canManageBots && (
+        <Card className="p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-ink">Connected Order Bots</h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Tokens are encrypted with AES-256-GCM and never returned in API responses.
+              </p>
+            </div>
+          </div>
+
+          {botsQuery.isLoading ? (
+            <p className="text-sm text-muted">Loading Order Bots...</p>
+          ) : bots.length === 0 ? (
+            <div className="rounded-xl border border-border bg-[#0B1120] p-5 text-sm text-muted">
+              No Order Bots registered yet. Add an Order Bot to route manual fulfillment orders.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {bots.map((bot) => (
+                <div
+                  key={bot.id}
+                  className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border bg-[#0B1120] p-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-ink">{bot.name}</p>
+                      <span className="font-mono text-xs text-muted">@{bot.botUsername}</span>
+                      <Badge variant={botStatusVariant(bot.status)}>{bot.status}</Badge>
+                      <Badge variant={bot.isWebhookEnabled ? 'info' : 'default'}>
+                        {bot.isWebhookEnabled ? 'WEBHOOK' : 'POLLING'}
+                      </Badge>
+                    </div>
+                    <p className="font-mono text-[11px] text-muted">
+                      Bot ID: {bot.botTelegramId} · Health Check:{' '}
+                      {bot.lastHealthCheckAt
+                        ? new Date(bot.lastHealthCheckAt).toLocaleString()
+                        : 'Never'}
+                    </p>
+                    {bot.lastError && (
+                      <p className="text-xs text-rose-300">Last error: {bot.lastError}</p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={testBotMutation.isPending}
+                      onClick={() => testBotMutation.mutate(bot.id)}
+                    >
+                      <Activity className="h-3.5 w-3.5" />
+                      Test Connection
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setEditingBot(bot);
+                        setBotModalOpen(true);
+                      }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setRotatingBot(bot)}
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      Rotate Token
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={toggleBotStatusMutation.isPending}
+                      onClick={() => toggleBotStatusMutation.mutate(bot)}
+                    >
+                      {bot.status === OrderBotStatus.ACTIVE ? 'Pause' : 'Activate'}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {activeTab === 'groups' && canManageGroups && (
+        <Card className="p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-ink">Fulfillment Groups</h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Manual orders route by Product override, Category default, then assigned categories.
+              </p>
+            </div>
+          </div>
+
+          {groupsQuery.isLoading ? (
+            <p className="text-sm text-muted">Loading fulfillment groups...</p>
+          ) : groups.length === 0 ? (
+            <div className="rounded-xl border border-border bg-[#0B1120] p-5 text-sm text-muted">
+              No fulfillment groups configured yet.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {groups.map((group) => {
+                const sla = slaByGroup[group.id];
+                return (
+                  <div
+                    key={group.id}
+                    className="space-y-3 rounded-xl border border-border bg-[#0B1120] p-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-semibold text-ink">{group.name}</p>
+                          <Badge variant={group.isActive ? 'success' : 'default'}>
+                            {group.isActive ? 'ACTIVE' : 'INACTIVE'}
+                          </Badge>
+                          <Badge variant="info">
+                            Bot: {group.orderBotName ?? group.orderBotId}
+                          </Badge>
+                        </div>
+                        <p className="font-mono text-xs text-muted">
+                          Chat ID: {group.telegramChatId}
+                          {group.messageThreadId !== null ? ` · Topic #${group.messageThreadId}` : ''}
+                        </p>
+                        {group.assignedCategoryIds.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {group.assignedCategoryIds.map((catId) => (
+                              <Badge key={catId} variant="default">
+                                {categoryNameMap.get(catId) ?? catId}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setEditingGroup(group);
+                            setGroupModalOpen(true);
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={testPostMutation.isPending}
+                          onClick={() => testPostMutation.mutate(group)}
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          Test Post
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={fetchSlaMutation.isPending}
+                          onClick={() => fetchSlaMutation.mutate(group.id)}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Refresh SLA
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-2 border-t border-border/60 pt-3 sm:grid-cols-3">
+                      <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                        <p className="text-[11px] uppercase tracking-wider text-muted">Avg Claim</p>
+                        <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink">
+                          {sla ? formatDurationMs(sla.avgClaimMs) : 'Click Refresh SLA'}
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                        <p className="text-[11px] uppercase tracking-wider text-muted">
+                          Avg Complete
+                        </p>
+                        <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink">
+                          {sla ? formatDurationMs(sla.avgCompleteMs) : '—'}
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                        <p className="text-[11px] uppercase tracking-wider text-muted">
+                          Open Manual Orders
+                        </p>
+                        <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-emerald-400">
+                          {sla ? sla.openCount : '—'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      )}
+
+      <OrderBotModal
+        open={botModalOpen}
+        onOpenChange={setBotModalOpen}
+        editing={editingBot}
+        onSaved={(message) => {
+          setNotice({ kind: 'ok', text: message });
+          refreshAll();
+        }}
+      />
+
+      <RotateBotTokenModal
+        open={Boolean(rotatingBot)}
+        onOpenChange={(open) => {
+          if (!open) setRotatingBot(null);
+        }}
+        bot={rotatingBot}
+        onRotated={(message) => {
+          setNotice({ kind: 'ok', text: message });
+          refreshAll();
+        }}
+      />
+
+      <FulfillmentGroupModal
+        open={groupModalOpen}
+        onOpenChange={setGroupModalOpen}
+        bots={bots}
+        categories={categories}
+        editing={editingGroup}
+        onSaved={(message) => {
+          setNotice({ kind: 'ok', text: message });
+          refreshAll();
+        }}
+      />
     </div>
-  </div>;
+  );
 }

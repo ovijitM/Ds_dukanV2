@@ -14,6 +14,7 @@ export interface FulfillmentJob {
   attempt?: number;
   delayMs?: number;
   requestedAtMs?: number;
+  scheduleKey?: string | number;
 }
 
 export interface FulfillmentQueueTransport {

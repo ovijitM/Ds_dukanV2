@@ -94,7 +94,7 @@ export class OrdersController {
   }
 
   @Get('assignable-staff')
-  @RequirePermissions(Permission.ORDERS_VIEW)
+  @RequirePermissions(Permission.ORDERS_FORCE_REASSIGN)
   async assignableStaff(): Promise<Array<{ id: string; name: string; role: string }>> {
     return this.ordersService.listAssignableStaff();
   }

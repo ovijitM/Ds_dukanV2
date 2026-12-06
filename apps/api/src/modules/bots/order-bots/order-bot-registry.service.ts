@@ -17,6 +17,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Bot } from 'grammy';
+import type { BotFullInfo } from 'grammy/types';
 import Redis from 'ioredis';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Model, Types } from 'mongoose';
@@ -61,8 +62,8 @@ export class OrderBotRegistryService implements OnModuleInit, OnModuleDestroy {
 
   attachNotificationsWorker(worker: import('../../notifications/notifications.worker').NotificationsWorker): void {
     this.notificationsWorker = worker;
-    for (const [botId, token] of this.runtimeTokens) {
-      worker.registerBotTokenResolver(botId, () => token);
+    for (const botId of this.runtimeTokens.keys()) {
+      worker.registerBotTokenResolver(botId, () => this.runtimeTokens.get(botId));
       worker.ensureWorkerForBot(botId);
     }
   }
@@ -216,7 +217,10 @@ export class OrderBotRegistryService implements OnModuleInit, OnModuleDestroy {
   async processUpdate(botId: string, update: unknown): Promise<void> {
     const runtime = this.runtime.get(botId);
     if (!runtime) throw new NotFoundException('Order Bot is not active');
-      await runtime.bot.handleUpdate(update as Parameters<Bot<OrderBotContext>['handleUpdate']>[0]);
+    if (!runtime.bot.isInited()) {
+      await runtime.bot.init();
+    }
+    await runtime.bot.handleUpdate(update as Parameters<Bot<OrderBotContext>['handleUpdate']>[0]);
   }
 
   async reloadFromDatabase(botId?: string): Promise<void> {
@@ -247,11 +251,33 @@ export class OrderBotRegistryService implements OnModuleInit, OnModuleDestroy {
     return { total, active, webhookError };
   }
 
+  private buildBotInfo(doc: OrderBotDocument): BotFullInfo {
+    const numericId = Number(doc.botTelegramId);
+    return {
+      id: Number.isSafeInteger(numericId) && numericId > 0 ? numericId : 1,
+      is_bot: true,
+      first_name: doc.name,
+      username: doc.botUsername,
+      can_join_groups: true,
+      can_read_all_group_messages: false,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+      has_topics_enabled: true,
+      allows_users_to_create_topics: false,
+      has_topic_sidebar: false,
+      can_manage_bots: false,
+      supports_join_request_queries: false,
+      supports_guest_queries: false,
+      needs_inline_query_location: false,
+    };
+  }
+
   private async configureBot(doc: OrderBotDocument, token: string, secret: string, force = false): Promise<void> {
     const current = this.runtime.get(doc.id);
     if (current && this.runtimeTokens.get(doc.id) === token && !force) return;
     if (current) await this.stopRuntime(doc.id);
-    const bot = new Bot<OrderBotContext>(token);
+    const bot = new Bot<OrderBotContext>(token, { botInfo: this.buildBotInfo(doc) });
     if (this.updateHandler) this.attachUpdateHandler(bot, doc.id);
     const runtime = {
       botId: doc.id,
@@ -261,8 +287,11 @@ export class OrderBotRegistryService implements OnModuleInit, OnModuleDestroy {
     };
     this.runtime.set(doc.id, runtime);
     this.runtimeTokens.set(doc.id, token);
-    this.notificationsWorker?.registerBotTokenResolver(doc.id, () => token);
-    this.notificationsWorker?.ensureWorkerForBot(doc.id);
+    if (this.notificationsWorker) {
+      this.notificationsWorker.registerBotTokenResolver(doc.id, () => this.runtimeTokens.get(doc.id));
+      this.notificationsWorker.ensureWorkerForBot(doc.id);
+      return;
+    }
 
     const mode = this.configService.get<string>('BOT_MODE', 'polling').trim().toLowerCase();
     if (doc.isWebhookEnabled || mode === 'webhook') {
@@ -278,8 +307,7 @@ export class OrderBotRegistryService implements OnModuleInit, OnModuleDestroy {
       }
     } else if (
       mode === 'polling' &&
-      this.configService.get<string>('NODE_ENV') !== 'test' &&
-      !this.notificationsWorker
+      this.configService.get<string>('NODE_ENV') !== 'test'
     ) {
       this.polling.set(doc.id, bot);
       void bot.start().catch((error: unknown) => {

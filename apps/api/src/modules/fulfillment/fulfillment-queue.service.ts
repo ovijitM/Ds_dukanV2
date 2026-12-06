@@ -37,7 +37,9 @@ export class BullMqFulfillmentQueueTransport implements FulfillmentQueueTranspor
     const target = this.getQueue(queue);
     const options: JobsOptions = {
       ...(delayMs && delayMs > 0 ? { delay: Math.trunc(delayMs) } : {}),
-      ...(data.orderId ? { jobId: `${name}:${data.orderId}:${data.attempt ?? data.requestedAtMs ?? 'once'}` } : {}),
+      ...(data.orderId
+        ? { jobId: `${name}:${data.orderId}:${data.attempt ?? data.requestedAtMs ?? data.scheduleKey ?? 'once'}` }
+        : {}),
     };
     await target.add(name, data, options);
   }
@@ -77,8 +79,8 @@ export class FulfillmentQueueService {
   enqueueManualDispatch(orderId: string): Promise<void> {
     return this.transport.enqueue('sla', FULFILLMENT_MANUAL_DISPATCH, { orderId });
   }
-  enqueueManualSlaWarning(orderId: string, delayMs: number): Promise<void> {
-    return this.transport.enqueue('sla', FULFILLMENT_SLA_WARNING, { orderId }, delayMs);
+  enqueueManualSlaWarning(orderId: string, delayMs: number, scheduleKey: string | number = Date.now()): Promise<void> {
+    return this.transport.enqueue('sla', FULFILLMENT_SLA_WARNING, { orderId, scheduleKey }, delayMs);
   }
   enqueueOtpReminder(orderId: string, requestedAtMs: number, delayMs: number): Promise<void> {
     return this.transport.enqueue('sla', FULFILLMENT_OTP_REMINDER, { orderId, requestedAtMs }, delayMs);

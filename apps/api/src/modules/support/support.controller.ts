@@ -39,6 +39,11 @@ export class SupportController {
     });
   }
 
+  @Get('assignable-staff')
+  assignableStaff() {
+    return this.support.listAssignableStaff();
+  }
+
   @Get(':id')
   get(@Param('id') id: string) { return this.support.getAdminTicketById(id); }
 

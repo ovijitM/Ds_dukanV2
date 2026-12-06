@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { TicketStatus } from '@dsdukan/shared';
+import { StaffRole, TicketStatus } from '@dsdukan/shared';
 import { Connection, Model, Types } from 'mongoose';
 import { randomBytes } from 'node:crypto';
 import { CreateSupportTicketDto, ReplySupportTicketDto, UpdateSupportTicketDto } from '@dsdukan/shared';
@@ -126,6 +126,17 @@ export class SupportService {
     }
     return this.list(filter, query.page ?? 1, query.limit ?? 25);
   }
+  async listAssignableStaff(): Promise<Array<{ id: string; name: string; role: StaffRole }>> {
+    const all = await this.staff.findAll();
+    return all
+      .filter(
+        (member) =>
+          member.isActive &&
+          [StaffRole.SUPER_ADMIN, StaffRole.MANAGER, StaffRole.SUPPORT].includes(member.role),
+      )
+      .map(({ id, name, role }) => ({ id, name, role }));
+  }
+
   async getAdminTicketById(ticketId: string): Promise<SupportTicketView> {
     const ticket = await this.ticketModel.findById(ticketId).exec();
     if (!ticket) throw new NotFoundException('Support ticket not found');
