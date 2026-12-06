@@ -372,44 +372,80 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     expect(catsRes.statusCode).toBe(200);
     const cats = catsRes.json().items as Array<{ id: string; slug: string; parentId: string | null }>;
     const catBySlug = new Map(cats.map((c) => [c.slug, c]));
-    const gameTopUp = catBySlug.get('game-top-up');
-    expect(gameTopUp?.parentId).toBeNull();
-    const gameTopUpChildren = cats.filter((c) => c.parentId === gameTopUp?.id);
-    expect(gameTopUpChildren.length).toBe(12);
-
-    const expectedVariantCounts: Array<[string, number]> = [
-      ['pubg-mobile-top-up', 5],
-      ['free-fire-top-up', 5],
-      ['mobile-legends', 8],
-      ['delta-force', 2],
-      ['arena-breakout', 2],
-      ['arena-breakout-infinite', 2],
-      ['honor-of-kings', 3],
-      ['telegram-items', 3],
-      ['8-ball-pool', 2],
-      ['genshin-impact', 3],
-      ['magic-chess-go-go', 8],
-      ['whiteout-survival', 1],
+    const expectedNestedTree: Array<[string, Array<[string, number]>]> = [
+      [
+        'game-top-up',
+        [
+          ['pubg-mobile-top-up', 5],
+          ['free-fire-top-up', 5],
+          ['mobile-legends', 8],
+          ['delta-force', 2],
+          ['arena-breakout', 2],
+          ['arena-breakout-infinite', 2],
+          ['honor-of-kings', 3],
+          ['telegram-items', 3],
+          ['8-ball-pool', 2],
+          ['genshin-impact', 3],
+          ['magic-chess-go-go', 8],
+          ['whiteout-survival', 1],
+        ],
+      ],
+      [
+        'voucher-products',
+        [
+          ['voucher-pubg-mobile', 1],
+          ['voucher-free-fire', 2],
+          ['voucher-yalla-ludo', 2],
+        ],
+      ],
+      [
+        'gift-cards',
+        [
+          ['gift-card-itunes', 1],
+          ['gift-card-xbox', 1],
+          ['gift-card-roblox', 1],
+          ['gift-card-psn', 2],
+          ['gift-card-razer-gold', 2],
+          ['gift-card-google-play', 1],
+          ['gift-card-huawei', 3],
+        ],
+      ],
+      [
+        'loaded-accounts',
+        [
+          ['loaded-account-itunes', 3],
+          ['loaded-account-xbox', 1],
+          ['loaded-account-psn', 3],
+        ],
+      ],
+      [
+        'login-game-top-up',
+        [
+          ['login-pubg-mobile', 3],
+          ['login-efootball', 2],
+          ['login-yalla-ludo', 2],
+          ['login-call-of-duty', 2],
+          ['login-tiktok-coins', 1],
+        ],
+      ],
     ];
-    for (const [subSlug, expectedCount] of expectedVariantCounts) {
-      const subCat = catBySlug.get(subSlug);
-      expect(subCat?.parentId, `sub-category ${subSlug}`).toBe(gameTopUp?.id);
-      const variants = await productModel.find({ categoryId: subCat?.id }).lean();
-      expect(variants.length, `variant count for ${subSlug}`).toBe(expectedCount);
-    }
 
-    const expectedRootCounts: Array<[string, number]> = [
-      ['voucher-products', 5],
-      ['gift-cards', 11],
-      ['loaded-accounts', 7],
-      ['supercell-login-top-up', 4],
-      ['login-game-top-up', 10],
-    ];
-    for (const [rootSlug, expectedCount] of expectedRootCounts) {
+    for (const [rootSlug, subs] of expectedNestedTree) {
       const rootCat = catBySlug.get(rootSlug);
       expect(rootCat?.parentId, `root category ${rootSlug}`).toBeNull();
-      const variants = await productModel.find({ categoryId: rootCat?.id }).lean();
-      expect(variants.length, `variant count for ${rootSlug}`).toBe(expectedCount);
+      const children = cats.filter((c) => c.parentId === rootCat?.id);
+      expect(children.length, `sub-category count for ${rootSlug}`).toBe(subs.length);
+      for (const [subSlug, expectedCount] of subs) {
+        const subCat = catBySlug.get(subSlug);
+        expect(subCat?.parentId, `sub-category ${subSlug}`).toBe(rootCat?.id);
+        const variants = await productModel.find({ categoryId: subCat?.id }).lean();
+        expect(variants.length, `variant count for ${subSlug}`).toBe(expectedCount);
+      }
     }
+
+    const supercellRoot = catBySlug.get('supercell-login-top-up');
+    expect(supercellRoot?.parentId).toBeNull();
+    const supercellVariants = await productModel.find({ categoryId: supercellRoot?.id }).lean();
+    expect(supercellVariants.length).toBe(4);
   });
 });
