@@ -3,7 +3,7 @@
 import { Permission } from '@dsdukan/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Sprout, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CategoryModal, CategoryView, FulfillmentGroupOption } from '@/components/catalog/category-modal';
 import { CustomEmojiBadge } from '@/components/catalog/custom-emoji-badge';
 import { PackageModal, PackageView } from '@/components/catalog/package-modal';
@@ -30,11 +30,13 @@ export default function CatalogPage() {
   const canManage = can(Permission.CATALOG_MANAGE);
   const queryClient = useQueryClient();
 
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [selectedRootId, setSelectedRootId] = useState<string | null>(null);
+  const [selectedSubCatId, setSelectedSubCatId] = useState<string | null>(null);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [catModalOpen, setCatModalOpen] = useState(false);
+  const [catModalParentId, setCatModalParentId] = useState<string | null>(null);
   const [editingCategory, setEditingCategory] = useState<CategoryView | null>(null);
 
   const [prodModalOpen, setProdModalOpen] = useState(false);
@@ -80,7 +82,14 @@ export default function CatalogPage() {
     mutationFn: (id: string) => apiFetch(`/catalog/categories/${id}`, { method: 'DELETE' }),
     onSuccess: (_data, id) => {
       setActionError(null);
-      if (selectedCategoryId === id) setSelectedCategoryId(null);
+      if (selectedRootId === id) {
+        setSelectedRootId(null);
+        setSelectedSubCatId(null);
+        setSelectedProductId(null);
+      } else if (selectedSubCatId === id) {
+        setSelectedSubCatId(null);
+        setSelectedProductId(null);
+      }
       void queryClient.invalidateQueries({ queryKey: ['catalog'] });
     },
     onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Delete failed'),
@@ -106,48 +115,77 @@ export default function CatalogPage() {
   });
 
   const categories = useMemo(() => categoriesQuery.data?.items ?? [], [categoriesQuery.data]);
-  const orderedCategories = useMemo(() => {
-    const roots = categories.filter((c) => !c.parentId).sort((a, b) => a.sortOrder - b.sortOrder);
-    const childrenByParent = new Map<string, CategoryView[]>();
-    for (const c of categories) {
-      if (!c.parentId) continue;
-      const list = childrenByParent.get(c.parentId) ?? [];
-      list.push(c);
-      childrenByParent.set(c.parentId, list);
-    }
-    const result: CategoryView[] = [];
-    const visited = new Set<string>();
-    for (const root of roots) {
-      result.push(root);
-      visited.add(root.id);
-      const children = (childrenByParent.get(root.id) ?? []).sort((a, b) => a.sortOrder - b.sortOrder);
-      for (const child of children) {
-        result.push(child);
-        visited.add(child.id);
-      }
-    }
-    for (const c of categories) {
-      if (!visited.has(c.id)) result.push(c);
-    }
-    return result;
-  }, [categories]);
   const products = useMemo(() => productsQuery.data?.items ?? [], [productsQuery.data]);
 
-  const filteredProducts = useMemo(() => {
-    if (!selectedCategoryId) return products;
-    const matchingCategoryIds = new Set<string>([selectedCategoryId]);
-    for (const c of categories) {
-      if (c.parentId === selectedCategoryId) {
-        matchingCategoryIds.add(c.id);
-      }
+  const rootCategories = useMemo(
+    () => categories.filter((c) => !c.parentId).sort((a, b) => a.sortOrder - b.sortOrder),
+    [categories],
+  );
+
+  // Auto-select first root category on initial load for immediate 4-step navigation
+  useEffect(() => {
+    if (!selectedRootId && rootCategories.length > 0) {
+      setSelectedRootId(rootCategories[0].id);
     }
-    return products.filter((p) => matchingCategoryIds.has(p.categoryId));
-  }, [products, categories, selectedCategoryId]);
+  }, [selectedRootId, rootCategories]);
+
+  const selectedRoot = useMemo(
+    () => rootCategories.find((c) => c.id === selectedRootId) ?? null,
+    [rootCategories, selectedRootId],
+  );
+
+  const subCategories = useMemo(() => {
+    if (!selectedRootId) return [];
+    return categories
+      .filter((c) => c.parentId === selectedRootId)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }, [categories, selectedRootId]);
+
+  const selectedSubCat = useMemo(
+    () => subCategories.find((c) => c.id === selectedSubCatId) ?? null,
+    [subCategories, selectedSubCatId],
+  );
+
+  // Auto-select first sub-category when switching to a root that has sub-categories
+  useEffect(() => {
+    if (subCategories.length > 0 && !subCategories.some((c) => c.id === selectedSubCatId)) {
+      setSelectedSubCatId(subCategories[0].id);
+      setSelectedProductId(null);
+    } else if (subCategories.length === 0 && selectedSubCatId !== null) {
+      setSelectedSubCatId(null);
+      setSelectedProductId(null);
+    }
+  }, [subCategories, selectedSubCatId]);
+
+  const activeMethodCategoryId = subCategories.length > 0 ? selectedSubCatId : selectedRootId;
+
+  const filteredProducts = useMemo(() => {
+    if (!activeMethodCategoryId) return [];
+    return products
+      .filter((p) => p.categoryId === activeMethodCategoryId)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }, [products, activeMethodCategoryId]);
 
   const selectedProduct = useMemo(
     () => products.find((p) => p.id === selectedProductId) ?? null,
     [products, selectedProductId],
   );
+
+  const subCountByRoot = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of categories) {
+      if (c.parentId) map.set(c.parentId, (map.get(c.parentId) ?? 0) + 1);
+    }
+    return map;
+  }, [categories]);
+
+  const productCountByCat = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of products) {
+      map.set(p.categoryId, (map.get(p.categoryId) ?? 0) + 1);
+    }
+    return map;
+  }, [products]);
 
   if (!canRead) {
     return <AccessDenied requiredPermission={Permission.DASHBOARD_VIEW} />;
@@ -159,8 +197,8 @@ export default function CatalogPage() {
         <div>
           <h1 className="text-xl font-semibold text-ink">Product catalog</h1>
           <p className="mt-1 text-sm text-muted">
-            Configure categories, custom Telegram emojis, dynamic FSM input schemas, and USDT
-            packages.
+            4-step catalog hierarchy: Discover → Games / Sub-Categories → Methods / Products → USDT
+            Packages.
           </p>
         </div>
 
@@ -178,6 +216,7 @@ export default function CatalogPage() {
               variant="outline"
               onClick={() => {
                 setEditingCategory(null);
+                setCatModalParentId(null);
                 setCatModalOpen(true);
               }}
             >
@@ -191,7 +230,7 @@ export default function CatalogPage() {
               }}
             >
               <Plus className="h-4 w-4" />
-              New product
+              New method / product
             </Button>
           </div>
         )}
@@ -203,152 +242,299 @@ export default function CatalogPage() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-3">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-sm">Categories ({categories.length})</CardTitle>
-            {selectedCategoryId && (
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-12">
+        {/* Step 1: Discover (Root Categories) */}
+        <Card className="xl:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 px-3.5 py-3">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wide text-slate-300">
+              1. Discover ({rootCategories.length})
+            </CardTitle>
+            {canManage && (
               <button
                 type="button"
-                className="text-xs text-emerald-400 hover:underline"
-                onClick={() => setSelectedCategoryId(null)}
+                aria-label="Add root category"
+                onClick={() => {
+                  setEditingCategory(null);
+                  setCatModalParentId(null);
+                  setCatModalOpen(true);
+                }}
+                className="rounded-lg p-1 text-muted hover:bg-slate-800 hover:text-emerald-400"
               >
-                Show all
+                <Plus className="h-3.5 w-3.5" />
               </button>
             )}
           </CardHeader>
           <CardContent className="space-y-1 p-2">
-            {orderedCategories.map((cat) => (
-              <div
-                key={cat.id}
-                className={cn(
-                  'flex items-center justify-between rounded-xl border px-2.5 py-2 text-xs transition-colors',
-                  cat.parentId && 'ml-3.5 border-l-slate-700/80',
-                  selectedCategoryId === cat.id
-                    ? 'border-emerald-500/35 bg-emerald-500/10 font-medium text-emerald-400'
-                    : 'border-transparent text-slate-300 hover:bg-slate-800/60 hover:text-ink',
-                )}
-              >
-                <button
-                  type="button"
-                  className="flex flex-1 items-center gap-2 text-left"
-                  onClick={() => setSelectedCategoryId(cat.id)}
+            {rootCategories.map((cat) => {
+              const childCount = subCountByRoot.get(cat.id) ?? 0;
+              const directCount = productCountByCat.get(cat.id) ?? 0;
+              const badgeCount = childCount > 0 ? childCount : directCount;
+              return (
+                <div
+                  key={cat.id}
+                  className={cn(
+                    'flex items-center justify-between gap-1 rounded-xl border px-2 py-2 text-xs transition-colors',
+                    selectedRootId === cat.id
+                      ? 'border-emerald-500/35 bg-emerald-500/10 font-medium text-emerald-400'
+                      : 'border-transparent text-slate-300 hover:bg-slate-800/60 hover:text-ink',
+                  )}
                 >
-                  <CustomEmojiBadge
-                    customEmojiId={cat.customEmojiId}
-                    fallbackEmoji={cat.fallbackEmoji}
-                    size="sm"
-                  />
-                  <span className="truncate">{cat.parentId ? `↳ ${cat.name}` : cat.name}</span>
-                </button>
-                {canManage && (
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label={`Edit ${cat.name}`}
-                      onClick={() => {
-                        setEditingCategory(cat);
-                        setCatModalOpen(true);
-                      }}
-                      className="rounded-lg p-1 text-muted hover:bg-slate-800 hover:text-ink"
-                    >
-                      <Pencil className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${cat.name}`}
-                      onClick={() => deleteCategoryMutation.mutate(cat.id)}
-                      className="rounded-lg p-1 text-muted hover:bg-rose-500/15 hover:text-rose-400"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-4">
-          <CardHeader>
-            <CardTitle className="text-sm">Products / Methods ({filteredProducts.length})</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 p-3">
-            {filteredProducts.map((prod) => (
-              <div
-                key={prod.id}
-                className={cn(
-                  'rounded-xl border p-3 transition-colors',
-                  selectedProductId === prod.id
-                    ? 'border-emerald-500/40 bg-emerald-500/10'
-                    : 'border-border bg-[#0B1120] hover:bg-slate-800/60',
-                )}
-              >
-                <div className="flex items-start justify-between gap-2">
                   <button
                     type="button"
-                    className="flex-1 text-left"
-                    onClick={() => setSelectedProductId(prod.id)}
+                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    onClick={() => {
+                      setSelectedRootId(cat.id);
+                      setSelectedSubCatId(null);
+                      setSelectedProductId(null);
+                    }}
                   >
-                    <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
-                      <CustomEmojiBadge
-                        customEmojiId={prod.customEmojiId}
-                        fallbackEmoji={prod.fallbackEmoji}
-                        size="sm"
-                      />
-                      <span>{prod.name}</span>
-                    </p>
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      <Badge variant="info">{prod.fulfillmentMode}</Badge>
-                      <Badge variant="default">{prod.productType}</Badge>
-                      {prod.inputSchema.length > 0 && (
-                        <Badge variant="warning">{prod.inputSchema.length} steps</Badge>
-                      )}
-                    </div>
+                    <CustomEmojiBadge
+                      customEmojiId={cat.customEmojiId}
+                      fallbackEmoji={cat.fallbackEmoji}
+                      size="sm"
+                    />
+                    <span className="truncate">{cat.name}</span>
                   </button>
+                  <span className="shrink-0 text-[10px] text-muted">{badgeCount}</span>
                   {canManage && (
-                    <div className="flex gap-1">
+                    <div className="flex shrink-0 items-center">
                       <button
                         type="button"
-                        aria-label={`Edit ${prod.name}`}
+                        aria-label={`Edit ${cat.name}`}
                         onClick={() => {
-                          setEditingProduct(prod);
-                          setProdModalOpen(true);
+                          setEditingCategory(cat);
+                          setCatModalParentId(null);
+                          setCatModalOpen(true);
                         }}
-                        className="rounded-lg p-1 text-muted hover:bg-slate-800 hover:text-ink"
+                        className="rounded p-1 text-muted hover:bg-slate-800 hover:text-ink"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
+                        <Pencil className="h-3 w-3" />
                       </button>
                       <button
                         type="button"
-                        aria-label={`Delete ${prod.name}`}
-                        onClick={() => deleteProductMutation.mutate(prod.id)}
-                        className="rounded-lg p-1 text-muted hover:bg-rose-500/15 hover:text-rose-400"
+                        aria-label={`Delete ${cat.name}`}
+                        onClick={() => deleteCategoryMutation.mutate(cat.id)}
+                        className="rounded p-1 text-muted hover:bg-rose-500/15 hover:text-rose-400"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3 w-3" />
                       </button>
                     </div>
                   )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-5">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-sm">
-              {selectedProduct ? `Packages — ${selectedProduct.name}` : 'Select a product'}
+        {/* Step 2: Sub-Categories / Games */}
+        <Card className="xl:col-span-3">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 px-3.5 py-3">
+            <CardTitle className="truncate text-xs font-semibold uppercase tracking-wide text-slate-300">
+              2. {selectedRoot ? `${selectedRoot.name} (${subCategories.length})` : 'Games / Sub-Categories'}
+            </CardTitle>
+            {canManage && selectedRoot && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 px-2 text-[11px]"
+                onClick={() => {
+                  setEditingCategory(null);
+                  setCatModalParentId(selectedRoot.id);
+                  setCatModalOpen(true);
+                }}
+              >
+                <Plus className="h-3 w-3" />
+                Add
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent className="space-y-1 p-2">
+            {!selectedRoot ? (
+              <p className="p-3 text-xs text-muted">
+                Select a root section in Step 1 to view its games or sub-categories.
+              </p>
+            ) : subCategories.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border bg-[#0B1120]/60 p-4 text-center">
+                <p className="text-xs text-slate-300">
+                  Direct section — products sit directly under <strong>{selectedRoot.name}</strong>.
+                </p>
+                <p className="mt-1 text-[11px] text-muted">
+                  Add a sub-category if you want a 4-step flow here too.
+                </p>
+              </div>
+            ) : (
+              subCategories.map((sub) => {
+                const methodCount = productCountByCat.get(sub.id) ?? 0;
+                return (
+                  <div
+                    key={sub.id}
+                    className={cn(
+                      'flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-xs transition-colors',
+                      selectedSubCatId === sub.id
+                        ? 'border-emerald-500/35 bg-emerald-500/10 font-medium text-emerald-400'
+                        : 'border-transparent text-slate-300 hover:bg-slate-800/60 hover:text-ink',
+                    )}
+                  >
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      onClick={() => {
+                        setSelectedSubCatId(sub.id);
+                        setSelectedProductId(null);
+                      }}
+                    >
+                      <CustomEmojiBadge
+                        customEmojiId={sub.customEmojiId}
+                        fallbackEmoji={sub.fallbackEmoji}
+                        size="sm"
+                      />
+                      <span className="truncate">{sub.name}</span>
+                    </button>
+                    <span className="shrink-0 text-[10px] text-muted">{methodCount}</span>
+                    {canManage && (
+                      <div className="flex shrink-0 items-center">
+                        <button
+                          type="button"
+                          aria-label={`Edit ${sub.name}`}
+                          onClick={() => {
+                            setEditingCategory(sub);
+                            setCatModalParentId(sub.parentId);
+                            setCatModalOpen(true);
+                          }}
+                          className="rounded p-1 text-muted hover:bg-slate-800 hover:text-ink"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${sub.name}`}
+                          onClick={() => deleteCategoryMutation.mutate(sub.id)}
+                          className="rounded p-1 text-muted hover:bg-rose-500/15 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Step 3: Methods / Products */}
+        <Card className="xl:col-span-3">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 px-3.5 py-3">
+            <CardTitle className="truncate text-xs font-semibold uppercase tracking-wide text-slate-300">
+              3. Methods ({filteredProducts.length})
+            </CardTitle>
+            {canManage && activeMethodCategoryId && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 px-2 text-[11px]"
+                onClick={() => {
+                  setEditingProduct(null);
+                  setProdModalOpen(true);
+                }}
+              >
+                <Plus className="h-3 w-3" />
+                Add
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent className="space-y-2 p-2.5">
+            {!activeMethodCategoryId ? (
+              <p className="p-3 text-xs text-muted">
+                Select a game or section on the left to view its methods/products.
+              </p>
+            ) : filteredProducts.length === 0 ? (
+              <p className="p-3 text-xs text-muted">
+                No methods under{' '}
+                <strong>{selectedSubCat?.name ?? selectedRoot?.name ?? 'this section'}</strong> yet.
+              </p>
+            ) : (
+              filteredProducts.map((prod) => (
+                <div
+                  key={prod.id}
+                  className={cn(
+                    'rounded-xl border p-2.5 transition-colors',
+                    selectedProductId === prod.id
+                      ? 'border-emerald-500/40 bg-emerald-500/10'
+                      : 'border-border bg-[#0B1120] hover:bg-slate-800/60',
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-1.5">
+                    <button
+                      type="button"
+                      className="min-w-0 flex-1 text-left"
+                      onClick={() => setSelectedProductId(prod.id)}
+                    >
+                      <p className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                        <CustomEmojiBadge
+                          customEmojiId={prod.customEmojiId}
+                          fallbackEmoji={prod.fallbackEmoji}
+                          size="sm"
+                        />
+                        <span className="truncate">{prod.name}</span>
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        <Badge variant="info" className="px-1.5 py-0 text-[10px]">
+                          {prod.fulfillmentMode}
+                        </Badge>
+                        {prod.inputSchema.length > 0 && (
+                          <Badge variant="warning" className="px-1.5 py-0 text-[10px]">
+                            {prod.inputSchema.length} step{prod.inputSchema.length === 1 ? '' : 's'}
+                          </Badge>
+                        )}
+                      </div>
+                    </button>
+                    {canManage && (
+                      <div className="flex shrink-0 gap-0.5">
+                        <button
+                          type="button"
+                          aria-label={`Edit ${prod.name}`}
+                          onClick={() => {
+                            setEditingProduct(prod);
+                            setProdModalOpen(true);
+                          }}
+                          className="rounded-lg p-1 text-muted hover:bg-slate-800 hover:text-ink"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${prod.name}`}
+                          onClick={() => deleteProductMutation.mutate(prod.id)}
+                          className="rounded-lg p-1 text-muted hover:bg-rose-500/15 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Step 4: Packages */}
+        <Card className="xl:col-span-4">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 px-3.5 py-3">
+            <CardTitle className="truncate text-xs font-semibold uppercase tracking-wide text-slate-300">
+              4. {selectedProduct ? `Packages — ${selectedProduct.name}` : 'Packages'}
             </CardTitle>
             {canManage && selectedProduct && (
               <Button
                 size="sm"
+                className="h-7 px-2.5 text-[11px]"
                 onClick={() => {
                   setEditingPackage(null);
                   setPkgModalOpen(true);
                 }}
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3 w-3" />
                 Add package
               </Button>
             )}
@@ -356,7 +542,7 @@ export default function CatalogPage() {
           <CardContent className="p-0">
             {!selectedProduct ? (
               <p className="p-5 text-xs text-muted">
-                Choose a product from the center column to view or configure its USDT packages.
+                Choose a method/product in Step 3 to view or configure its USDT packages.
               </p>
             ) : packagesQuery.isLoading ? (
               <p className="p-5 text-xs text-muted">Loading packages...</p>
@@ -365,8 +551,8 @@ export default function CatalogPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Package</TableHead>
-                    <TableHead>Price (USDT)</TableHead>
-                    <TableHead>Cost (USDT)</TableHead>
+                    <TableHead>Price</TableHead>
+                    <TableHead>Cost</TableHead>
                     <TableHead>Qty</TableHead>
                     {canManage && <TableHead>Actions</TableHead>}
                   </TableRow>
@@ -433,6 +619,7 @@ export default function CatalogPage() {
         onOpenChange={setCatModalOpen}
         categories={categories}
         fulfillmentGroups={fulfillmentGroupsQuery.data?.items ?? []}
+        defaultParentId={catModalParentId}
         editing={editingCategory}
         onSaved={() => void queryClient.invalidateQueries({ queryKey: ['catalog'] })}
       />
@@ -442,7 +629,7 @@ export default function CatalogPage() {
         onOpenChange={setProdModalOpen}
         categories={categories}
         fulfillmentGroups={fulfillmentGroupsQuery.data?.items ?? []}
-        defaultCategoryId={selectedCategoryId ?? undefined}
+        defaultCategoryId={activeMethodCategoryId ?? undefined}
         editing={editingProduct}
         onSaved={() => void queryClient.invalidateQueries({ queryKey: ['catalog'] })}
       />

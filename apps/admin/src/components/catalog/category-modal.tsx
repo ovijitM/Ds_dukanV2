@@ -35,6 +35,7 @@ interface CategoryModalProps {
   onOpenChange: (open: boolean) => void;
   categories: CategoryView[];
   fulfillmentGroups?: FulfillmentGroupOption[];
+  defaultParentId?: string | null;
   editing: CategoryView | null;
   onSaved: () => void;
 }
@@ -52,6 +53,7 @@ export function CategoryModal({
   onOpenChange,
   categories,
   fulfillmentGroups = [],
+  defaultParentId,
   editing,
   onSaved,
 }: CategoryModalProps) {
@@ -80,14 +82,14 @@ export function CategoryModal({
     } else {
       setName('');
       setSlug('');
-      setParentId('');
+      setParentId(defaultParentId ?? '');
       setCustomEmojiId('');
       setFallbackEmoji('🎮');
       setSortOrder(0);
       setIsActive(true);
       setDefaultFulfillmentGroupId('');
     }
-  }, [editing, open]);
+  }, [editing, defaultParentId, open]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
