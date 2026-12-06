@@ -727,7 +727,6 @@ export default function AnnouncementsPage() {
                   {hasBanner && (
                     <div className="relative bg-slate-900">
                       {/^https:\/\//i.test(bannerImageUrl.trim()) && !bannerLoadFailed ? (
-                        // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={bannerImageUrl.trim()}
                           alt="Announcement banner preview"
