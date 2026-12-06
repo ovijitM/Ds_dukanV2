@@ -37,20 +37,110 @@ interface SeedProductDef {
   packages: SeedPackageDef[];
 }
 
-const LEGACY_ROOT_SLUGS = ['core-top-ups', 'game-direct-logins', 'game-keys-stock'] as const;
+const LEGACY_CATEGORY_SLUGS = [
+  'core-top-ups',
+  'game-direct-logins',
+  'game-keys-stock',
+  'telegram-stars',
+  'telegram-subscription-username',
+] as const;
 
-/** Old default seeded product names that should auto-rename to the new 4-step method labels on re-seed. */
-const LEGACY_PRODUCT_NAMES: Readonly<Record<string, string>> = {
-  'pubg-auto-top-up': 'PUBG Auto Top-up',
-  'pubg-cn-web': 'PUBG CN Web',
-  'pubg-card': 'PUBG Card',
-  'free-fire-bd': 'Free Fire BD',
-  'pubg-game-keys': 'PUBG',
-  'free-fire-mena': 'Free Fire MENA',
-  'free-fire-uc-bd': 'Free Fire UC BD',
-  'yalla-ludo-diamonds': 'Yalla Ludo Diamonds',
-  'yalla-ludo-gold': 'Yalla Ludo Gold',
+/** Old default seeded product names that should auto-rename to the current variant labels on re-seed. */
+const LEGACY_PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> = {
+  'pubg-auto-top-up': ['PUBG Auto Top-up'],
+  'pubg-cn-web': ['PUBG CN Web'],
+  'pubg-card': ['PUBG Card'],
+  'free-fire-bd': ['Free Fire BD', 'Free Fire BD (Auto UID)'],
+  'mobile-legends-myanmar': ['Mobile Legends Myanmar'],
+  'mobile-legends-global': ['Mobile Legends Global'],
+  'delta-force-uid': ['Delta Force Coins (UID)'],
+  'arena-breakout-uid': ['Arena Breakout Bonds (UID)'],
+  'arena-breakout-infinite-uid': ['Arena Breakout Infinite Bonds (UID)'],
+  'honor-of-kings-uid': ['Honor of Kings Tokens (UID)'],
+  'telegram-stars-username': ['Telegram Stars (Username)'],
+  'telegram-premium-username': ['Telegram Premium (Username)'],
+  '8-ball-pool-uid': ['8 Ball Pool Cash & Coins (UID)'],
+  'genshin-impact-uid': ['Genshin Impact Crystals (UID)'],
+  'magic-chess-go-go-uid': ['Magic Chess: Go Go Diamonds (UID)'],
+  'pubg-game-keys': ['PUBG'],
+  'free-fire-mena': ['Free Fire MENA'],
+  'free-fire-uc-bd': ['Free Fire UC BD'],
+  'yalla-ludo-diamonds': ['Yalla Ludo Diamonds'],
+  'yalla-ludo-gold': ['Yalla Ludo Gold'],
 };
+
+const FF_UID_SCHEMA: InputSchemaFieldDto[] = [
+  {
+    key: 'player_uid',
+    label: 'Free Fire UID',
+    type: InputFieldType.NUMBER,
+    required: true,
+    validationRegex: '^[0-9]{8,12}$',
+    placeholder: 'e.g. 1928374650',
+    isSensitive: false,
+    stepOrder: 1,
+  },
+];
+
+const MLBB_SCHEMA: InputSchemaFieldDto[] = [
+  {
+    key: 'user_id',
+    label: 'User ID',
+    type: InputFieldType.NUMBER,
+    required: true,
+    validationRegex: '^[0-9]{5,12}$',
+    isSensitive: false,
+    stepOrder: 1,
+  },
+  {
+    key: 'zone_id',
+    label: 'Zone ID',
+    type: InputFieldType.NUMBER,
+    required: true,
+    validationRegex: '^[0-9]{4,6}$',
+    isSensitive: false,
+    stepOrder: 2,
+  },
+];
+
+const MAGIC_CHESS_SCHEMA: InputSchemaFieldDto[] = [
+  {
+    key: 'user_id',
+    label: 'User ID',
+    type: InputFieldType.NUMBER,
+    required: true,
+    isSensitive: false,
+    stepOrder: 1,
+  },
+  {
+    key: 'zone_id',
+    label: 'Zone ID',
+    type: InputFieldType.NUMBER,
+    required: true,
+    isSensitive: false,
+    stepOrder: 2,
+  },
+];
+
+const GENSHIN_SCHEMA: InputSchemaFieldDto[] = [
+  {
+    key: 'uid',
+    label: 'Genshin UID',
+    type: InputFieldType.NUMBER,
+    required: true,
+    isSensitive: false,
+    stepOrder: 1,
+  },
+  {
+    key: 'server',
+    label: 'Server (Asia/EU/NA)',
+    type: InputFieldType.TEXT,
+    required: true,
+    placeholder: 'Asia',
+    isSensitive: false,
+    stepOrder: 2,
+  },
+];
 
 const CATEGORIES: SeedCategoryDef[] = [
   // Step 1: Discover Products (Root Categories)
@@ -61,7 +151,7 @@ const CATEGORIES: SeedCategoryDef[] = [
   { slug: 'supercell-login-top-up', name: 'Supercell Login Top-Up', fallbackEmoji: '👑', sortOrder: 5 },
   { slug: 'login-game-top-up', name: 'Login Game Top-Up', fallbackEmoji: '🔐', sortOrder: 6 },
 
-  // Step 2: Game Top-Up Sub-Categories (each holds Methods -> Packages)
+  // Step 2: Game Top-Up Sub-Categories (each holds Variants -> Packages)
   { slug: 'pubg-mobile-top-up', parentSlug: 'game-top-up', name: 'PUBG Mobile Top-Up', fallbackEmoji: '🔫', sortOrder: 1 },
   { slug: 'free-fire-top-up', parentSlug: 'game-top-up', name: 'Free Fire Top-Up', fallbackEmoji: '🔥', sortOrder: 2 },
   { slug: 'mobile-legends', parentSlug: 'game-top-up', name: 'Mobile Legends', fallbackEmoji: '⚔️', sortOrder: 3 },
@@ -69,15 +159,15 @@ const CATEGORIES: SeedCategoryDef[] = [
   { slug: 'arena-breakout', parentSlug: 'game-top-up', name: 'Arena Breakout', fallbackEmoji: '🎯', sortOrder: 5 },
   { slug: 'arena-breakout-infinite', parentSlug: 'game-top-up', name: 'Arena Breakout Infinite', fallbackEmoji: '♾️', sortOrder: 6 },
   { slug: 'honor-of-kings', parentSlug: 'game-top-up', name: 'Honor of Kings', fallbackEmoji: '🏆', sortOrder: 7 },
-  { slug: 'telegram-stars', parentSlug: 'game-top-up', name: 'Telegram Stars', fallbackEmoji: '⭐', sortOrder: 8 },
-  { slug: 'telegram-subscription-username', parentSlug: 'game-top-up', name: 'Telegram Subscription (Username)', fallbackEmoji: '✈️', sortOrder: 9 },
-  { slug: '8-ball-pool', parentSlug: 'game-top-up', name: '8 Ball Pool', fallbackEmoji: '🎱', sortOrder: 10 },
-  { slug: 'genshin-impact', parentSlug: 'game-top-up', name: 'Genshin Impact', fallbackEmoji: '✨', sortOrder: 11 },
-  { slug: 'magic-chess-go-go', parentSlug: 'game-top-up', name: 'Magic Chess: Go Go', fallbackEmoji: '♟️', sortOrder: 12 },
+  { slug: 'telegram-items', parentSlug: 'game-top-up', name: 'Telegram Items', fallbackEmoji: '✈️', sortOrder: 8 },
+  { slug: '8-ball-pool', parentSlug: 'game-top-up', name: '8 Ball Pool', fallbackEmoji: '🎱', sortOrder: 9 },
+  { slug: 'genshin-impact', parentSlug: 'game-top-up', name: 'Genshin Impact', fallbackEmoji: '✨', sortOrder: 10 },
+  { slug: 'magic-chess-go-go', parentSlug: 'game-top-up', name: 'Magic Chess: Go Go', fallbackEmoji: '♟️', sortOrder: 11 },
+  { slug: 'whiteout-survival', parentSlug: 'game-top-up', name: 'Whiteout Survival', fallbackEmoji: '❄️', sortOrder: 12 },
 ];
 
 const PRODUCTS: SeedProductDef[] = [
-  // Step 3: PUBG Mobile Top-Up Methods
+  // PUBG Mobile Top-Up Variants
   {
     categorySlug: 'pubg-mobile-top-up',
     slug: 'pubg-auto-top-up',
@@ -189,12 +279,12 @@ const PRODUCTS: SeedProductDef[] = [
     ],
   },
 
-  // Free Fire Top-Up Methods
+  // Free Fire Top-Up Variants
   {
     categorySlug: 'free-fire-top-up',
     slug: 'free-fire-bd',
-    name: 'Free Fire BD (Auto UID)',
-    fallbackEmoji: '🔥',
+    name: 'Free Fire BD (Auto)',
+    fallbackEmoji: '🇧🇩',
     productType: ProductType.API_TOPUP,
     fulfillmentMode: FulfillmentMode.AUTO_API,
     apiProviderConfig: {
@@ -203,18 +293,7 @@ const PRODUCTS: SeedProductDef[] = [
       region: 'BD',
       supportsNicknameCheck: true,
     },
-    inputSchema: [
-      {
-        key: 'player_uid',
-        label: 'Free Fire UID',
-        type: InputFieldType.NUMBER,
-        required: true,
-        validationRegex: '^[0-9]{8,12}$',
-        placeholder: 'e.g. 1928374650',
-        isSensitive: false,
-        stepOrder: 1,
-      },
-    ],
+    inputSchema: FF_UID_SCHEMA,
     packages: [
       { name: '115 Diamonds (BD)', price: '0.8500', costPrice: '0.7800', regionLabel: 'BD', apiPackageCode: 'FF_BD_115' },
       { name: '610 Diamonds (BD)', price: '4.3000', costPrice: '3.9500', regionLabel: 'BD', apiPackageCode: 'FF_BD_610' },
@@ -222,93 +301,144 @@ const PRODUCTS: SeedProductDef[] = [
   },
   {
     categorySlug: 'free-fire-top-up',
-    slug: 'free-fire-global-uid',
-    name: 'Free Fire Global UID',
-    fallbackEmoji: '🌍',
+    slug: 'free-fire-europe',
+    name: 'Free Fire Europe',
+    fallbackEmoji: '🇪🇺',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      {
-        key: 'player_uid',
-        label: 'Free Fire UID',
-        type: InputFieldType.NUMBER,
-        required: true,
-        validationRegex: '^[0-9]{8,12}$',
-        isSensitive: false,
-        stepOrder: 1,
-      },
-    ],
+    inputSchema: FF_UID_SCHEMA,
     packages: [
-      { name: '100+10 Diamonds (Global)', price: '1.0500', costPrice: '0.9500', regionLabel: 'Global' },
-      { name: 'Weekly Membership', price: '1.8500', costPrice: '1.6800', regionLabel: 'Global' },
+      { name: '100+10 Diamonds (EU)', price: '1.0500', costPrice: '0.9500', regionLabel: 'EU' },
+      { name: '530+53 Diamonds (EU)', price: '4.9500', costPrice: '4.5500', regionLabel: 'EU' },
+    ],
+  },
+  {
+    categorySlug: 'free-fire-top-up',
+    slug: 'free-fire-brazil',
+    name: 'Free Fire Brazil',
+    fallbackEmoji: '🇧🇷',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: FF_UID_SCHEMA,
+    packages: [
+      { name: '100+10 Diamonds (BR)', price: '1.0000', costPrice: '0.9000', regionLabel: 'BR' },
+      { name: '520+52 Diamonds (BR)', price: '4.8000', costPrice: '4.4000', regionLabel: 'BR' },
+    ],
+  },
+  {
+    categorySlug: 'free-fire-top-up',
+    slug: 'free-fire-indonesia',
+    name: 'Free Fire Indonesia',
+    fallbackEmoji: '🇮🇩',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: FF_UID_SCHEMA,
+    packages: [
+      { name: '140 Diamonds (ID)', price: '1.1500', costPrice: '1.0500', regionLabel: 'ID' },
+      { name: '720 Diamonds (ID)', price: '5.7500', costPrice: '5.3000', regionLabel: 'ID' },
+    ],
+  },
+  {
+    categorySlug: 'free-fire-top-up',
+    slug: 'free-fire-sg',
+    name: 'Free Fire SG',
+    fallbackEmoji: '🇸🇬',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: FF_UID_SCHEMA,
+    packages: [
+      { name: '100+10 Diamonds (SG)', price: '1.0500', costPrice: '0.9500', regionLabel: 'SG' },
+      { name: '530+53 Diamonds (SG)', price: '4.9500', costPrice: '4.5500', regionLabel: 'SG' },
     ],
   },
 
-  // Mobile Legends Methods
+  // Mobile Legends Variants
   {
     categorySlug: 'mobile-legends',
     slug: 'mobile-legends-myanmar',
-    name: 'Mobile Legends Myanmar',
-    fallbackEmoji: '⚔️',
+    name: 'Mobile Legends (Myanmar)',
+    fallbackEmoji: '🇲🇲',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      {
-        key: 'user_id',
-        label: 'User ID',
-        type: InputFieldType.NUMBER,
-        required: true,
-        validationRegex: '^[0-9]{5,12}$',
-        isSensitive: false,
-        stepOrder: 1,
-      },
-      {
-        key: 'zone_id',
-        label: 'Zone ID',
-        type: InputFieldType.NUMBER,
-        required: true,
-        validationRegex: '^[0-9]{4,6}$',
-        isSensitive: false,
-        stepOrder: 2,
-      },
-    ],
+    inputSchema: MLBB_SCHEMA,
     packages: [{ name: '86 Diamonds (MM)', price: '1.3500', costPrice: '1.2200', regionLabel: 'MM' }],
   },
   {
     categorySlug: 'mobile-legends',
+    slug: 'mobile-legends-singapore',
+    name: 'Mobile Legends (Singapore)',
+    fallbackEmoji: '🇸🇬',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MLBB_SCHEMA,
+    packages: [{ name: '86 Diamonds (SG)', price: '1.5000', costPrice: '1.3600', regionLabel: 'SG' }],
+  },
+  {
+    categorySlug: 'mobile-legends',
     slug: 'mobile-legends-global',
-    name: 'Mobile Legends Global',
+    name: 'Mobile Legends (Global)',
     fallbackEmoji: '🌐',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      {
-        key: 'user_id',
-        label: 'User ID',
-        type: InputFieldType.NUMBER,
-        required: true,
-        validationRegex: '^[0-9]{5,12}$',
-        isSensitive: false,
-        stepOrder: 1,
-      },
-      {
-        key: 'zone_id',
-        label: 'Zone ID',
-        type: InputFieldType.NUMBER,
-        required: true,
-        validationRegex: '^[0-9]{4,6}$',
-        isSensitive: false,
-        stepOrder: 2,
-      },
-    ],
+    inputSchema: MLBB_SCHEMA,
     packages: [{ name: '172 Diamonds (Global)', price: '2.9500', costPrice: '2.7000', regionLabel: 'Global' }],
   },
+  {
+    categorySlug: 'mobile-legends',
+    slug: 'mobile-legends-united-states',
+    name: 'Mobile Legends (United States)',
+    fallbackEmoji: '🇺🇸',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MLBB_SCHEMA,
+    packages: [{ name: '86 Diamonds (US)', price: '1.6000', costPrice: '1.4500', regionLabel: 'US' }],
+  },
+  {
+    categorySlug: 'mobile-legends',
+    slug: 'mobile-legends-russia',
+    name: 'Mobile Legends (Russia)',
+    fallbackEmoji: '🇷🇺',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MLBB_SCHEMA,
+    packages: [{ name: '86 Diamonds (RU)', price: '1.4500', costPrice: '1.3200', regionLabel: 'RU' }],
+  },
+  {
+    categorySlug: 'mobile-legends',
+    slug: 'mobile-legends-philippines',
+    name: 'Mobile Legends (Philippines)',
+    fallbackEmoji: '🇵🇭',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MLBB_SCHEMA,
+    packages: [{ name: '86 Diamonds (PH)', price: '1.4000', costPrice: '1.2800', regionLabel: 'PH' }],
+  },
+  {
+    categorySlug: 'mobile-legends',
+    slug: 'mobile-legends-malaysia',
+    name: 'Mobile Legends (Malaysia)',
+    fallbackEmoji: '🇲🇾',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MLBB_SCHEMA,
+    packages: [{ name: '86 Diamonds (MY)', price: '1.4200', costPrice: '1.3000', regionLabel: 'MY' }],
+  },
+  {
+    categorySlug: 'mobile-legends',
+    slug: 'mobile-legends-indonesia',
+    name: 'Mobile Legends (Indonesia)',
+    fallbackEmoji: '🇮🇩',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MLBB_SCHEMA,
+    packages: [{ name: '86 Diamonds (ID)', price: '1.3800', costPrice: '1.2500', regionLabel: 'ID' }],
+  },
 
-  // Remaining Game Top-Up Sub-Categories (each follows Discover -> Game -> Method -> Package)
+  // Delta Force Variants
   {
     categorySlug: 'delta-force',
     slug: 'delta-force-uid',
-    name: 'Delta Force Coins (UID)',
+    name: 'Delta Force (UID)',
     fallbackEmoji: '🔺',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -321,9 +451,23 @@ const PRODUCTS: SeedProductDef[] = [
     ],
   },
   {
+    categorySlug: 'delta-force',
+    slug: 'delta-force-subscription',
+    name: 'Delta Force Subscription',
+    fallbackEmoji: '👑',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: [
+      { key: 'player_id', label: 'Delta Force Player ID', type: InputFieldType.TEXT, required: true, isSensitive: false, stepOrder: 1 },
+    ],
+    packages: [{ name: 'Delta Force Monthly Pass', price: '5.5000', costPrice: '4.9500' }],
+  },
+
+  // Arena Breakout Variants
+  {
     categorySlug: 'arena-breakout',
     slug: 'arena-breakout-uid',
-    name: 'Arena Breakout Bonds (UID)',
+    name: 'Arena Breakout (UID)',
     fallbackEmoji: '🎯',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -336,9 +480,23 @@ const PRODUCTS: SeedProductDef[] = [
     ],
   },
   {
+    categorySlug: 'arena-breakout',
+    slug: 'arena-breakout-subscription',
+    name: 'Arena Breakout Subscription',
+    fallbackEmoji: '👑',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: [
+      { key: 'player_id', label: 'Player ID', type: InputFieldType.NUMBER, required: true, isSensitive: false, stepOrder: 1 },
+    ],
+    packages: [{ name: 'Elite Trial / Battle Pass', price: '5.2000', costPrice: '4.7000' }],
+  },
+
+  // Arena Breakout Infinite Variants
+  {
     categorySlug: 'arena-breakout-infinite',
     slug: 'arena-breakout-infinite-uid',
-    name: 'Arena Breakout Infinite Bonds (UID)',
+    name: 'Arena Breakout (UID)',
     fallbackEmoji: '♾️',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -351,9 +509,23 @@ const PRODUCTS: SeedProductDef[] = [
     ],
   },
   {
+    categorySlug: 'arena-breakout-infinite',
+    slug: 'arena-breakout-infinite-subscription',
+    name: 'Arena Breakout Subscription',
+    fallbackEmoji: '👑',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: [
+      { key: 'player_id', label: 'Player ID', type: InputFieldType.TEXT, required: true, isSensitive: false, stepOrder: 1 },
+    ],
+    packages: [{ name: 'Elite Subscription (30 Days)', price: '5.5000', costPrice: '4.9500' }],
+  },
+
+  // Honor of Kings Variants
+  {
     categorySlug: 'honor-of-kings',
     slug: 'honor-of-kings-uid',
-    name: 'Honor of Kings Tokens (UID)',
+    name: 'Honor of Kings (UID Token)',
     fallbackEmoji: '🏆',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -366,9 +538,41 @@ const PRODUCTS: SeedProductDef[] = [
     ],
   },
   {
-    categorySlug: 'telegram-stars',
+    categorySlug: 'honor-of-kings',
+    slug: 'honor-of-kings-subscription',
+    name: 'Honor of Kings Subscription',
+    fallbackEmoji: '👑',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: [
+      { key: 'player_id', label: 'Honor of Kings UID', type: InputFieldType.NUMBER, required: true, isSensitive: false, stepOrder: 1 },
+    ],
+    packages: [
+      { name: 'Weekly Card', price: '1.1000', costPrice: '0.9800' },
+      { name: 'Weekly Card Plus', price: '3.2000', costPrice: '2.9000' },
+    ],
+  },
+  {
+    categorySlug: 'honor-of-kings',
+    slug: 'honor-of-kings-player',
+    name: 'Honor of Kings (Player)',
+    fallbackEmoji: '🎮',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: [
+      { key: 'player_id', label: 'Honor of Kings Player ID', type: InputFieldType.TEXT, required: true, isSensitive: false, stepOrder: 1 },
+    ],
+    packages: [
+      { name: '80 Tokens (Player)', price: '1.1000', costPrice: '0.9800' },
+      { name: '400 Tokens (Player)', price: '5.1000', costPrice: '4.6500' },
+    ],
+  },
+
+  // Telegram Items Variants
+  {
+    categorySlug: 'telegram-items',
     slug: 'telegram-stars-username',
-    name: 'Telegram Stars (Username)',
+    name: 'Telegram Stars',
     fallbackEmoji: '⭐',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -381,9 +585,9 @@ const PRODUCTS: SeedProductDef[] = [
     ],
   },
   {
-    categorySlug: 'telegram-subscription-username',
+    categorySlug: 'telegram-items',
     slug: 'telegram-premium-username',
-    name: 'Telegram Premium (Username)',
+    name: 'Telegram Subscription',
     fallbackEmoji: '✈️',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -397,10 +601,27 @@ const PRODUCTS: SeedProductDef[] = [
     ],
   },
   {
+    categorySlug: 'telegram-items',
+    slug: 'telegram-gifts',
+    name: 'Telegram Gifts',
+    fallbackEmoji: '🎁',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: [
+      { key: 'telegram_username', label: 'Recipient Telegram @Username', type: InputFieldType.TEXT, required: true, placeholder: '@username', isSensitive: false, stepOrder: 1 },
+    ],
+    packages: [
+      { name: 'Telegram Gift (50 Stars)', price: '1.2500', costPrice: '1.1000' },
+      { name: 'Telegram Gift (100 Stars)', price: '2.3000', costPrice: '2.0500' },
+    ],
+  },
+
+  // 8 Ball Pool Variants
+  {
     categorySlug: '8-ball-pool',
     slug: '8-ball-pool-uid',
-    name: '8 Ball Pool Cash & Coins (UID)',
-    fallbackEmoji: '🎱',
+    name: '8 Ball Pool Cash (UID)',
+    fallbackEmoji: '💵',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -412,35 +633,155 @@ const PRODUCTS: SeedProductDef[] = [
     ],
   },
   {
-    categorySlug: 'genshin-impact',
-    slug: 'genshin-impact-uid',
-    name: 'Genshin Impact Crystals (UID)',
-    fallbackEmoji: '✨',
+    categorySlug: '8-ball-pool',
+    slug: '8-ball-pool-coins',
+    name: '8 Ball Pool Coins',
+    fallbackEmoji: '🪙',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
-      { key: 'uid', label: 'Genshin UID', type: InputFieldType.NUMBER, required: true, isSensitive: false, stepOrder: 1 },
-      { key: 'server', label: 'Server (Asia/EU/NA)', type: InputFieldType.TEXT, required: true, placeholder: 'Asia', isSensitive: false, stepOrder: 2 },
+      { key: 'unique_id', label: '8 Ball Pool Unique ID', type: InputFieldType.TEXT, required: true, isSensitive: false, stepOrder: 1 },
     ],
     packages: [
-      { name: 'Blessing of the Welkin Moon', price: '4.6000', costPrice: '4.1500' },
+      { name: '100K Coins', price: '1.5000', costPrice: '1.3000' },
+      { name: '1M Coins', price: '6.5000', costPrice: '5.8000' },
+    ],
+  },
+
+  // Genshin Impact Variants
+  {
+    categorySlug: 'genshin-impact',
+    slug: 'genshin-impact-uid',
+    name: 'Genesis Crystals',
+    fallbackEmoji: '✨',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: GENSHIN_SCHEMA,
+    packages: [
+      { name: '60 Genesis Crystals', price: '0.9900', costPrice: '0.8800' },
       { name: '300+30 Genesis Crystals', price: '4.7000', costPrice: '4.2500' },
     ],
   },
   {
+    categorySlug: 'genshin-impact',
+    slug: 'genshin-impact-chronal-nexus',
+    name: 'Chronal Nexus',
+    fallbackEmoji: '🌀',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: GENSHIN_SCHEMA,
+    packages: [{ name: 'Chronal Nexus Pack', price: '4.9000', costPrice: '4.4500' }],
+  },
+  {
+    categorySlug: 'genshin-impact',
+    slug: 'genshin-impact-subscription',
+    name: 'Genshin Impact Subscription',
+    fallbackEmoji: '🌙',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: GENSHIN_SCHEMA,
+    packages: [{ name: 'Blessing of the Welkin Moon', price: '4.6000', costPrice: '4.1500' }],
+  },
+
+  // Magic Chess: Go Go Variants
+  {
     categorySlug: 'magic-chess-go-go',
     slug: 'magic-chess-go-go-uid',
-    name: 'Magic Chess: Go Go Diamonds (UID)',
+    name: 'Magic Chess: Go Go',
     fallbackEmoji: '♟️',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      { key: 'user_id', label: 'User ID', type: InputFieldType.NUMBER, required: true, isSensitive: false, stepOrder: 1 },
-      { key: 'zone_id', label: 'Zone ID', type: InputFieldType.NUMBER, required: true, isSensitive: false, stepOrder: 2 },
-    ],
+    inputSchema: MAGIC_CHESS_SCHEMA,
     packages: [
       { name: '86 Diamonds', price: '1.4000', costPrice: '1.2500' },
       { name: '172 Diamonds', price: '2.7500', costPrice: '2.5000' },
+    ],
+  },
+  {
+    categorySlug: 'magic-chess-go-go',
+    slug: 'magic-chess-go-go-malaysia',
+    name: 'Magic Chess: Go Go (Malaysia)',
+    fallbackEmoji: '🇲🇾',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MAGIC_CHESS_SCHEMA,
+    packages: [{ name: '86 Diamonds (MY)', price: '1.4200', costPrice: '1.2800', regionLabel: 'MY' }],
+  },
+  {
+    categorySlug: 'magic-chess-go-go',
+    slug: 'magic-chess-go-go-russia',
+    name: 'Magic Chess: Go Go (Russia)',
+    fallbackEmoji: '🇷🇺',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MAGIC_CHESS_SCHEMA,
+    packages: [{ name: '86 Diamonds (RU)', price: '1.4500', costPrice: '1.3000', regionLabel: 'RU' }],
+  },
+  {
+    categorySlug: 'magic-chess-go-go',
+    slug: 'magic-chess-go-go-indonesia',
+    name: 'Magic Chess: Go Go (Indonesia)',
+    fallbackEmoji: '🇮🇩',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MAGIC_CHESS_SCHEMA,
+    packages: [{ name: '86 Diamonds (ID)', price: '1.3800', costPrice: '1.2400', regionLabel: 'ID' }],
+  },
+  {
+    categorySlug: 'magic-chess-go-go',
+    slug: 'magic-chess-go-go-philippines',
+    name: 'Magic Chess: Go Go (Philippines)',
+    fallbackEmoji: '🇵🇭',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MAGIC_CHESS_SCHEMA,
+    packages: [{ name: '86 Diamonds (PH)', price: '1.4000', costPrice: '1.2600', regionLabel: 'PH' }],
+  },
+  {
+    categorySlug: 'magic-chess-go-go',
+    slug: 'magic-chess-go-go-myanmar',
+    name: 'Magic Chess: Go Go (Myanmar)',
+    fallbackEmoji: '🇲🇲',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MAGIC_CHESS_SCHEMA,
+    packages: [{ name: '86 Diamonds (MM)', price: '1.3500', costPrice: '1.2200', regionLabel: 'MM' }],
+  },
+  {
+    categorySlug: 'magic-chess-go-go',
+    slug: 'magic-chess-go-go-cambodia',
+    name: 'Magic Chess: Go Go (Cambodia)',
+    fallbackEmoji: '🇰🇭',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MAGIC_CHESS_SCHEMA,
+    packages: [{ name: '86 Diamonds (KH)', price: '1.4200', costPrice: '1.2800', regionLabel: 'KH' }],
+  },
+  {
+    categorySlug: 'magic-chess-go-go',
+    slug: 'magic-chess-go-go-singapore',
+    name: 'Magic Chess: Go Go (Singapore)',
+    fallbackEmoji: '🇸🇬',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: MAGIC_CHESS_SCHEMA,
+    packages: [{ name: '86 Diamonds (SG)', price: '1.5000', costPrice: '1.3600', regionLabel: 'SG' }],
+  },
+
+  // Whiteout Survival Variants
+  {
+    categorySlug: 'whiteout-survival',
+    slug: 'whiteout-survival-frost-stars',
+    name: 'Whiteout Survival Frost Stars',
+    fallbackEmoji: '❄️',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: [
+      { key: 'player_id', label: 'Whiteout Survival Player ID', type: InputFieldType.NUMBER, required: true, isSensitive: false, stepOrder: 1 },
+    ],
+    packages: [
+      { name: '499 Frost Stars', price: '4.9500', costPrice: '4.5000' },
+      { name: '999 Frost Stars', price: '9.8500', costPrice: '9.0000' },
     ],
   },
 
@@ -707,14 +1048,14 @@ export class CatalogSeedService {
     private readonly auditService: AuditService,
   ) {}
 
-  /** Idempotently seeds the 4-step gaming taxonomy (Discover -> Game -> Method -> Packages) and migrates legacy root categories cleanly. */
+  /** Idempotently seeds the 4-step gaming taxonomy (Discover -> Game -> Variant -> Packages) and migrates legacy categories cleanly. */
   async seedDefaultTaxonomy(actor?: AuditActorMeta): Promise<{
     categories: number;
     products: number;
     packages: number;
   }> {
     const legacyCategories = await this.categoryModel
-      .find({ slug: { $in: [...LEGACY_ROOT_SLUGS] } })
+      .find({ slug: { $in: [...LEGACY_CATEGORY_SLUGS] } })
       .select({ _id: 1, slug: 1 })
       .lean()
       .exec();
@@ -788,12 +1129,13 @@ export class CatalogSeedService {
       if (prodDoc.customEmojiId) {
         prodPatch.customEmojiId = null;
       }
-      // Migrate existing seeded products off retired flat legacy categories into their new 4-step sub-category
+      // Migrate existing seeded products off retired categories into their updated 4-step sub-category
       if (prodDoc.categoryId && legacyCategoryIds.has(prodDoc.categoryId.toString())) {
         prodPatch.categoryId = categoryId;
       }
-      // Upgrade untouched legacy default names to the new 4-step method names
-      if (LEGACY_PRODUCT_NAMES[prod.slug] && prodDoc.name === LEGACY_PRODUCT_NAMES[prod.slug]) {
+      // Upgrade untouched legacy default names to the updated variant names
+      const legacyNames = LEGACY_PRODUCT_NAMES[prod.slug];
+      if (legacyNames && legacyNames.includes(prodDoc.name)) {
         prodPatch.name = prod.name;
       }
       if (Object.keys(prodPatch).length > 0) {
@@ -838,7 +1180,15 @@ export class CatalogSeedService {
       }
     }
 
-    // Remove retired flat legacy root categories only if no products or subcategories remain under them
+    // Safely hide retired Free Fire placeholder variant if untouched
+    await this.productModel
+      .updateOne(
+        { slug: 'free-fire-global-uid', name: 'Free Fire Global UID' },
+        { $set: { isActive: false } },
+      )
+      .exec();
+
+    // Remove retired categories only if no products or subcategories remain under them
     for (const legacyCat of legacyCategories) {
       const [prodCount, childCount] = await Promise.all([
         this.productModel.countDocuments({ categoryId: legacyCat._id }).exec(),

@@ -360,7 +360,7 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       expect(prod?.customEmojiId).toBeNull();
     }
 
-    // Verifies 4-step Game Top-Up hierarchy: Discover (game-top-up) -> Game (pubg-mobile-top-up) -> 5 Methods -> Packages
+    // Verifies 4-step Game Top-Up hierarchy: Discover (game-top-up) -> 12 Games -> Variants -> Packages
     const catsRes = await ctx.app.inject({
       method: 'GET',
       url: '/api/v1/catalog/categories',
@@ -368,13 +368,31 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     });
     expect(catsRes.statusCode).toBe(200);
     const cats = catsRes.json().items as Array<{ id: string; slug: string; parentId: string | null }>;
-    const gameTopUp = cats.find((c) => c.slug === 'game-top-up');
-    const pubgSubCat = cats.find((c) => c.slug === 'pubg-mobile-top-up');
+    const catBySlug = new Map(cats.map((c) => [c.slug, c]));
+    const gameTopUp = catBySlug.get('game-top-up');
     expect(gameTopUp?.parentId).toBeNull();
-    expect(pubgSubCat?.parentId).toBe(gameTopUp?.id);
     const gameTopUpChildren = cats.filter((c) => c.parentId === gameTopUp?.id);
     expect(gameTopUpChildren.length).toBe(12);
-    const pubgMethods = await productModel.find({ categoryId: pubgSubCat?.id }).lean();
-    expect(pubgMethods.length).toBe(5);
+
+    const expectedVariantCounts: Array<[string, number]> = [
+      ['pubg-mobile-top-up', 5],
+      ['free-fire-top-up', 5],
+      ['mobile-legends', 8],
+      ['delta-force', 2],
+      ['arena-breakout', 2],
+      ['arena-breakout-infinite', 2],
+      ['honor-of-kings', 3],
+      ['telegram-items', 3],
+      ['8-ball-pool', 2],
+      ['genshin-impact', 3],
+      ['magic-chess-go-go', 8],
+      ['whiteout-survival', 1],
+    ];
+    for (const [subSlug, expectedCount] of expectedVariantCounts) {
+      const subCat = catBySlug.get(subSlug);
+      expect(subCat?.parentId, `sub-category ${subSlug}`).toBe(gameTopUp?.id);
+      const variants = await productModel.find({ categoryId: subCat?.id }).lean();
+      expect(variants.length, `variant count for ${subSlug}`).toBe(expectedCount);
+    }
   });
 });
