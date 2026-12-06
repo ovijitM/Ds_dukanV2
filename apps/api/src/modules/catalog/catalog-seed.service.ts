@@ -43,6 +43,19 @@ interface SeedProductDef {
 
 const LEGACY_ROOT_SLUGS = ['core-top-ups', 'game-direct-logins', 'game-keys-stock'] as const;
 
+/** Old default seeded product names that should auto-rename to the new 4-step method labels on re-seed. */
+const LEGACY_PRODUCT_NAMES: Readonly<Record<string, string>> = {
+  'pubg-auto-top-up': 'PUBG Auto Top-up',
+  'pubg-cn-web': 'PUBG CN Web',
+  'pubg-card': 'PUBG Card',
+  'free-fire-bd': 'Free Fire BD',
+  'pubg-game-keys': 'PUBG',
+  'free-fire-mena': 'Free Fire MENA',
+  'free-fire-uc-bd': 'Free Fire UC BD',
+  'yalla-ludo-diamonds': 'Yalla Ludo Diamonds',
+  'yalla-ludo-gold': 'Yalla Ludo Gold',
+};
+
 const CATEGORIES: SeedCategoryDef[] = [
   // Step 1: Discover Products (Root Categories)
   { slug: 'game-top-up', name: 'Game Top-Up', fallbackEmoji: '🎮', sortOrder: 1 },
@@ -784,6 +797,10 @@ export class CatalogSeedService {
       // Migrate existing seeded products off retired flat legacy categories into their new 4-step sub-category
       if (prodDoc.categoryId && legacyCategoryIds.has(prodDoc.categoryId.toString())) {
         prodPatch.categoryId = categoryId;
+      }
+      // Upgrade untouched legacy default names to the new 4-step method names
+      if (LEGACY_PRODUCT_NAMES[prod.slug] && prodDoc.name === LEGACY_PRODUCT_NAMES[prod.slug]) {
+        prodPatch.name = prod.name;
       }
       if (Object.keys(prodPatch).length > 0) {
         await this.productModel.updateOne({ _id: prodDoc._id }, { $set: prodPatch }).exec();

@@ -136,7 +136,7 @@ function resetSession(ctx: CustomerBotContext): void {
 
 function homeMenuKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
-    .text('🛍 Browse Store', 'cat:root')
+    .text('🛍 Discover Products', 'cat:root')
     .text('🔍 Search Games', 'cat:search')
     .row()
     .text('📦 My Orders', 'orders:1')
@@ -829,7 +829,7 @@ async function handleCatalogSearchQuery(
       `🔍 No active products matched <code>${escapeHtml(query)}</code>.`,
       new InlineKeyboard()
         .text('🔍 Search Again', 'cat:search')
-        .text('🛍 Browse Store', 'cat:root')
+        .text('🛍 Discover Products', 'cat:root')
         .row()
         .text('🏠 Home', 'nav:home'),
       { forceNewMessage: true },
@@ -880,7 +880,7 @@ async function showNicknameCheckMenu(
     await renderScreen(
       ctx,
       '🔎 <b>Player Name Check</b>\n\nNo games currently have live nickname lookup enabled.',
-      new InlineKeyboard().text('🛍 Browse Store', 'cat:root').text('🏠 Home', 'nav:home'),
+      new InlineKeyboard().text('🛍 Discover Products', 'cat:root').text('🏠 Home', 'nav:home'),
       options,
     );
     return;
@@ -1372,7 +1372,7 @@ async function handleBuyConfirm(
     await renderScreen(
       ctx,
       '⚠️ <b>No active checkout found.</b>\n\nPlease select a product from the store.',
-      new InlineKeyboard().text('🛍 Browse Store', 'cat:root').text('🏠 Home', 'nav:home'),
+      new InlineKeyboard().text('🛍 Discover Products', 'cat:root').text('🏠 Home', 'nav:home'),
     );
     return;
   }
@@ -1474,7 +1474,7 @@ async function handleBuyConfirm(
       await renderScreen(
         ctx,
         '❌ <b>Stock changed during checkout.</b>\n\nPlease check availability and try again.',
-        new InlineKeyboard().text('🛍 Browse Store', 'cat:root').text('🏠 Home', 'nav:home'),
+        new InlineKeyboard().text('🛍 Discover Products', 'cat:root').text('🏠 Home', 'nav:home'),
       );
       return;
     }
@@ -2351,7 +2351,7 @@ export function registerCustomerBotHandlers(
     await renderScreen(
       ctx,
       '❌ <b>Checkout cancelled.</b>',
-      new InlineKeyboard().text('🛍 Browse Store', 'cat:root').text('🏠 Home', 'nav:home'),
+      new InlineKeyboard().text('🛍 Discover Products', 'cat:root').text('🏠 Home', 'nav:home'),
     );
   });
 

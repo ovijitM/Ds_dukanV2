@@ -271,7 +271,7 @@ export default function CatalogPage() {
 
         <Card className="lg:col-span-4">
           <CardHeader>
-            <CardTitle className="text-sm">Products ({filteredProducts.length})</CardTitle>
+            <CardTitle className="text-sm">Products / Methods ({filteredProducts.length})</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 p-3">
             {filteredProducts.map((prod) => (
