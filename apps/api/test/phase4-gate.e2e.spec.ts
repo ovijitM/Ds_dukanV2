@@ -1085,4 +1085,46 @@ describe('Phase 4 Verification Gate 4 (Multi-Order-Bots, AUTO_API, MANUAL_GROUP,
     expect(managerStaffId).toBeTruthy();
     expect(operator2StaffId).toBeTruthy();
   });
+
+  it('5. sends persistent ⊞ Reply Keyboard with custom emoji icons & button styles on /start, plus Search Games and Player Name Check', async () => {
+    const startIdx = botCalls.length;
+    await sendCustomerText(CUSTOMER_TG, '/start');
+    const startCalls = botCalls.slice(startIdx).filter((c) => c.bot === 'customer' && c.method === 'sendMessage');
+    const dockCall = startCalls.find((c) => {
+      const rm = c.payload.reply_markup as Record<string, unknown> | undefined;
+      return Boolean(rm && 'keyboard' in rm && rm.is_persistent === true);
+    });
+    expect(dockCall).toBeDefined();
+    const replyMarkup = dockCall!.payload.reply_markup as {
+      keyboard: Array<Array<{ text: string; icon_custom_emoji_id?: string; style?: string }>>;
+      is_persistent: boolean;
+      resize_keyboard: boolean;
+    };
+    expect(replyMarkup.resize_keyboard).toBe(true);
+    const flatReplyBtns = replyMarkup.keyboard.flat();
+    expect(flatReplyBtns.some((b) => b.text === 'Top Up Wallet' && b.style === 'success' && Boolean(b.icon_custom_emoji_id))).toBe(true);
+    expect(flatReplyBtns.some((b) => b.text === '🛟 Support' && b.style === 'primary')).toBe(true);
+
+    // Tap "Search Games" from persistent keyboard -> search "PUBG" -> returns matching products with package counts
+    await sendCustomerText(CUSTOMER_TG, '🔍 Search Games');
+    await sendCustomerText(CUSTOMER_TG, 'PUBG');
+    const searchMsg = botCalls[botCalls.length - 1]!;
+    expect(String(searchMsg.payload.text)).toContain('Search Results for');
+    expect(String(searchMsg.payload.text)).toContain('PUBG Auto Top-up');
+
+    // Tap "Player Name Check" -> select PUBG Auto Top-up -> verify ID 5123456789
+    await sendCustomerText(CUSTOMER_TG, '🔎 Player Name Check');
+    const nickMenu = botCalls[botCalls.length - 1]!;
+    const nickMarkup = nickMenu.payload.reply_markup as { inline_keyboard: Array<Array<{ callback_data?: string }>> };
+    const pubgNickCb = nickMarkup.inline_keyboard
+      .flat()
+      .map((b) => b.callback_data)
+      .find((cb) => cb?.startsWith('nick:prod:'));
+    expect(pubgNickCb).toBeDefined();
+    await sendCustomerCallback(CUSTOMER_TG, pubgNickCb!);
+    await sendCustomerText(CUSTOMER_TG, '5123456789');
+    const nickResult = botCalls[botCalls.length - 1]!;
+    expect(String(nickResult.payload.text)).toContain('Player Verified');
+    expect(String(nickResult.payload.text)).toContain('DS_PUBG_5123456789');
+  });
 });

@@ -2,11 +2,23 @@ import { GrammyError } from 'grammy';
 import type {
   InlineKeyboardButton,
   InlineKeyboardMarkup,
+  KeyboardButton,
   LinkPreviewOptions,
   MessageEntity,
+  ReplyKeyboardMarkup,
 } from 'grammy/types';
 
+export type TelegramButtonStyle = 'danger' | 'success' | 'primary';
+export type TelegramReplyMarkup = InlineKeyboardMarkup | ReplyKeyboardMarkup;
+
 export interface TelegramSendExtra {
+  parse_mode?: 'HTML';
+  reply_markup?: TelegramReplyMarkup;
+  link_preview_options?: LinkPreviewOptions;
+  entities?: MessageEntity[];
+}
+
+export interface TelegramEditExtra {
   parse_mode?: 'HTML';
   reply_markup?: InlineKeyboardMarkup;
   link_preview_options?: LinkPreviewOptions;
@@ -23,7 +35,7 @@ export interface TelegramHtmlApi {
     chatId: number | string,
     messageId: number,
     text: string,
-    other?: TelegramSendExtra,
+    other?: TelegramEditExtra,
   ): Promise<unknown>;
 }
 
@@ -127,14 +139,17 @@ export function buildEmojiCallbackButton(params: {
   callbackData: string;
   customEmojiId?: string | null;
   fallbackEmoji: string;
+  style?: TelegramButtonStyle;
 }): InlineKeyboardButton.CallbackButton {
   const trimmedId = params.customEmojiId?.trim();
   const fallbackLabel = `${params.fallbackEmoji} ${params.text}`;
+  const styleField = params.style ? { style: params.style } : {};
   if (trimmedId) {
     const btn: InlineKeyboardButton.CallbackButton = {
       text: params.text,
       callback_data: params.callbackData,
       icon_custom_emoji_id: trimmedId,
+      ...styleField,
     };
     buttonFallbackLabels.set(btn, fallbackLabel);
     return btn;
@@ -142,53 +157,113 @@ export function buildEmojiCallbackButton(params: {
   return {
     text: fallbackLabel,
     callback_data: params.callbackData,
+    ...styleField,
   };
 }
 
 /**
- * Clones `extra` and strips `icon_custom_emoji_id` from any inline keyboard buttons,
- * restoring fallback Unicode emoji labels recorded by `buildEmojiCallbackButton`.
+ * Builds a persistent Reply Keyboard button using Bot API 9.4 `icon_custom_emoji_id` and `style`
+ * with automatic fallback label preservation when Telegram rejects custom emojis.
+ */
+export function buildEmojiReplyButton(params: {
+  text: string;
+  customEmojiId?: string | null;
+  fallbackEmoji: string;
+  style?: TelegramButtonStyle;
+}): KeyboardButton.CommonButton {
+  const trimmedId = params.customEmojiId?.trim();
+  const fallbackLabel = `${params.fallbackEmoji} ${params.text}`;
+  const styleField = params.style ? { style: params.style } : {};
+  if (trimmedId) {
+    const btn: KeyboardButton.CommonButton = {
+      text: params.text,
+      icon_custom_emoji_id: trimmedId,
+      ...styleField,
+    };
+    buttonFallbackLabels.set(btn, fallbackLabel);
+    return btn;
+  }
+  return {
+    text: fallbackLabel,
+    ...styleField,
+  };
+}
+
+/**
+ * Clones `extra` and strips `icon_custom_emoji_id` from any inline or reply keyboard buttons,
+ * restoring fallback Unicode emoji labels recorded by `buildEmojiCallbackButton` / `buildEmojiReplyButton`.
  */
 export function stripReplyMarkupCustomEmojis(extra?: TelegramSendExtra): {
   extra: TelegramSendExtra | undefined;
   changed: boolean;
 } {
-  if (!extra) {
-    return { extra: undefined, changed: false };
-  }
-  const inlineKeyboard = extra.reply_markup?.inline_keyboard;
-  if (!Array.isArray(inlineKeyboard)) {
+  if (!extra || !extra.reply_markup) {
     return { extra, changed: false };
   }
 
-  let changed = false;
-  const clonedRows: InlineKeyboardButton[][] = inlineKeyboard.map((row) =>
-    row.map((btn) => {
-      if ('icon_custom_emoji_id' in btn && btn.icon_custom_emoji_id !== undefined) {
-        changed = true;
-        const copy = { ...btn };
-        delete copy.icon_custom_emoji_id;
-        copy.text = buttonFallbackLabels.get(btn) ?? btn.text;
-        return copy;
-      }
-      return { ...btn };
-    }),
-  );
+  if ('inline_keyboard' in extra.reply_markup && Array.isArray(extra.reply_markup.inline_keyboard)) {
+    let changed = false;
+    const clonedRows: InlineKeyboardButton[][] = extra.reply_markup.inline_keyboard.map((row) =>
+      row.map((btn) => {
+        if ('icon_custom_emoji_id' in btn && btn.icon_custom_emoji_id !== undefined) {
+          changed = true;
+          const copy = { ...btn };
+          delete copy.icon_custom_emoji_id;
+          copy.text = buttonFallbackLabels.get(btn) ?? btn.text;
+          return copy;
+        }
+        return { ...btn };
+      }),
+    );
 
-  if (!changed) {
-    return { extra, changed: false };
-  }
+    if (!changed) {
+      return { extra, changed: false };
+    }
 
-  return {
-    extra: {
-      ...extra,
-      reply_markup: {
-        ...extra.reply_markup,
-        inline_keyboard: clonedRows,
+    return {
+      extra: {
+        ...extra,
+        reply_markup: {
+          ...extra.reply_markup,
+          inline_keyboard: clonedRows,
+        },
       },
-    },
-    changed: true,
-  };
+      changed: true,
+    };
+  }
+
+  if ('keyboard' in extra.reply_markup && Array.isArray(extra.reply_markup.keyboard)) {
+    let changed = false;
+    const clonedRows: KeyboardButton[][] = extra.reply_markup.keyboard.map((row) =>
+      row.map((btn) => {
+        if (typeof btn === 'object' && btn !== null && 'icon_custom_emoji_id' in btn && btn.icon_custom_emoji_id !== undefined) {
+          changed = true;
+          const copy = { ...btn };
+          delete copy.icon_custom_emoji_id;
+          copy.text = buttonFallbackLabels.get(btn) ?? btn.text;
+          return copy;
+        }
+        return typeof btn === 'object' && btn !== null ? { ...btn } : btn;
+      }),
+    );
+
+    if (!changed) {
+      return { extra, changed: false };
+    }
+
+    return {
+      extra: {
+        ...extra,
+        reply_markup: {
+          ...extra.reply_markup,
+          keyboard: clonedRows,
+        },
+      },
+      changed: true,
+    };
+  }
+
+  return { extra, changed: false };
 }
 
 async function executeWithEmojiFallback(
@@ -232,8 +307,16 @@ export async function editHtmlWithEmojiFallback(
   html: string,
   extra?: TelegramSendExtra,
 ): Promise<unknown> {
-  const payload: TelegramSendExtra = { ...(extra ?? {}), parse_mode: 'HTML' };
+  const inlineMarkup =
+    extra?.reply_markup && 'inline_keyboard' in extra.reply_markup
+      ? extra.reply_markup
+      : undefined;
+  const payload: TelegramEditExtra = {
+    ...(extra ?? {}),
+    ...(inlineMarkup ? { reply_markup: inlineMarkup } : { reply_markup: undefined }),
+    parse_mode: 'HTML',
+  };
   return executeWithEmojiFallback(html, payload, (text, resolvedExtra) =>
-    api.editMessageText(chatId, messageId, text, resolvedExtra),
+    api.editMessageText(chatId, messageId, text, resolvedExtra as TelegramEditExtra | undefined),
   );
 }

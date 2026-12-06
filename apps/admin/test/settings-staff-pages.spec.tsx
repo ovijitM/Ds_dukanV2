@@ -168,4 +168,85 @@ describe('Staff & System Settings pages', () => {
       ).toBe(true);
     });
   });
+
+  it('renders card-wise integration statuses on /settings and refreshes via GET /settings/integrations', async () => {
+    const initialIntegrations = {
+      checkedAt: '2026-12-06T15:30:00.000Z',
+      items: [
+        {
+          id: 'mongodb',
+          name: 'MongoDB Replica Set',
+          category: 'infrastructure',
+          status: 'CONNECTED',
+          summary: 'Replica set "rs0" online',
+          details: ['Database: dsdukanpro', 'Role: Primary (writable)'],
+          latencyMs: 14,
+        },
+        {
+          id: 'customer_bot',
+          name: 'Main Customer Bot',
+          category: 'bots',
+          status: 'CONNECTED',
+          summary: 'Online (@dsdukan_bot)',
+          details: ['Mode: POLLING'],
+          latencyMs: null,
+        },
+        {
+          id: 'bsc_rpc',
+          name: 'BSC / BEP-20 On-Chain RPC',
+          category: 'payments',
+          status: 'DEGRADED',
+          summary: 'Receiving wallet address missing',
+          details: ['RPC endpoints: 3'],
+          latencyMs: null,
+        },
+      ],
+    };
+
+    const refreshedIntegrations = {
+      checkedAt: '2026-12-06T15:31:00.000Z',
+      items: [
+        ...initialIntegrations.items.slice(0, 2),
+        {
+          id: 'bsc_rpc',
+          name: 'BSC / BEP-20 On-Chain RPC',
+          category: 'payments',
+          status: 'CONNECTED',
+          summary: 'Block #45,000,123 synced',
+          details: ['3 RPC endpoint(s) with failover'],
+          latencyMs: 92,
+        },
+      ],
+    };
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/settings/integrations')) {
+        return new Response(JSON.stringify(refreshedIntegrations), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({ ...mockSettings, integrations: initialIntegrations }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      );
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderPage(<SettingsPage />, StaffRole.SUPER_ADMIN);
+
+    expect(await screen.findByText('MongoDB Replica Set')).toBeInTheDocument();
+    expect(screen.getByText('Replica set "rs0" online')).toBeInTheDocument();
+    expect(screen.getByText('14ms')).toBeInTheDocument();
+    expect(screen.getByText('Online (@dsdukan_bot)')).toBeInTheDocument();
+    expect(screen.getByText('Receiving wallet address missing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Refresh status/i }));
+
+    expect(await screen.findByText('Block #45,000,123 synced')).toBeInTheDocument();
+    expect(screen.getByText('92ms')).toBeInTheDocument();
+  });
 });

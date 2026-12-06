@@ -12,7 +12,9 @@ export type CustomerFlowStep =
   | 'TOPUP_BEP20_TX_HASH'
   | 'REPLYING_ORDER'
   | 'SUPPORT_MESSAGE'
-  | 'SUPPORT_REPLY';
+  | 'SUPPORT_REPLY'
+  | 'SEARCHING_CATALOG'
+  | 'CHECKING_NICKNAME';
 
 export interface PendingOrderDraft {
   packageId: string;
@@ -49,6 +51,7 @@ export interface CustomerSessionData {
   pendingDeposit: PendingDepositDraft | null;
   pendingOrderReply?: PendingOrderReply | null;
   pendingSupport?: PendingSupportDraft | null;
+  pendingNicknameCheckProductId?: string | null;
 }
 
 /** Creates a fresh idle Redis FSM session state for the customer bot. */
@@ -59,6 +62,7 @@ export function createInitialCustomerSession(): CustomerSessionData {
     pendingDeposit: null,
     pendingOrderReply: null,
     pendingSupport: null,
+    pendingNicknameCheckProductId: null,
   };
 }
 

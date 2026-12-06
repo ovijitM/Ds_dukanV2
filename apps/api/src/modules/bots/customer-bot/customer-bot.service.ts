@@ -144,6 +144,19 @@ export class CustomerBotService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
+    await bot.api
+      .setMyCommands([
+        { command: 'start', description: 'Open store & persistent quick menu' },
+        { command: 'menu', description: 'Show main menu' },
+        { command: 'search', description: 'Search games & products' },
+        { command: 'support', description: 'Contact customer support' },
+        { command: 'cancel', description: 'Cancel current action' },
+      ])
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(`Failed setting Telegram bot Menu commands: ${message}`);
+      });
+
     const botMode = (this.configService.get<string>('BOT_MODE') || 'polling').trim().toLowerCase();
     if (botMode === 'webhook') {
       await bot.init();

@@ -5,6 +5,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
+import {
+  IntegrationStatusGrid,
+  IntegrationsStatusSnapshot,
+} from '@/components/settings/integration-status-grid';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,6 +34,7 @@ interface SystemSettingsResponse {
   maxOpenTicketsPerUser: number;
   staffSupportGroupChatId: string | null;
   opsAlertChatId: string | null;
+  integrations?: IntegrationsStatusSnapshot;
 }
 
 export default function SettingsPage() {
@@ -38,11 +43,19 @@ export default function SettingsPage() {
   const queryClient = useQueryClient();
   const [savedNotice, setSavedNotice] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [liveIntegrations, setLiveIntegrations] = useState<IntegrationsStatusSnapshot | null>(null);
 
   const settingsQuery = useQuery({
     queryKey: ['settings'],
     enabled: allowed,
     queryFn: () => apiFetch<SystemSettingsResponse>('/settings'),
+  });
+
+  const refreshIntegrationsMutation = useMutation({
+    mutationFn: () => apiFetch<IntegrationsStatusSnapshot>('/settings/integrations'),
+    onSuccess: (snapshot) => {
+      setLiveIntegrations(snapshot);
+    },
   });
 
   const form = useForm<UpdateSettingsDto>({
@@ -97,6 +110,9 @@ export default function SettingsPage() {
       }),
     onSuccess: (updated) => {
       queryClient.setQueryData(['settings'], updated);
+      if (updated.integrations) {
+        setLiveIntegrations(updated.integrations);
+      }
       setSavedNotice(true);
       setServerError(null);
     },
@@ -110,6 +126,8 @@ export default function SettingsPage() {
     return <AccessDenied requiredPermission={Permission.SETTINGS_MANAGE} />;
   }
 
+  const integrationsSnapshot = liveIntegrations ?? settingsQuery.data?.integrations ?? null;
+
   return (
     <div className="space-y-5">
       <div>
@@ -119,6 +137,14 @@ export default function SettingsPage() {
           server environment variables.
         </p>
       </div>
+
+      {integrationsSnapshot && (
+        <IntegrationStatusGrid
+          snapshot={integrationsSnapshot}
+          isRefreshing={refreshIntegrationsMutation.isPending}
+          onRefresh={() => refreshIntegrationsMutation.mutate()}
+        />
+      )}
 
       {settingsQuery.isLoading ? (
         <Card className="p-6 text-sm text-muted">Loading settings...</Card>

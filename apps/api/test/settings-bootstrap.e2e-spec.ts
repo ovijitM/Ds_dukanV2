@@ -163,4 +163,47 @@ describe('SystemSettings & BootstrapService (e2e)', () => {
     expect(fresh.bep20ReceivingAddress).toBe('0x2222222222222222222222222222222222222222');
     expect((await settingsService.getSettings()).minDepositUsdt).toBe('7.2500');
   });
+
+  it('returns card-wise integration statuses on GET /api/v1/settings and GET /api/v1/settings/integrations', async () => {
+    const loginRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'root@dsdukan.local', password: 'RootPassword123!' },
+    });
+    const cookie = getCookieHeader(loginRes);
+
+    const getRes = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/settings',
+      headers: { cookie },
+    });
+    expect(getRes.statusCode).toBe(200);
+    const body = getRes.json();
+    expect(Array.isArray(body.integrations?.items)).toBe(true);
+    const ids = (body.integrations.items as Array<{ id: string }>).map((item) => item.id);
+    expect(ids).toEqual([
+      'mongodb',
+      'redis',
+      'worker',
+      'customer_bot',
+      'order_bots',
+      'bsc_rpc',
+      'binance_pay',
+      'bybit_pay',
+      'topup_providers',
+      'observability',
+    ]);
+    const mongoCard = (body.integrations.items as Array<{ id: string; status: string }>).find(
+      (i) => i.id === 'mongodb',
+    );
+    expect(mongoCard?.status).toBe('CONNECTED');
+
+    const statusOnlyRes = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/settings/integrations',
+      headers: { cookie },
+    });
+    expect(statusOnlyRes.statusCode).toBe(200);
+    expect(statusOnlyRes.json().items).toHaveLength(10);
+  });
 });

@@ -25,17 +25,20 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Bot, InlineKeyboard } from 'grammy';
+import type { ReplyKeyboardMarkup } from 'grammy/types';
 import { CategoriesService, CategoryView } from '../../catalog/categories.service';
 import { PackagesService, PackageView } from '../../catalog/packages.service';
 import { ProductsService, ProductView } from '../../catalog/products.service';
 import { CUSTOMER_COPY } from '../../notifications/customer-copy';
 import {
   buildEmojiCallbackButton,
+  buildEmojiReplyButton,
   editHtmlWithEmojiFallback,
   escapeHtml,
   extractTelegramErrorInfo,
   renderEmojiTag,
   sendHtmlWithEmojiFallback,
+  TelegramEditExtra,
   TelegramHtmlApi,
   TelegramSendExtra,
 } from '../../notifications/telegram-html.util';
@@ -77,7 +80,7 @@ export interface CustomerBotHandlerDeps {
 function toTelegramHtmlApi(ctx: CustomerBotContext): TelegramHtmlApi {
   return {
     sendMessage: (chatId, text, extra) => ctx.api.sendMessage(chatId, text, extra),
-    editMessageText: (chatId, msgId, text, extra) =>
+    editMessageText: (chatId, msgId, text, extra?: TelegramEditExtra) =>
       ctx.api.editMessageText(chatId, msgId, text, extra),
   };
 }
@@ -134,6 +137,7 @@ function resetSession(ctx: CustomerBotContext): void {
 function homeMenuKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
     .text('🛍 Browse Store', 'cat:root')
+    .text('🔍 Search Games', 'cat:search')
     .row()
     .text('📦 My Orders', 'orders:1')
     .text('💳 Wallet', 'wallet:home')
@@ -141,7 +145,122 @@ function homeMenuKeyboard(): InlineKeyboard {
     .text('🤝 Referral Program', 'ref:home')
     .text('💳 Top Up Wallet', 'topup:home')
     .row()
+    .text('🔎 Player Name Check', 'nick:home')
     .text('🛟 Customer Support', 'support:home');
+}
+
+/** Persistent bottom Reply Keyboard (⊞ icon in Telegram input bar) with Bot API 9.4 icons & styles. */
+export function buildPersistentMenuMarkup(): ReplyKeyboardMarkup {
+  return {
+    keyboard: [
+      [
+        buildEmojiReplyButton({
+          text: 'Browse Store',
+          customEmojiId: '5334586635625450597',
+          fallbackEmoji: '🛍',
+        }),
+        buildEmojiReplyButton({
+          text: 'My Wallet',
+          customEmojiId: '5026300673461847708',
+          fallbackEmoji: '💳',
+        }),
+      ],
+      [
+        buildEmojiReplyButton({
+          text: 'My Orders',
+          customEmojiId: '5332417977788681275',
+          fallbackEmoji: '📦',
+        }),
+        buildEmojiReplyButton({
+          text: 'Topup Games',
+          customEmojiId: '5343864142941955337',
+          fallbackEmoji: '⚡',
+        }),
+      ],
+      [
+        buildEmojiReplyButton({ text: 'Search Games', fallbackEmoji: '🔍' }),
+        buildEmojiReplyButton({ text: 'Player Name Check', fallbackEmoji: '🔎' }),
+      ],
+      [
+        buildEmojiReplyButton({
+          text: 'Top Up Wallet',
+          customEmojiId: '5334696226010973598',
+          fallbackEmoji: '💳',
+          style: 'success',
+        }),
+      ],
+      [
+        buildEmojiReplyButton({
+          text: 'Referral Program',
+          customEmojiId: '5026240616934147222',
+          fallbackEmoji: '🤝',
+        }),
+        buildEmojiReplyButton({
+          text: 'Support',
+          fallbackEmoji: '🛟',
+          style: 'primary',
+        }),
+      ],
+    ],
+    resize_keyboard: true,
+    is_persistent: true,
+    input_field_placeholder: 'Tap ⊞ Quick Menu or type a command...',
+  };
+}
+
+type PersistentMenuAction =
+  | 'browse_store'
+  | 'my_wallet'
+  | 'my_orders'
+  | 'topup_games'
+  | 'search_games'
+  | 'player_check'
+  | 'topup_wallet'
+  | 'referrals'
+  | 'support';
+
+function matchPersistentMenuAction(rawText: string): PersistentMenuAction | null {
+  const normalized = rawText
+    .trim()
+    .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/gu, '')
+    .toLowerCase();
+  switch (normalized) {
+    case 'browse store':
+    case 'voucher products':
+      return 'browse_store';
+    case 'my wallet':
+    case 'wallet':
+      return 'my_wallet';
+    case 'my orders':
+      return 'my_orders';
+    case 'topup games':
+      return 'topup_games';
+    case 'search games':
+      return 'search_games';
+    case 'player name check':
+    case 'player name & region check':
+      return 'player_check';
+    case 'top up wallet':
+      return 'topup_wallet';
+    case 'referral program':
+      return 'referrals';
+    case 'support':
+    case 'customer support':
+      return 'support';
+    default:
+      return null;
+  }
+}
+
+async function sendPersistentMenuDock(ctx: CustomerBotContext): Promise<void> {
+  const chatId = ctx.chat?.id ?? ctx.from?.id;
+  if (chatId === undefined) return;
+  await sendHtmlWithEmojiFallback(
+    toTelegramHtmlApi(ctx),
+    chatId,
+    '⚡ <b>Quick Menu ready</b> — use the ⊞ buttons below anytime.',
+    { reply_markup: buildPersistentMenuMarkup() },
+  );
 }
 
 function homeOnlyKeyboard(): InlineKeyboard {
@@ -592,7 +711,9 @@ async function showCatalogRoot(
     ),
   ];
 
-  const keyboard = new InlineKeyboard();
+  const keyboard = new InlineKeyboard()
+    .text('🔍 Search Games', 'cat:search')
+    .row();
   for (const cat of rootCategories) {
     keyboard
       .add(
@@ -619,10 +740,20 @@ async function showCategoryPage(
   if (!(await guardStoreOpen(ctx, deps))) {
     return;
   }
-  const [allCategories, categoryProducts] = await Promise.all([
+  const [allCategories, categoryProducts, allPackages] = await Promise.all([
     deps.categoriesService.findAll(),
     deps.productsService.findAll(categoryId),
+    deps.packagesService.findAll(),
   ]);
+
+  const activePackageCountByProduct = new Map<string, number>();
+  for (const pkg of allPackages) {
+    if (!pkg.isActive) continue;
+    activePackageCountByProduct.set(
+      pkg.productId,
+      (activePackageCountByProduct.get(pkg.productId) ?? 0) + 1,
+    );
+  }
 
   const category = allCategories.find((c) => c.id === categoryId && c.isActive);
   if (!category) {
@@ -668,14 +799,20 @@ async function showCategoryPage(
 
   const itemLines = pageEntries.map((entry) => {
     const tag = renderEmojiTag(entry.item.customEmojiId, entry.item.fallbackEmoji);
-    const suffix = entry.kind === 'category' ? ' (Category)' : '';
-    return `${tag} <b>${escapeHtml(entry.item.name)}</b>${suffix}`;
+    if (entry.kind === 'category') {
+      return `${tag} <b>${escapeHtml(entry.item.name)}</b> (Category)`;
+    }
+    const pkgCount = activePackageCountByProduct.get(entry.item.id) ?? 0;
+    const countSuffix = pkgCount > 0 ? ` <i>(${pkgCount} pkg${pkgCount === 1 ? '' : 's'})</i>` : '';
+    return `${tag} <b>${escapeHtml(entry.item.name)}</b>${countSuffix}`;
   });
 
   const footer = totalPages > 1 ? `\n\n<i>Page ${safePage}/${totalPages}</i>` : '';
   const html = `${header}\n\n${itemLines.join('\n')}${footer}`;
 
-  const keyboard = new InlineKeyboard();
+  const keyboard = new InlineKeyboard()
+    .text('🔍 Search Games', 'cat:search')
+    .row();
   for (const entry of pageEntries) {
     const cb = entry.kind === 'category' ? `cat:${entry.item.id}:1` : `prod:${entry.item.id}`;
     keyboard
@@ -701,6 +838,297 @@ async function showCategoryPage(
   keyboard.text('⬅️ Back', backTarget).text('🏠 Home', 'nav:home');
 
   await renderScreen(ctx, html, keyboard);
+}
+
+async function showSearchPrompt(
+  ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
+  options?: { forceNewMessage?: boolean },
+): Promise<void> {
+  if (!(await guardStoreOpen(ctx, deps))) return;
+  ctx.session = { ...createInitialCustomerSession(), step: 'SEARCHING_CATALOG' };
+  await renderScreen(
+    ctx,
+    '🔍 <b>Search Games &amp; Products</b>\n\nType a game, gift card, or product name (for example: <code>PUBG</code>, <code>Free Fire</code>, <code>Apple</code>, <code>Steam</code>):',
+    new InlineKeyboard().text('🛍 All Categories', 'cat:root').text('🏠 Home', 'nav:home'),
+    options,
+  );
+}
+
+async function handleCatalogSearchQuery(
+  ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
+  rawQuery: string,
+): Promise<void> {
+  if (!(await guardStoreOpen(ctx, deps))) return;
+  const query = rawQuery.trim();
+  if (query.length < 2) {
+    await renderScreen(
+      ctx,
+      '⚠️ Please enter at least 2 characters to search.',
+      new InlineKeyboard().text('🛍 All Categories', 'cat:root').text('🏠 Home', 'nav:home'),
+      { forceNewMessage: true },
+    );
+    return;
+  }
+
+  const [allProducts, allCategories, allPackages] = await Promise.all([
+    deps.productsService.findAll(),
+    deps.categoriesService.findAll(),
+    deps.packagesService.findAll(),
+  ]);
+
+  const catNameById = new Map(allCategories.map((c) => [c.id, c.name.toLowerCase()]));
+  const pkgCountByProduct = new Map<string, number>();
+  for (const pkg of allPackages) {
+    if (!pkg.isActive) continue;
+    pkgCountByProduct.set(pkg.productId, (pkgCountByProduct.get(pkg.productId) ?? 0) + 1);
+  }
+
+  const needle = query.toLowerCase();
+  const matches = allProducts
+    .filter((p) => {
+      if (!p.isActive) return false;
+      const catName = catNameById.get(p.categoryId) ?? '';
+      return (
+        p.name.toLowerCase().includes(needle) ||
+        p.slug.toLowerCase().includes(needle) ||
+        p.description.toLowerCase().includes(needle) ||
+        catName.includes(needle)
+      );
+    })
+    .slice(0, 12);
+
+  resetSession(ctx);
+
+  if (matches.length === 0) {
+    await renderScreen(
+      ctx,
+      `🔍 No active products matched <code>${escapeHtml(query)}</code>.`,
+      new InlineKeyboard()
+        .text('🔍 Search Again', 'cat:search')
+        .text('🛍 Browse Store', 'cat:root')
+        .row()
+        .text('🏠 Home', 'nav:home'),
+      { forceNewMessage: true },
+    );
+    return;
+  }
+
+  const lines = [
+    `🔍 <b>Search Results for "${escapeHtml(query)}"</b> (${matches.length} found)`,
+    '',
+    ...matches.map((p) => {
+      const count = pkgCountByProduct.get(p.id) ?? 0;
+      const tag = renderEmojiTag(p.customEmojiId, p.fallbackEmoji);
+      return `${tag} <b>${escapeHtml(p.name)}</b>${count > 0 ? ` (${count})` : ''}`;
+    }),
+  ];
+
+  const kb = new InlineKeyboard();
+  for (const p of matches) {
+    const count = pkgCountByProduct.get(p.id) ?? 0;
+    kb.add(
+      buildEmojiCallbackButton({
+        text: count > 0 ? `${p.name} | (${count})` : p.name,
+        callbackData: `prod:${p.id}`,
+        customEmojiId: p.customEmojiId,
+        fallbackEmoji: p.fallbackEmoji,
+      }),
+    ).row();
+  }
+  kb.text('🔍 Search Again', 'cat:search').text('🏠 Home', 'nav:home');
+  await renderScreen(ctx, lines.join('\n'), kb, { forceNewMessage: true });
+}
+
+async function showNicknameCheckMenu(
+  ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
+  options?: { forceNewMessage?: boolean },
+): Promise<void> {
+  if (!(await guardStoreOpen(ctx, deps))) return;
+  const products = (await deps.productsService.findAll()).filter(
+    (p) =>
+      p.isActive &&
+      p.fulfillmentMode === FulfillmentMode.AUTO_API &&
+      Boolean(p.apiProviderConfig?.supportsNicknameCheck),
+  );
+
+  if (products.length === 0 || !deps.fulfillmentService) {
+    await renderScreen(
+      ctx,
+      '🔎 <b>Player Name Check</b>\n\nNo games currently have live nickname lookup enabled.',
+      new InlineKeyboard().text('🛍 Browse Store', 'cat:root').text('🏠 Home', 'nav:home'),
+      options,
+    );
+    return;
+  }
+
+  const kb = new InlineKeyboard();
+  for (const p of products.slice(0, 12)) {
+    kb.add(
+      buildEmojiCallbackButton({
+        text: p.name,
+        callbackData: `nick:prod:${p.id}`,
+        customEmojiId: p.customEmojiId,
+        fallbackEmoji: p.fallbackEmoji,
+      }),
+    ).row();
+  }
+  kb.text('🏠 Home', 'nav:home');
+
+  await renderScreen(
+    ctx,
+    '🔎 <b>Player Name Check</b>\n\nSelect a game to verify a Player ID before ordering:',
+    kb,
+    options,
+  );
+}
+
+async function handleNicknameCheckInput(
+  ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
+  playerIdRaw: string,
+): Promise<void> {
+  const productId = ctx.session.pendingNicknameCheckProductId;
+  resetSession(ctx);
+  if (!productId || !deps.fulfillmentService) {
+    await renderScreen(ctx, '⚠️ Nickname check session expired.', homeOnlyKeyboard(), {
+      forceNewMessage: true,
+    });
+    return;
+  }
+  const product = (await deps.productsService.findAll()).find((p) => p.id === productId && p.isActive);
+  if (!product) {
+    await renderScreen(ctx, CUSTOMER_COPY.catalogEmpty(), homeOnlyKeyboard(), {
+      forceNewMessage: true,
+    });
+    return;
+  }
+
+  const playerId = playerIdRaw.trim();
+  const res = await deps.fulfillmentService.checkProductNickname(product, { player_id: playerId });
+  const kb = new InlineKeyboard()
+    .text(`🛒 Order ${product.name}`, `prod:${product.id}`)
+    .row()
+    .text('🔎 Check Another', 'nick:home')
+    .text('🏠 Home', 'nav:home');
+
+  if (res.status === 'FOUND') {
+    await renderScreen(
+      ctx,
+      [
+        '✅ <b>Player Verified</b>',
+        '',
+        `🎮 <b>Game:</b> ${escapeHtml(product.name)}`,
+        `🆔 <b>Player ID:</b> <code>${escapeHtml(playerId)}</code>`,
+        `👤 <b>Nickname:</b> <b>${escapeHtml(res.nickname)}</b>`,
+      ].join('\n'),
+      kb,
+      { forceNewMessage: true },
+    );
+    return;
+  }
+
+  if (res.status === 'NOT_FOUND') {
+    await renderScreen(
+      ctx,
+      `❌ <b>Player Not Found</b>\n\nNo account found for ID <code>${escapeHtml(playerId)}</code> on ${escapeHtml(product.name)}.`,
+      new InlineKeyboard().text('🔁 Try Again', `nick:prod:${product.id}`).text('🏠 Home', 'nav:home'),
+      { forceNewMessage: true },
+    );
+    return;
+  }
+
+  await renderScreen(
+    ctx,
+    `⚠️ Nickname check is temporarily unavailable for <b>${escapeHtml(product.name)}</b>. Please double-check ID <code>${escapeHtml(playerId)}</code> before ordering.`,
+    kb,
+    { forceNewMessage: true },
+  );
+}
+
+async function showWalletHomeScreen(
+  ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
+  user: UserView,
+  options?: { forceNewMessage?: boolean },
+): Promise<void> {
+  const txPage = await deps.walletService.listUserTransactions(user.id, { page: 1, limit: 3 });
+  const kb = new InlineKeyboard()
+    .text('💳 Top Up Wallet', 'topup:home')
+    .text('📜 Ledger', 'wallet:ledger:1')
+    .row()
+    .text('📜 Deposit History', 'wallet:deposits:1')
+    .row()
+    .text('🏠 Home', 'nav:home');
+  await renderScreen(ctx, formatWalletHomeHtml(user, txPage.items, txPage.total), kb, options);
+}
+
+async function showOrdersPageScreen(
+  ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
+  user: UserView,
+  requestedPage: number,
+  options?: { forceNewMessage?: boolean },
+): Promise<void> {
+  const firstPass = await deps.ordersService.listByUser(user.id, requestedPage, ORDERS_PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(firstPass.total / ORDERS_PAGE_SIZE));
+  const safePage = Math.min(requestedPage, totalPages);
+  const pageData =
+    safePage === requestedPage
+      ? firstPass
+      : await deps.ordersService.listByUser(user.id, safePage, ORDERS_PAGE_SIZE);
+
+  const keyboard = new InlineKeyboard();
+  for (const ord of pageData.items) {
+    keyboard.text(`🧾 ${ord.orderCode} — ${ord.totalAmount} USDT`, `ord:${ord.id}`).row();
+  }
+  if (totalPages > 1) {
+    if (safePage > 1) {
+      keyboard.text('⬅️ Prev', `orders:${safePage - 1}`);
+    }
+    if (safePage < totalPages) {
+      keyboard.text('Next ➡️', `orders:${safePage + 1}`);
+    }
+    keyboard.row();
+  }
+  keyboard.text('🏠 Home', 'nav:home');
+
+  await renderScreen(
+    ctx,
+    formatOrdersListHtml(pageData.items, safePage, totalPages, pageData.total),
+    keyboard,
+    options,
+  );
+}
+
+async function showReferralHomeScreen(
+  ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
+  user: UserView,
+  options?: { forceNewMessage?: boolean },
+): Promise<void> {
+  const detail = await deps.usersService.findById(user.id);
+  const botUsername = ctx.me?.username;
+  const lines = [
+    '🤝 <b>Referral Program (1% Commission)</b>',
+    '',
+    `🎁 <b>Your Referral Code:</b> <code>${escapeHtml(detail.referralCode)}</code>`,
+  ];
+  if (botUsername) {
+    lines.push(
+      `🔗 <b>Invite Link:</b> <code>https://t.me/${escapeHtml(botUsername)}?start=ref_${escapeHtml(detail.referralCode)}</code>`,
+    );
+  }
+  lines.push(
+    `👥 <b>Total Referred Users:</b> ${detail.referralStats.totalReferred}`,
+    `💵 <b>Total Commission Earned:</b> <code>${escapeHtml(detail.referralStats.totalEarned)} USDT</code>`,
+    '',
+    'Earn 1% commission automatically when your referred friends complete eligible orders!',
+  );
+
+  await renderScreen(ctx, lines.join('\n'), homeOnlyKeyboard(), options);
 }
 
 async function showProductDetail(
@@ -1809,6 +2237,7 @@ export function registerCustomerBotHandlers(
     if (!(await guardNotBlocked(ctx, result.user))) {
       return;
     }
+    await sendPersistentMenuDock(ctx);
     await showHomeScreen(ctx, result.user, result.referralApplied);
   });
 
@@ -1818,7 +2247,15 @@ export function registerCustomerBotHandlers(
     if (!user || !(await guardNotBlocked(ctx, user))) {
       return;
     }
+    await sendPersistentMenuDock(ctx);
     await showHomeScreen(ctx, user);
+  });
+
+  bot.command('search', async (ctx) => {
+    resetSession(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    await showSearchPrompt(ctx, deps, { forceNewMessage: true });
   });
 
   bot.command('support', async (ctx) => {
@@ -1855,6 +2292,44 @@ export function registerCustomerBotHandlers(
       return;
     }
     await showCatalogRoot(ctx, deps, user);
+  });
+
+  bot.callbackQuery('cat:search', async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    await showSearchPrompt(ctx, deps);
+  });
+
+  bot.callbackQuery('nick:home', async (ctx) => {
+    await safeAnswerCallback(ctx);
+    resetSession(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    await showNicknameCheckMenu(ctx, deps);
+  });
+
+  bot.callbackQuery(/^nick:prod:([a-fA-F0-9]{24})$/, async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    const product = (await deps.productsService.findAll()).find(
+      (p) => p.id === ctx.match[1]! && p.isActive,
+    );
+    if (!product) {
+      await renderScreen(ctx, CUSTOMER_COPY.catalogEmpty(), homeOnlyKeyboard());
+      return;
+    }
+    ctx.session = {
+      ...createInitialCustomerSession(),
+      step: 'CHECKING_NICKNAME',
+      pendingNicknameCheckProductId: product.id,
+    };
+    await renderScreen(
+      ctx,
+      `🔎 <b>${escapeHtml(product.name)} — Player Name Check</b>\n\nSend the Player ID you want to verify:`,
+      new InlineKeyboard().text('⬅️ Back', 'nick:home').text('🏠 Home', 'nav:home'),
+    );
   });
 
   bot.callbackQuery(/^cat:([a-fA-F0-9]{24}):(\d+)$/, async (ctx) => {
@@ -1964,34 +2439,7 @@ export function registerCustomerBotHandlers(
     }
 
     const requestedPage = Math.max(1, Number.parseInt(ctx.match[1]!, 10) || 1);
-    const firstPass = await deps.ordersService.listByUser(user.id, requestedPage, ORDERS_PAGE_SIZE);
-    const totalPages = Math.max(1, Math.ceil(firstPass.total / ORDERS_PAGE_SIZE));
-    const safePage = Math.min(requestedPage, totalPages);
-    const pageData =
-      safePage === requestedPage
-        ? firstPass
-        : await deps.ordersService.listByUser(user.id, safePage, ORDERS_PAGE_SIZE);
-
-    const keyboard = new InlineKeyboard();
-    for (const ord of pageData.items) {
-      keyboard.text(`🧾 ${ord.orderCode} — ${ord.totalAmount} USDT`, `ord:${ord.id}`).row();
-    }
-    if (totalPages > 1) {
-      if (safePage > 1) {
-        keyboard.text('⬅️ Prev', `orders:${safePage - 1}`);
-      }
-      if (safePage < totalPages) {
-        keyboard.text('Next ➡️', `orders:${safePage + 1}`);
-      }
-      keyboard.row();
-    }
-    keyboard.text('🏠 Home', 'nav:home');
-
-    await renderScreen(
-      ctx,
-      formatOrdersListHtml(pageData.items, safePage, totalPages, pageData.total),
-      keyboard,
-    );
+    await showOrdersPageScreen(ctx, deps, user, requestedPage);
   });
 
   bot.callbackQuery(/^ord:([a-fA-F0-9]{24})$/, async (ctx) => {
@@ -2139,15 +2587,7 @@ export function registerCustomerBotHandlers(
     if (!user || !(await guardNotBlocked(ctx, user))) {
       return;
     }
-    const txPage = await deps.walletService.listUserTransactions(user.id, { page: 1, limit: 3 });
-    const kb = new InlineKeyboard()
-      .text('💳 Top Up Wallet', 'topup:home')
-      .text('📜 Ledger', 'wallet:ledger:1')
-      .row()
-      .text('📜 Deposit History', 'wallet:deposits:1')
-      .row()
-      .text('🏠 Home', 'nav:home');
-    await renderScreen(ctx, formatWalletHomeHtml(user, txPage.items, txPage.total), kb);
+    await showWalletHomeScreen(ctx, deps, user);
   });
 
   bot.callbackQuery(/^wallet:deposits:(\d+)$/, async (ctx) => {
@@ -2247,26 +2687,7 @@ export function registerCustomerBotHandlers(
     if (!user || !(await guardNotBlocked(ctx, user))) {
       return;
     }
-    const detail = await deps.usersService.findById(user.id);
-    const botUsername = ctx.me?.username;
-    const lines = [
-      '🤝 <b>Referral Program (1% Commission)</b>',
-      '',
-      `🎁 <b>Your Referral Code:</b> <code>${escapeHtml(detail.referralCode)}</code>`,
-    ];
-    if (botUsername) {
-      lines.push(
-        `🔗 <b>Invite Link:</b> <code>https://t.me/${escapeHtml(botUsername)}?start=ref_${escapeHtml(detail.referralCode)}</code>`,
-      );
-    }
-    lines.push(
-      `👥 <b>Total Referred Users:</b> ${detail.referralStats.totalReferred}`,
-      `💵 <b>Total Commission Earned:</b> <code>${escapeHtml(detail.referralStats.totalEarned)} USDT</code>`,
-      '',
-      'Earn 1% commission automatically when your referred friends complete eligible orders!',
-    );
-
-    await renderScreen(ctx, lines.join('\n'), homeOnlyKeyboard());
+    await showReferralHomeScreen(ctx, deps, user);
   });
 
   bot.callbackQuery(['topup:home', 'topup:coming_soon'], async (ctx) => {
@@ -2410,6 +2831,64 @@ export function registerCustomerBotHandlers(
   bot.on('message:text', async (ctx) => {
     const user = await ensureUser(ctx, deps);
     if (!user || !(await guardNotBlocked(ctx, user))) {
+      return;
+    }
+
+    const menuAction = matchPersistentMenuAction(ctx.message.text);
+    if (menuAction) {
+      resetSession(ctx);
+      switch (menuAction) {
+        case 'browse_store':
+          await showCatalogRoot(ctx, deps, user);
+          return;
+        case 'topup_games': {
+          const allCats = await deps.categoriesService.findAll();
+          const topupCat = allCats.find(
+            (c) => c.isActive && (c.slug === 'core-top-ups' || /top-?up/i.test(c.name)),
+          );
+          if (topupCat) {
+            await showCategoryPage(ctx, deps, topupCat.id, 1);
+          } else {
+            await showCatalogRoot(ctx, deps, user);
+          }
+          return;
+        }
+        case 'my_wallet':
+          await showWalletHomeScreen(ctx, deps, user, { forceNewMessage: true });
+          return;
+        case 'my_orders':
+          await showOrdersPageScreen(ctx, deps, user, 1, { forceNewMessage: true });
+          return;
+        case 'search_games':
+          await showSearchPrompt(ctx, deps, { forceNewMessage: true });
+          return;
+        case 'player_check':
+          await showNicknameCheckMenu(ctx, deps, { forceNewMessage: true });
+          return;
+        case 'topup_wallet':
+          await showTopupHome(ctx, deps, user);
+          return;
+        case 'referrals':
+          await showReferralHomeScreen(ctx, deps, user, { forceNewMessage: true });
+          return;
+        case 'support':
+          await renderScreen(
+            ctx,
+            '🛟 <b>Customer Support</b>\n\nCreate a ticket or review your recent conversations.',
+            supportHomeKeyboard(),
+            { forceNewMessage: true },
+          );
+          return;
+      }
+    }
+
+    if (ctx.session.step === 'SEARCHING_CATALOG') {
+      await handleCatalogSearchQuery(ctx, deps, ctx.message.text);
+      return;
+    }
+
+    if (ctx.session.step === 'CHECKING_NICKNAME') {
+      await handleNicknameCheckInput(ctx, deps, ctx.message.text);
       return;
     }
 

@@ -31,6 +31,7 @@ import {
 import { NotificationsWorker } from '../src/modules/notifications/notifications.worker';
 import {
   buildEmojiCallbackButton,
+  buildEmojiReplyButton,
   editHtmlWithEmojiFallback,
   escapeHtml,
   isTelegramEmojiOrEntity400,
@@ -117,6 +118,37 @@ describe('Telegram HTML Utility & Safe <tg-emoji> Fallback', () => {
     expect(isTelegramEmojiOrEntity400(makeGrammyError(500, 'Internal Server Error'))).toBe(false);
   });
 
+  it('buildEmojiReplyButton sets icon_custom_emoji_id and style, and stripReplyMarkupCustomEmojis restores fallback while preserving persistent reply keyboard flags', () => {
+    const btn = buildEmojiReplyButton({
+      text: 'Top Up Wallet',
+      customEmojiId: '5334696226010973598',
+      fallbackEmoji: '💳',
+      style: 'success',
+    });
+    expect(btn).toEqual({
+      text: 'Top Up Wallet',
+      icon_custom_emoji_id: '5334696226010973598',
+      style: 'success',
+    });
+
+    const extra: TelegramSendExtra = {
+      reply_markup: {
+        keyboard: [[btn]],
+        is_persistent: true,
+        resize_keyboard: true,
+      },
+    };
+    const stripped = stripReplyMarkupCustomEmojis(extra);
+    expect(stripped.changed).toBe(true);
+    expect(stripped.extra?.reply_markup).toEqual({
+      keyboard: [[{ text: '💳 Top Up Wallet', style: 'success' }]],
+      is_persistent: true,
+      resize_keyboard: true,
+    });
+    // Caller object must remain untouched
+    expect(btn.icon_custom_emoji_id).toBe('5334696226010973598');
+  });
+
   it('buildEmojiCallbackButton sets icon_custom_emoji_id without extra keys and stripReplyMarkupCustomEmojis restores fallback without mutating caller', () => {
     const customBtn = buildEmojiCallbackButton({
       text: 'VIP Pass',
@@ -155,14 +187,22 @@ describe('Telegram HTML Utility & Safe <tg-emoji> Fallback', () => {
     };
     const stripped = stripReplyMarkupCustomEmojis(extra);
     expect(stripped.changed).toBe(true);
-    expect(stripped.extra?.reply_markup?.inline_keyboard).toEqual([
+    expect(
+      stripped.extra?.reply_markup && 'inline_keyboard' in stripped.extra.reply_markup
+        ? stripped.extra.reply_markup.inline_keyboard
+        : undefined,
+    ).toEqual([
       [{ text: '💎 VIP Pass', callback_data: 'pkg:1' }],
       [{ text: '🏠 Home', callback_data: 'nav:home' }],
     ]);
     // Must not mutate caller button/keyboard objects
     expect(customBtn.icon_custom_emoji_id).toBe('5368324170671202286');
     expect(customBtn.text).toBe('VIP Pass');
-    expect(extra.reply_markup?.inline_keyboard[0]?.[0]).toBe(customBtn);
+    expect(
+      extra.reply_markup && 'inline_keyboard' in extra.reply_markup
+        ? extra.reply_markup.inline_keyboard[0]?.[0]
+        : undefined,
+    ).toBe(customBtn);
 
     const noEmojiExtra: TelegramSendExtra = {
       parse_mode: 'HTML',

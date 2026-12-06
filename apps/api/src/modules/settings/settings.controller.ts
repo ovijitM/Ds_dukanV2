@@ -5,29 +5,50 @@ import { JwtCookieAuthGuard } from '../../common/auth/jwt-cookie-auth.guard';
 import { PermissionsGuard } from '../../common/auth/permissions.guard';
 import { RequirePermissions } from '../../common/auth/require-permissions.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import {
+  IntegrationsStatusService,
+  IntegrationsStatusSnapshot,
+} from './integrations-status.service';
 import { SettingsService, SystemSettingsView } from './settings.service';
+
+export interface SystemSettingsWithIntegrationsView extends SystemSettingsView {
+  integrations: IntegrationsStatusSnapshot;
+}
 
 @Controller('settings')
 @UseGuards(JwtCookieAuthGuard, PermissionsGuard)
 @RequirePermissions(Permission.SETTINGS_MANAGE)
 export class SettingsController {
-  constructor(private readonly settingsService: SettingsService) {}
+  constructor(
+    private readonly settingsService: SettingsService,
+    private readonly integrationsStatus: IntegrationsStatusService,
+  ) {}
 
   @Get()
-  async getSettings(): Promise<SystemSettingsView> {
-    return this.settingsService.getSettings();
+  async getSettings(): Promise<SystemSettingsWithIntegrationsView> {
+    const settings = await this.settingsService.getSettings();
+    const integrations = await this.integrationsStatus.collect(settings);
+    return { ...settings, integrations };
+  }
+
+  @Get('integrations')
+  async getIntegrationsStatus(): Promise<IntegrationsStatusSnapshot> {
+    const settings = await this.settingsService.getSettings();
+    return this.integrationsStatus.collect(settings);
   }
 
   @Patch()
   async updateSettings(
     @CurrentStaff() actor: AuthenticatedStaff,
     @Body(new ZodValidationPipe(updateSettingsSchema)) dto: UpdateSettingsDto,
-  ): Promise<SystemSettingsView> {
-    return this.settingsService.updateSettings(dto, {
+  ): Promise<SystemSettingsWithIntegrationsView> {
+    const updated = await this.settingsService.updateSettings(dto, {
       staffId: actor.staffId,
       staffEmail: actor.email,
       ipAddress: actor.ipAddress,
       userAgent: actor.userAgent,
     });
+    const integrations = await this.integrationsStatus.collect(updated);
+    return { ...updated, integrations };
   }
 }

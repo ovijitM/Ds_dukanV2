@@ -18,6 +18,10 @@ export class TopupProviderRegistryService {
     return Boolean(providerKey && this.adaptersByKey.has(providerKey));
   }
 
+  listProviderKeys(): string[] {
+    return Array.from(this.adaptersByKey.keys());
+  }
+
   checkNickname(providerKey: string, params: TopupParams): Promise<NicknameCheckResult> {
     return this.requireAdapter(providerKey).checkNickname(params);
   }
