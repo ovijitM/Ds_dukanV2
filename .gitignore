@@ -59,3 +59,4 @@ Thumbs.db
 
 # Local agent/tooling scratch
 .superpowers/
+graphify-out/
