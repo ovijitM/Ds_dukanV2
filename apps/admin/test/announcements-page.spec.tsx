@@ -96,7 +96,9 @@ describe('/announcements Broadcast Console', () => {
 
       if (url.includes('/catalog/products')) {
         return new Response(
-          JSON.stringify([{ id: '507f1f77bcf86cd799439022', name: 'PUBG UC', isActive: true }]),
+          JSON.stringify({
+            items: [{ id: '507f1f77bcf86cd799439022', name: 'PUBG UC', isActive: true }],
+          }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }

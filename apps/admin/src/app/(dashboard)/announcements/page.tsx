@@ -253,11 +253,11 @@ export default function AnnouncementsPage() {
   const productsQuery = useQuery({
     queryKey: ['catalog', 'products', 'announcements-picker'],
     enabled: allowed,
-    queryFn: () => apiFetch<ProductSummary[]>('/catalog/products'),
+    queryFn: () => apiFetch<{ items: ProductSummary[] }>('/catalog/products'),
   });
 
   const activeProducts = useMemo(
-    () => (productsQuery.data ?? []).filter((p) => p.isActive),
+    () => (productsQuery.data?.items ?? []).filter((p) => p.isActive),
     [productsQuery.data],
   );
 
