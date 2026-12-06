@@ -18,7 +18,7 @@ COPY packages/shared/src ./packages/shared/src
 COPY apps/api/src ./apps/api/src
 
 RUN pnpm --filter @dsdukan/shared build && pnpm --filter @dsdukan/api build
-RUN pnpm --filter @dsdukan/api deploy --prod /prod/api
+RUN pnpm --filter @dsdukan/api deploy --prod --legacy /prod/api
 
 FROM node:22-alpine AS runner
 ENV NODE_ENV=production
