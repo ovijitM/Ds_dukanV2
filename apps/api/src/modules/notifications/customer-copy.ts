@@ -58,19 +58,31 @@ export const CUSTOMER_COPY = {
 
   catalogRoot(balance: string): string {
     return [
-      '🛍 <b>Store Catalog</b>',
+      '🛍 <b>Discover Products</b>',
       `💳 <b>Balance:</b> <code>${escapeHtml(balance)} USDT</code>`,
       '',
       'Select a category below:',
     ].join('\n');
   },
 
-  catalogCategory(params: { emoji: string; name: string; hasChildren?: boolean }): string {
-    return [
-      `${params.emoji} <b>${escapeHtml(params.name)}</b>`,
-      '',
-      params.hasChildren ? 'Select a subcategory or product:' : 'Select a product:',
-    ].join('\n');
+  catalogCategory(params: {
+    emoji: string;
+    name: string;
+    parentName?: string | null;
+    hasChildren?: boolean;
+    onlySubCategories?: boolean;
+  }): string {
+    const title = params.parentName
+      ? `<i>${escapeHtml(params.parentName)}</i> › ${params.emoji} <b>${escapeHtml(params.name)}</b>`
+      : `${params.emoji} <b>${escapeHtml(params.name)}</b>`;
+    const prompt = params.onlySubCategories
+      ? 'Select a game below:'
+      : params.parentName
+        ? 'Select a method below:'
+        : params.hasChildren
+          ? 'Select a subcategory or product:'
+          : 'Select a product:';
+    return [title, '', prompt].join('\n');
   },
 
   catalogEmpty(): string {
@@ -80,10 +92,14 @@ export const CUSTOMER_COPY = {
   productDetail(params: {
     emoji: string;
     name: string;
+    categoryName?: string | null;
     description?: string | null;
     fulfillmentMode: string;
   }): string {
-    const lines = [`${params.emoji} <b>${escapeHtml(params.name)}</b>`];
+    const title = params.categoryName
+      ? `<i>${escapeHtml(params.categoryName)}</i> › ${params.emoji} <b>${escapeHtml(params.name)}</b>`
+      : `${params.emoji} <b>${escapeHtml(params.name)}</b>`;
+    const lines = [title];
     if (params.description?.trim()) {
       lines.push('', escapeHtml(params.description.trim()));
     }

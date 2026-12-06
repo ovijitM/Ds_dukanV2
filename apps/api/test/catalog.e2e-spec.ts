@@ -377,5 +377,22 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     const pubgAfter = await productModel.findById(pubg.id).lean();
     expect(appleAfter?.customEmojiId).toBe('5219708621373324203');
     expect(pubgAfter?.customEmojiId).toBe('9999999999999999999');
+
+    // Verifies 4-step Game Top-Up hierarchy: Discover (game-top-up) -> Game (pubg-mobile-top-up) -> 5 Methods -> Packages
+    const catsRes = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/catalog/categories',
+      headers: { cookie: managerCookie },
+    });
+    expect(catsRes.statusCode).toBe(200);
+    const cats = catsRes.json().items as Array<{ id: string; slug: string; parentId: string | null }>;
+    const gameTopUp = cats.find((c) => c.slug === 'game-top-up');
+    const pubgSubCat = cats.find((c) => c.slug === 'pubg-mobile-top-up');
+    expect(gameTopUp?.parentId).toBeNull();
+    expect(pubgSubCat?.parentId).toBe(gameTopUp?.id);
+    const gameTopUpChildren = cats.filter((c) => c.parentId === gameTopUp?.id);
+    expect(gameTopUpChildren.length).toBe(12);
+    const pubgMethods = await productModel.find({ categoryId: pubgSubCat?.id }).lean();
+    expect(pubgMethods.length).toBe(5);
   });
 });

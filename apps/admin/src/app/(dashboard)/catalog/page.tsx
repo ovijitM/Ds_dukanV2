@@ -106,12 +106,43 @@ export default function CatalogPage() {
   });
 
   const categories = useMemo(() => categoriesQuery.data?.items ?? [], [categoriesQuery.data]);
+  const orderedCategories = useMemo(() => {
+    const roots = categories.filter((c) => !c.parentId).sort((a, b) => a.sortOrder - b.sortOrder);
+    const childrenByParent = new Map<string, CategoryView[]>();
+    for (const c of categories) {
+      if (!c.parentId) continue;
+      const list = childrenByParent.get(c.parentId) ?? [];
+      list.push(c);
+      childrenByParent.set(c.parentId, list);
+    }
+    const result: CategoryView[] = [];
+    const visited = new Set<string>();
+    for (const root of roots) {
+      result.push(root);
+      visited.add(root.id);
+      const children = (childrenByParent.get(root.id) ?? []).sort((a, b) => a.sortOrder - b.sortOrder);
+      for (const child of children) {
+        result.push(child);
+        visited.add(child.id);
+      }
+    }
+    for (const c of categories) {
+      if (!visited.has(c.id)) result.push(c);
+    }
+    return result;
+  }, [categories]);
   const products = useMemo(() => productsQuery.data?.items ?? [], [productsQuery.data]);
 
   const filteredProducts = useMemo(() => {
     if (!selectedCategoryId) return products;
-    return products.filter((p) => p.categoryId === selectedCategoryId);
-  }, [products, selectedCategoryId]);
+    const matchingCategoryIds = new Set<string>([selectedCategoryId]);
+    for (const c of categories) {
+      if (c.parentId === selectedCategoryId) {
+        matchingCategoryIds.add(c.id);
+      }
+    }
+    return products.filter((p) => matchingCategoryIds.has(p.categoryId));
+  }, [products, categories, selectedCategoryId]);
 
   const selectedProduct = useMemo(
     () => products.find((p) => p.id === selectedProductId) ?? null,
@@ -187,11 +218,12 @@ export default function CatalogPage() {
             )}
           </CardHeader>
           <CardContent className="space-y-1 p-2">
-            {categories.map((cat) => (
+            {orderedCategories.map((cat) => (
               <div
                 key={cat.id}
                 className={cn(
                   'flex items-center justify-between rounded-xl border px-2.5 py-2 text-xs transition-colors',
+                  cat.parentId && 'ml-3.5 border-l-slate-700/80',
                   selectedCategoryId === cat.id
                     ? 'border-emerald-500/35 bg-emerald-500/10 font-medium text-emerald-400'
                     : 'border-transparent text-slate-300 hover:bg-slate-800/60 hover:text-ink',

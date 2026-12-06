@@ -56,7 +56,7 @@ import {
   PendingOrderDraft,
 } from './customer-bot.context';
 
-const CATALOG_PAGE_SIZE = 8;
+const CATALOG_PAGE_SIZE = 12;
 const ORDERS_PAGE_SIZE = 5;
 const WALLET_LEDGER_PAGE_SIZE = 5;
 const DEPOSITS_PAGE_SIZE = 5;
@@ -643,9 +643,9 @@ async function showCategoryPage(
   if (!(await guardStoreOpen(ctx, deps))) {
     return;
   }
-  const [allCategories, categoryProducts, allPackages] = await Promise.all([
+  const [allCategories, allProducts, allPackages] = await Promise.all([
     deps.categoriesService.findAll(),
-    deps.productsService.findAll(categoryId),
+    deps.productsService.findAll(),
     deps.packagesService.findAll(),
   ]);
 
@@ -658,16 +658,30 @@ async function showCategoryPage(
     );
   }
 
+  const activeProductCountByCategory = new Map<string, number>();
+  for (const prod of allProducts) {
+    if (!prod.isActive) continue;
+    activeProductCountByCategory.set(
+      prod.categoryId,
+      (activeProductCountByCategory.get(prod.categoryId) ?? 0) + 1,
+    );
+  }
+
   const category = allCategories.find((c) => c.id === categoryId && c.isActive);
   if (!category) {
     await renderScreen(ctx, CUSTOMER_COPY.catalogEmpty(), homeOnlyKeyboard());
     return;
   }
 
+  const parentCategory = category.parentId
+    ? allCategories.find((c) => c.id === category.parentId)
+    : null;
   const subCategories: CategoryView[] = allCategories.filter(
     (c) => c.isActive && c.parentId === categoryId,
   );
-  const activeProducts: ProductView[] = categoryProducts.filter((p) => p.isActive);
+  const activeProducts: ProductView[] = allProducts.filter(
+    (p) => p.isActive && p.categoryId === categoryId,
+  );
 
   type CatalogEntry =
     | { kind: 'category'; item: CategoryView }
@@ -681,7 +695,9 @@ async function showCategoryPage(
   const header = CUSTOMER_COPY.catalogCategory({
     emoji: renderEmojiTag(category.customEmojiId, category.fallbackEmoji),
     name: category.name,
+    parentName: parentCategory?.name ?? null,
     hasChildren: subCategories.length > 0,
+    onlySubCategories: subCategories.length > 0 && activeProducts.length === 0,
   });
 
   const backTarget = category.parentId ? `cat:${category.parentId}:1` : 'cat:root';
@@ -703,7 +719,10 @@ async function showCategoryPage(
   const itemLines = pageEntries.map((entry) => {
     const tag = renderEmojiTag(entry.item.customEmojiId, entry.item.fallbackEmoji);
     if (entry.kind === 'category') {
-      return `${tag} <b>${escapeHtml(entry.item.name)}</b> (Category)`;
+      const methodCount = activeProductCountByCategory.get(entry.item.id) ?? 0;
+      const suffix =
+        methodCount > 0 ? ` <i>(${methodCount} method${methodCount === 1 ? '' : 's'})</i>` : '';
+      return `${tag} <b>${escapeHtml(entry.item.name)}</b>${suffix}`;
     }
     const pkgCount = activePackageCountByProduct.get(entry.item.id) ?? 0;
     const countSuffix = pkgCount > 0 ? ` <i>(${pkgCount} pkg${pkgCount === 1 ? '' : 's'})</i>` : '';
@@ -1042,7 +1061,8 @@ async function showProductDetail(
   if (!(await guardStoreOpen(ctx, deps))) {
     return;
   }
-  const [allProducts, productPackages] = await Promise.all([
+  const [allCategories, allProducts, productPackages] = await Promise.all([
+    deps.categoriesService.findAll(),
     deps.productsService.findAll(),
     deps.packagesService.findAll(productId),
   ]);
@@ -1053,10 +1073,12 @@ async function showProductDetail(
     return;
   }
 
+  const category = allCategories.find((c) => c.id === product.categoryId);
   const activePackages = productPackages.filter((pkg) => pkg.isActive);
   const header = CUSTOMER_COPY.productDetail({
     emoji: renderEmojiTag(product.customEmojiId, product.fallbackEmoji),
     name: product.name,
+    categoryName: category?.name ?? null,
     description: product.description,
     fulfillmentMode: product.fulfillmentMode,
   });

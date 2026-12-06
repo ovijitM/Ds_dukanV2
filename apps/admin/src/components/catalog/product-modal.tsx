@@ -221,11 +221,14 @@ export function ProductModal({
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
             >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.fallbackEmoji} {c.name}
-                </option>
-              ))}
+              {categories.map((c) => {
+                const parent = c.parentId ? categories.find((p) => p.id === c.parentId) : null;
+                return (
+                  <option key={c.id} value={c.id}>
+                    {parent ? `${parent.name} › ${c.fallbackEmoji} ${c.name}` : `${c.fallbackEmoji} ${c.name}`}
+                  </option>
+                );
+              })}
             </Select>
           </div>
 

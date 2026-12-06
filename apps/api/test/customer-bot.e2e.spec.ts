@@ -266,7 +266,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     subCatId = subCat.id;
 
     // Seed extra products in rootCat to test pagination (> 8 items)
-    for (let i = 1; i <= 8; i += 1) {
+    for (let i = 1; i <= 12; i += 1) {
       await productsService.create(
         {
           categoryId: rootCat.id,
