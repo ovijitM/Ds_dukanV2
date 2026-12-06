@@ -7,6 +7,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LifeBuoy,
+  Megaphone,
   Workflow,
   Settings,
   ShoppingBag,
@@ -47,6 +48,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/support',
     permission: Permission.SUPPORT_MANAGE,
     icon: LifeBuoy,
+  },
+  {
+    label: 'Announcements',
+    href: '/announcements',
+    permission: Permission.ANNOUNCEMENTS_MANAGE,
+    icon: Megaphone,
   },
   {
     label: 'Payments',

@@ -27,6 +27,7 @@ export enum Permission {
   STAFF_MANAGE = 'staff:manage',
   AUDIT_VIEW = 'audit:view',
   SETTINGS_MANAGE = 'settings:manage',
+  ANNOUNCEMENTS_MANAGE = 'announcements:manage',
 }
 
 export enum UserStatus {
@@ -141,4 +142,26 @@ export enum InputFieldType {
   EMAIL = 'EMAIL',
   PASSWORD = 'PASSWORD',
   SELECT = 'SELECT',
+}
+
+export enum AnnouncementStatus {
+  QUEUED = 'QUEUED',
+  SENDING = 'SENDING',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+  FAILED = 'FAILED',
+}
+
+export enum AnnouncementAudience {
+  ALL_ACTIVE = 'ALL_ACTIVE',
+  ACTIVE_LAST_30D = 'ACTIVE_LAST_30D',
+  HAS_BALANCE = 'HAS_BALANCE',
+  CUSTOM_TELEGRAM_IDS = 'CUSTOM_TELEGRAM_IDS',
+}
+
+export enum AnnouncementButtonType {
+  NONE = 'NONE',
+  STORE = 'STORE',
+  PRODUCT = 'PRODUCT',
+  URL = 'URL',
 }

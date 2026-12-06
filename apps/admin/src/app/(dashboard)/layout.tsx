@@ -69,6 +69,16 @@ const ROUTE_HEADERS: Array<{ prefix: string; title: string; subtitle: string }> 
     title: 'Customer Support',
     subtitle: 'Ticket queue, customer replies, and support operations',
   },
+  {
+    prefix: '/announcements',
+    title: 'Announcements & Offers',
+    subtitle: 'Broadcast offers, banner promos, and notices to Telegram customers',
+  },
+  {
+    prefix: '/announcements',
+    title: 'Announcements & Offers',
+    subtitle: 'Broadcast promotional offers, banners, and important notices via Telegram bot',
+  },
 ];
 
 function resolvePageHeader(pathname: string): { title: string; subtitle: string } {

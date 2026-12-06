@@ -4,6 +4,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { LoggerModule } from 'nestjs-pino';
 import { CryptoModule } from './common/crypto/crypto.module';
 import { RedisModule } from './common/redis/redis.module';
+import { AnnouncementsModule } from './modules/announcements/announcements.module';
+import { AnnouncementsWorker } from './modules/announcements/announcements.worker';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { OrderBotsModule } from './modules/bots/order-bots/order-bots.module';
@@ -61,11 +63,13 @@ import { WalletModule } from './modules/wallet/wallet.module';
     PaymentsModule,
     OrderBotsModule,
     FulfillmentModule,
+    AnnouncementsModule,
   ],
   providers: [
     NotificationsWorker,
     PaymentsWorker,
     FulfillmentWorker,
+    AnnouncementsWorker,
     {
       provide: 'ORDER_BOTS_NOTIFICATIONS_BINDING',
       inject: [OrderBotRegistryService, NotificationsWorker],

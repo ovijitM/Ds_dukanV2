@@ -116,7 +116,9 @@ async function renderScreen(
       }
       if (
         info.errorCode === 400 &&
-        /message to edit not found|message can't be edited/i.test(info.description)
+        /message to edit not found|message can't be edited|there is no text in the message to edit/i.test(
+          info.description,
+        )
       ) {
         await sendHtmlWithEmojiFallback(api, chatId, html, extra);
         return;

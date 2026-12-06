@@ -5,6 +5,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { CryptoModule } from './common/crypto/crypto.module';
 import { ReplicaSetCheckService } from './common/db/replica-set-check.service';
 import { RedisModule } from './common/redis/redis.module';
+import { AnnouncementsModule } from './modules/announcements/announcements.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CustomerBotModule } from './modules/bots/customer-bot/customer-bot.module';
@@ -73,6 +74,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     FulfillmentModule,
     SupportModule,
     ReportsModule,
+    AnnouncementsModule,
     HealthModule,
   ],
   providers: [ReplicaSetCheckService],
