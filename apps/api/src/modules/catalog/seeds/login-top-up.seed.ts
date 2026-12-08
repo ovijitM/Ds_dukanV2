@@ -1,0 +1,142 @@
+import { FulfillmentMode, InputFieldType, ProductType } from '@dsdukan/shared';
+import {
+  LOGIN_CREDENTIALS_SCHEMA,
+  PUBG_QR_LOGIN_SCHEMA,
+  SeedCategoryDef,
+  SeedProductDef,
+} from './seed-types';
+
+export const LOGIN_TOP_UP_SUB_CATEGORIES: SeedCategoryDef[] = [
+  { slug: 'login-pubg-mobile', parentSlug: 'login-game-top-up', name: 'PUBG Mobile Login', fallbackEmoji: '🔫', sortOrder: 1 },
+  { slug: 'login-efootball', parentSlug: 'login-game-top-up', name: 'eFootball', fallbackEmoji: '⚽', sortOrder: 2 },
+  { slug: 'login-yalla-ludo', parentSlug: 'login-game-top-up', name: 'Yalla Ludo Login', fallbackEmoji: '🎲', sortOrder: 3 },
+  { slug: 'login-call-of-duty', parentSlug: 'login-game-top-up', name: 'Call of Duty', fallbackEmoji: '🎖️', sortOrder: 4 },
+  { slug: 'login-tiktok-coins', parentSlug: 'login-game-top-up', name: 'TikTok Coins', fallbackEmoji: '🎵', sortOrder: 5 },
+];
+
+export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
+  {
+    categorySlug: 'login-pubg-mobile',
+    slug: 'pubg-mobile-login-qr-huawei',
+    name: 'PUBG Mobile Login QR (Huawei)',
+    fallbackEmoji: '🔫',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: PUBG_QR_LOGIN_SCHEMA,
+    packages: [
+      { name: '660 UC (Huawei QR)', price: '9.4000', costPrice: '8.6500' },
+      { name: '1800 UC (Huawei QR)', price: '23.5000', costPrice: '21.8000' },
+    ],
+  },
+  {
+    categorySlug: 'login-pubg-mobile',
+    slug: 'pubg-mobile-login-qr-ios',
+    name: 'PUBG Mobile Login QR (iOS)',
+    fallbackEmoji: '🍎',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: PUBG_QR_LOGIN_SCHEMA,
+    packages: [
+      { name: '660 UC (iOS QR)', price: '9.6000', costPrice: '8.8500' },
+      { name: '1800 UC (iOS QR)', price: '24.0000', costPrice: '22.2000' },
+    ],
+  },
+  {
+    categorySlug: 'login-pubg-mobile',
+    slug: 'pubg-mobile-wow-token-qr-huawei',
+    name: 'PUBG Mobile WOW Token QR (Huawei)',
+    fallbackEmoji: '🎁',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: PUBG_QR_LOGIN_SCHEMA,
+    packages: [
+      { name: 'WOW Token 1x (Huawei QR)', price: '1.1500', costPrice: '1.0000' },
+      { name: 'WOW Token 5x (Huawei QR)', price: '5.4000', costPrice: '4.8500' },
+    ],
+  },
+  {
+    categorySlug: 'login-efootball',
+    slug: 'efootball-coin-android',
+    name: 'eFootball Coin (Android)',
+    fallbackEmoji: '⚽',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    packages: [
+      { name: '1040 Coins (Android)', price: '9.5000', costPrice: '8.7000' },
+      { name: '2130 Coins (Android)', price: '18.9000', costPrice: '17.4000' },
+    ],
+  },
+  {
+    categorySlug: 'login-efootball',
+    slug: 'efootball-coin-ios',
+    name: 'eFootball Coin (iOS)',
+    fallbackEmoji: '⚽',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    packages: [
+      { name: '1040 Coins (iOS)', price: '9.7000', costPrice: '8.9000' },
+      { name: '2130 Coins (iOS)', price: '19.2000', costPrice: '17.7000' },
+    ],
+  },
+  {
+    categorySlug: 'login-yalla-ludo',
+    slug: 'yalla-ludo-mail-login',
+    name: 'Yalla Ludo Login (Google)',
+    fallbackEmoji: '🎲',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: [
+      { key: 'email', label: 'Google Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
+      { key: 'password', label: 'Google Password', type: InputFieldType.PASSWORD, required: true, isSensitive: true, stepOrder: 2 },
+    ],
+    packages: [{ name: '5,150 Diamonds (Google Login)', price: '9.8000', costPrice: '9.1000' }],
+  },
+  {
+    categorySlug: 'login-yalla-ludo',
+    slug: 'yalla-ludo-login-huawei',
+    name: 'Yalla Ludo Login (Huawei)',
+    fallbackEmoji: '🎲',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    packages: [{ name: '5,150 Diamonds (Huawei Login)', price: '9.6000', costPrice: '8.9000' }],
+  },
+  {
+    categorySlug: 'login-call-of-duty',
+    slug: 'call-of-duty-mobile',
+    name: 'Call of Duty CP (Google)',
+    fallbackEmoji: '🎖️',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: [
+      { key: 'activision_email', label: 'Google / Activision Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
+      { key: 'activision_password', label: 'Password', type: InputFieldType.PASSWORD, required: true, isSensitive: true, stepOrder: 2 },
+    ],
+    packages: [{ name: '880 CP (Google)', price: '9.5000', costPrice: '8.7000' }],
+  },
+  {
+    categorySlug: 'login-call-of-duty',
+    slug: 'call-of-duty-cp-ios',
+    name: 'Call of Duty CP (iOS)',
+    fallbackEmoji: '🎖️',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    packages: [{ name: '880 CP (iOS)', price: '9.7000', costPrice: '8.9000' }],
+  },
+  {
+    categorySlug: 'login-tiktok-coins',
+    slug: 'tiktok-coins-login-visa',
+    name: 'TikTok Coins Login (Visa Card)',
+    fallbackEmoji: '🎵',
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    packages: [
+      { name: '700 TikTok Coins', price: '7.8000', costPrice: '7.1000' },
+      { name: '1,400 TikTok Coins', price: '15.2000', costPrice: '13.9000' },
+    ],
+  },
+];

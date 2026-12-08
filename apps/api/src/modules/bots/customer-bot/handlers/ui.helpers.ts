@@ -1,0 +1,316 @@
+import { UserStatus } from '@dsdukan/shared';
+import { InlineKeyboard } from 'grammy';
+import type { ReplyKeyboardMarkup } from 'grammy/types';
+import { CUSTOMER_COPY } from '../../../notifications/customer-copy';
+import {
+  buildEmojiCallbackButton,
+  buildEmojiReplyButton,
+  editHtmlWithEmojiFallback,
+  extractTelegramErrorInfo,
+  renderEmojiTag,
+  sendHtmlWithEmojiFallback,
+  TelegramEditExtra,
+  TelegramHtmlApi,
+  TelegramSendExtra,
+} from '../../../notifications/telegram-html.util';
+import { SystemSettingsView } from '../../../settings/settings.service';
+import { UserView } from '../../../users/users.service';
+import { createInitialCustomerSession, CustomerBotContext } from '../customer-bot.context';
+import { CustomerBotHandlerDeps } from './types';
+
+export function toTelegramHtmlApi(ctx: CustomerBotContext): TelegramHtmlApi {
+  return {
+    sendMessage: (chatId, text, extra) => ctx.api.sendMessage(chatId, text, extra),
+    editMessageText: (chatId, msgId, text, extra?: TelegramEditExtra) =>
+      ctx.api.editMessageText(chatId, msgId, text, extra),
+  };
+}
+
+export async function safeAnswerCallback(ctx: CustomerBotContext, text?: string): Promise<void> {
+  if (!ctx.callbackQuery) {
+    return;
+  }
+  await ctx.answerCallbackQuery(text ? { text } : undefined).catch(() => undefined);
+}
+
+export async function renderScreen(
+  ctx: CustomerBotContext,
+  html: string,
+  keyboard?: InlineKeyboard,
+  options?: { forceNewMessage?: boolean },
+): Promise<void> {
+  const chatId = ctx.chat?.id ?? ctx.from?.id;
+  if (chatId === undefined) {
+    return;
+  }
+
+  const api = toTelegramHtmlApi(ctx);
+  const extra: TelegramSendExtra | undefined = keyboard ? { reply_markup: keyboard } : undefined;
+  const editMsgId = ctx.callbackQuery?.message?.message_id;
+
+  if (!options?.forceNewMessage && typeof editMsgId === 'number') {
+    try {
+      await editHtmlWithEmojiFallback(api, chatId, editMsgId, html, extra);
+      return;
+    } catch (err: unknown) {
+      const info = extractTelegramErrorInfo(err);
+      if (info.errorCode === 400 && /message is not modified/i.test(info.description)) {
+        return;
+      }
+      if (
+        info.errorCode === 400 &&
+        /message to edit not found|message can't be edited|there is no text in the message to edit/i.test(
+          info.description,
+        )
+      ) {
+        await sendHtmlWithEmojiFallback(api, chatId, html, extra);
+        return;
+      }
+      throw err;
+    }
+  }
+
+  await sendHtmlWithEmojiFallback(api, chatId, html, extra);
+}
+
+export function resetSession(ctx: CustomerBotContext): void {
+  ctx.session = createInitialCustomerSession();
+}
+
+/** Renders only a custom Telegram emoji tag when configured; suppresses Unicode fallback emojis. */
+export function renderCustomEmojiOnly(
+  customEmojiId: string | null | undefined,
+  fallbackEmoji: string,
+): string {
+  const trimmedId = customEmojiId?.trim();
+  if (!trimmedId) {
+    return '';
+  }
+  return renderEmojiTag(trimmedId, fallbackEmoji);
+}
+
+/** Builds a catalog inline button that uses customEmojiId when configured, or clean text-only otherwise. */
+export function buildCatalogButton(params: {
+  text: string;
+  callbackData: string;
+  customEmojiId?: string | null;
+  fallbackEmoji: string;
+}): ReturnType<typeof buildEmojiCallbackButton> {
+  const trimmedId = params.customEmojiId?.trim();
+  return buildEmojiCallbackButton({
+    text: params.text,
+    callbackData: params.callbackData,
+    customEmojiId: trimmedId || null,
+    fallbackEmoji: trimmedId ? params.fallbackEmoji : '',
+  });
+}
+
+export function formatCatalogListLine(emojiTag: string, htmlBody: string): string {
+  return emojiTag ? `${emojiTag} ${htmlBody}` : `• ${htmlBody}`;
+}
+
+export function homeMenuKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('Discover Products', 'cat:root')
+    .text('Search Games', 'cat:search')
+    .row()
+    .text('My Orders', 'orders:1')
+    .text('Wallet', 'wallet:home')
+    .row()
+    .text('Referral Program', 'ref:home')
+    .text('Top Up Wallet', 'topup:home')
+    .row()
+    .text('Player Name Check', 'nick:home')
+    .text('Customer Support', 'support:home');
+}
+
+/** Collapsible bottom Reply Keyboard (⊞ icon in Telegram input bar) with clean text-only labels. */
+export function buildPersistentMenuMarkup(): ReplyKeyboardMarkup {
+  return {
+    keyboard: [
+      [
+        buildEmojiReplyButton({ text: 'Discover Products', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'My Wallet', fallbackEmoji: '' }),
+      ],
+      [
+        buildEmojiReplyButton({ text: 'My Orders', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'Game Top-Up', fallbackEmoji: '' }),
+      ],
+      [
+        buildEmojiReplyButton({ text: 'Search Games', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'Player Name Check', fallbackEmoji: '' }),
+      ],
+      [
+        buildEmojiReplyButton({
+          text: 'Top Up Wallet',
+          fallbackEmoji: '',
+          style: 'success',
+        }),
+      ],
+      [
+        buildEmojiReplyButton({ text: 'Referral Program', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'Support', fallbackEmoji: '' }),
+      ],
+    ],
+    resize_keyboard: true,
+    is_persistent: false,
+    input_field_placeholder: 'Tap Quick Menu or type a command...',
+  };
+}
+
+export type PersistentMenuAction =
+  | 'discover_products'
+  | 'my_wallet'
+  | 'my_orders'
+  | 'game_top_up'
+  | 'search_games'
+  | 'player_check'
+  | 'topup_wallet'
+  | 'referrals'
+  | 'support';
+
+export function matchPersistentMenuAction(rawText: string): PersistentMenuAction | null {
+  const normalized = rawText
+    .trim()
+    .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/gu, '')
+    .toLowerCase();
+  switch (normalized) {
+    case 'discover products':
+    case 'browse store':
+    case 'voucher products':
+      return 'discover_products';
+    case 'my wallet':
+    case 'wallet':
+      return 'my_wallet';
+    case 'my orders':
+      return 'my_orders';
+    case 'game top-up':
+    case 'topup games':
+      return 'game_top_up';
+    case 'search games':
+      return 'search_games';
+    case 'player name check':
+    case 'player name & region check':
+      return 'player_check';
+    case 'top up wallet':
+      return 'topup_wallet';
+    case 'referral program':
+      return 'referrals';
+    case 'support':
+    case 'customer support':
+      return 'support';
+    default:
+      return null;
+  }
+}
+
+export async function sendPersistentMenuDock(ctx: CustomerBotContext): Promise<void> {
+  const chatId = ctx.chat?.id ?? ctx.from?.id;
+  if (chatId === undefined) return;
+  await sendHtmlWithEmojiFallback(
+    toTelegramHtmlApi(ctx),
+    chatId,
+    '⚡ <b>Quick Menu ready</b> — tap the ⊞ button below anytime.',
+    { reply_markup: buildPersistentMenuMarkup() },
+  );
+}
+
+export function homeOnlyKeyboard(): InlineKeyboard {
+  return new InlineKeyboard().text('Home', 'nav:home');
+}
+
+export function supportHomeKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('New Support Ticket', 'support:new')
+    .row()
+    .text('My Tickets', 'support:tickets:1')
+    .row()
+    .text('Home', 'nav:home');
+}
+
+export function shortfallKeyboard(packageId: string): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('Top Up Wallet', 'topup:home')
+    .row()
+    .text('Back', `pkg:${packageId}`)
+    .text('Home', 'nav:home');
+}
+
+export async function ensureUser(
+  ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
+): Promise<UserView | null> {
+  if (!ctx.from) {
+    return null;
+  }
+  const telegramId = String(ctx.from.id);
+  const existing = await deps.usersService.findByTelegramId(telegramId);
+  if (existing) {
+    return existing;
+  }
+  const registered = await deps.usersService.registerOrLoad({
+    telegramId,
+    username: ctx.from.username ?? null,
+    firstName: ctx.from.first_name ?? null,
+    lastName: ctx.from.last_name ?? null,
+  });
+  return registered.user;
+}
+
+export async function guardNotBlocked(ctx: CustomerBotContext, user: UserView): Promise<boolean> {
+  if (user.status === UserStatus.BLOCKED) {
+    resetSession(ctx);
+    await renderScreen(ctx, CUSTOMER_COPY.restricted(user.restrictionReason));
+    return false;
+  }
+  return true;
+}
+
+export async function guardActiveAccount(
+  ctx: CustomerBotContext,
+  user: UserView,
+): Promise<boolean> {
+  if (user.status === UserStatus.BLOCKED || user.status === UserStatus.RESTRICTED) {
+    resetSession(ctx);
+    await renderScreen(
+      ctx,
+      CUSTOMER_COPY.restricted(user.restrictionReason),
+      homeOnlyKeyboard(),
+    );
+    return false;
+  }
+  return true;
+}
+
+export const guardCanOrder = guardActiveAccount;
+export const guardCanDeposit = guardActiveAccount;
+
+export async function guardStoreOpen(
+  ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
+): Promise<SystemSettingsView | null> {
+  const settings = await deps.settingsService.getFreshSettings();
+  if (settings.maintenanceMode) {
+    await renderScreen(
+      ctx,
+      CUSTOMER_COPY.maintenance(settings.maintenanceMessage),
+      homeOnlyKeyboard(),
+    );
+    return null;
+  }
+  return settings;
+}
+
+export async function showHomeScreen(
+  ctx: CustomerBotContext,
+  user: UserView,
+  referredByApplied = false,
+): Promise<void> {
+  const html = CUSTOMER_COPY.welcome({
+    firstName: user.firstName,
+    balance: user.walletBalance,
+    referralCode: user.referralCode,
+    referredByApplied,
+  });
+  await renderScreen(ctx, html, homeMenuKeyboard());
+}

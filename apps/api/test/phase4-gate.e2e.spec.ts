@@ -1086,20 +1086,18 @@ describe('Phase 4 Verification Gate 4 (Multi-Order-Bots, AUTO_API, MANUAL_GROUP,
     expect(operator2StaffId).toBeTruthy();
   });
 
-  it('5. removes legacy bottom reply keyboard on /start and provides inline Search Games & Player Name Check menus', async () => {
+  it('5. attaches collapsible quick menu reply keyboard on /start and provides inline Search Games & Player Name Check menus', async () => {
     const startIdx = botCalls.length;
     await sendCustomerText(CUSTOMER_TG, '/start');
     const startCalls = botCalls.slice(startIdx).filter((c) => c.bot === 'customer' && c.method === 'sendMessage');
-    const removeCall = startCalls.find((c) => {
-      const rm = c.payload.reply_markup as Record<string, unknown> | undefined;
-      return Boolean(rm && rm.remove_keyboard === true);
-    });
-    expect(removeCall).toBeDefined();
-    const persistentDockCall = startCalls.find((c) => {
+    const quickMenuCall = startCalls.find((c) => {
       const rm = c.payload.reply_markup as Record<string, unknown> | undefined;
       return Boolean(rm && 'keyboard' in rm);
     });
-    expect(persistentDockCall).toBeUndefined();
+    expect(quickMenuCall).toBeDefined();
+    const quickMenuMarkup = quickMenuCall!.payload.reply_markup as Record<string, unknown>;
+    expect(quickMenuMarkup.resize_keyboard).toBe(true);
+    expect(quickMenuMarkup.is_persistent).toBe(false);
 
     const homeCall = startCalls.find((c) => {
       const rm = c.payload.reply_markup as Record<string, unknown> | undefined;
