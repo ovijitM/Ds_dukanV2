@@ -30,10 +30,12 @@ interface SeedProductDef {
   slug: string;
   name: string;
   fallbackEmoji: string;
+  description?: string;
   productType: ProductType;
   fulfillmentMode: FulfillmentMode;
   apiProviderConfig?: ApiProviderConfigDoc;
   inputSchema?: InputSchemaFieldDto[];
+  syncPackages?: boolean;
   packages: SeedPackageDef[];
 }
 
@@ -260,6 +262,19 @@ const CATEGORIES: SeedCategoryDef[] = [
   { slug: 'login-tiktok-coins', parentSlug: 'login-game-top-up', name: 'TikTok Coins', fallbackEmoji: '🎵', sortOrder: 5 },
 ];
 
+const PUBG_UID_SCHEMA: InputSchemaFieldDto[] = [
+  {
+    key: 'player_id',
+    label: 'Player ID',
+    type: InputFieldType.NUMBER,
+    required: true,
+    validationRegex: '^[0-9]{7,12}$',
+    placeholder: 'e.g. 5123456789',
+    isSensitive: false,
+    stepOrder: 1,
+  },
+];
+
 const PRODUCTS: SeedProductDef[] = [
   // PUBG Mobile Top-Up Variants
   {
@@ -275,28 +290,28 @@ const PRODUCTS: SeedProductDef[] = [
       region: 'Global',
       supportsNicknameCheck: true,
     },
-    inputSchema: [
-      {
-        key: 'player_id',
-        label: 'Player ID',
-        type: InputFieldType.NUMBER,
-        required: true,
-        validationRegex: '^[0-9]{7,12}$',
-        placeholder: 'e.g. 5123456789',
-        isSensitive: false,
-        stepOrder: 1,
-      },
-    ],
+    inputSchema: PUBG_UID_SCHEMA,
+    syncPackages: true,
     packages: [
-      { name: '60 UC', price: '0.9500', costPrice: '0.8800', apiPackageCode: 'PUBG_60' },
-      { name: '325 UC', price: '4.7500', costPrice: '4.4500', apiPackageCode: 'PUBG_325' },
+      { name: '60 UC', price: '0.8900', costPrice: '0.8200', apiPackageCode: 'PUBG_60' },
+      { name: '325 UC', price: '4.4000', costPrice: '4.0500', apiPackageCode: 'PUBG_325' },
+      { name: '385 UC', price: '5.2900', costPrice: '4.8700', apiPackageCode: 'PUBG_385' },
+      { name: '660 UC', price: '8.7000', costPrice: '8.0000', apiPackageCode: 'PUBG_660' },
+      { name: '720 UC', price: '9.5900', costPrice: '8.8200', apiPackageCode: 'PUBG_720' },
+      { name: '1045 UC', price: '13.9900', costPrice: '12.8700', apiPackageCode: 'PUBG_1045' },
+      { name: '1800 UC', price: '22.0000', costPrice: '20.2400', apiPackageCode: 'PUBG_1800' },
+      { name: '2125 UC', price: '26.4000', costPrice: '24.2900', apiPackageCode: 'PUBG_2125' },
+      { name: '2460 UC', price: '30.7000', costPrice: '28.2400', apiPackageCode: 'PUBG_2460' },
+      { name: '2785 UC', price: '35.1000', costPrice: '32.2900', apiPackageCode: 'PUBG_2785' },
+      { name: '3850 UC', price: '44.0000', costPrice: '40.4800', apiPackageCode: 'PUBG_3850' },
+      { name: '8100 UC', price: '89.0000', costPrice: '81.8800', apiPackageCode: 'PUBG_8100' },
     ],
   },
   {
     categorySlug: 'pubg-mobile-top-up',
     slug: 'pubg-cn-web',
     name: 'PUBG CN Web / Razer',
-    fallbackEmoji: '🐉',
+    fallbackEmoji: '🇨🇳',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -309,16 +324,41 @@ const PRODUCTS: SeedProductDef[] = [
         stepOrder: 1,
       },
     ],
-    packages: [{ name: '60 UC (CN Web / Razer)', price: '1.1000', costPrice: '0.9500' }],
+    syncPackages: true,
+    packages: [
+      { name: '60 UC CN Web', price: '0.8800', costPrice: '0.8100', regionLabel: 'CN' },
+      { name: '325 UC CN Web', price: '4.5000', costPrice: '4.1400', regionLabel: 'CN' },
+      { name: '660 UC CN Web', price: '8.7000', costPrice: '8.0000', regionLabel: 'CN' },
+      { name: '1800 UC CN Web', price: '21.0000', costPrice: '19.3200', regionLabel: 'CN' },
+      { name: '3850 UC CN Web', price: '41.5000', costPrice: '38.1800', regionLabel: 'CN' },
+      { name: '8100 UC CN Web', price: '83.0000', costPrice: '76.3600', regionLabel: 'CN' },
+      { name: '16200 UC CN Web', price: '166.0000', costPrice: '152.7200', regionLabel: 'CN' },
+      { name: '24300 UC CN Web', price: '248.2500', costPrice: '228.3900', regionLabel: 'CN' },
+      { name: '32400 UC CN Web', price: '330.0000', costPrice: '303.6000', regionLabel: 'CN' },
+      { name: '40500 UC CN Web', price: '412.5000', costPrice: '379.5000', regionLabel: 'CN' },
+    ],
   },
   {
     categorySlug: 'pubg-mobile-top-up',
     slug: 'pubg-card',
     name: 'PUBG Via Card',
     fallbackEmoji: '💳',
-    productType: ProductType.DIGITAL_STOCK,
-    fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: '60 UC Redeem Code', price: '0.9900', costPrice: '0.9000', maxQuantity: 10 }],
+    productType: ProductType.MANUAL_DIRECT,
+    fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+    inputSchema: PUBG_UID_SCHEMA,
+    syncPackages: true,
+    packages: [
+      { name: '325 UC', price: '4.5000', costPrice: '4.1400' },
+      { name: '660 UC', price: '8.8000', costPrice: '8.1000' },
+      { name: '1800 UC', price: '21.5000', costPrice: '19.7800' },
+      { name: '3850 UC', price: '42.5000', costPrice: '39.1000' },
+      { name: '8100 UC', price: '84.0000', costPrice: '77.2800' },
+      { name: '16200 UC', price: '168.0000', costPrice: '154.5600' },
+      { name: '24300 UC', price: '252.0000', costPrice: '231.8400' },
+      { name: '32400 UC', price: '336.0000', costPrice: '309.1200' },
+      { name: '40500 UC', price: '417.5000', costPrice: '384.1000' },
+      { name: '81000 UC', price: '835.0000', costPrice: '768.2000' },
+    ],
   },
   {
     categorySlug: 'pubg-mobile-top-up',
@@ -346,7 +386,19 @@ const PRODUCTS: SeedProductDef[] = [
         stepOrder: 2,
       },
     ],
-    packages: [{ name: 'Prime Plus (1 Month)', price: '9.9000', costPrice: '8.9000' }],
+    syncPackages: true,
+    packages: [
+      { name: 'First Purchase Pack (Growth 1)', price: '0.9500', costPrice: '0.8700' },
+      { name: 'Material Pack (Growth 2)', price: '2.8000', costPrice: '2.5800' },
+      { name: 'Mythic Emblem Pack (Growth 3)', price: '4.4000', costPrice: '4.0500' },
+      { name: 'Weekly Emblem', price: '2.8000', costPrice: '2.5800' },
+      { name: 'Prime 1 Month', price: '0.9500', costPrice: '0.8700' },
+      { name: 'Prime 6 Month', price: '5.5000', costPrice: '5.0600' },
+      { name: 'Prime 12 Month', price: '11.0000', costPrice: '10.1200' },
+      { name: 'Prime Plus 1 Month', price: '8.7000', costPrice: '8.0000' },
+      { name: 'Prime Plus 6 Month', price: '54.0000', costPrice: '49.6800' },
+      { name: 'Prime Plus 12 Month', price: '105.0000', costPrice: '96.6000' },
+    ],
   },
   {
     categorySlug: 'pubg-mobile-top-up',
@@ -355,21 +407,14 @@ const PRODUCTS: SeedProductDef[] = [
     fallbackEmoji: '🎁',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      {
-        key: 'player_id',
-        label: 'Player ID',
-        type: InputFieldType.NUMBER,
-        required: true,
-        validationRegex: '^[0-9]{7,12}$',
-        placeholder: 'e.g. 5123456789',
-        isSensitive: false,
-        stepOrder: 1,
-      },
-    ],
+    inputSchema: PUBG_UID_SCHEMA,
+    syncPackages: true,
     packages: [
-      { name: 'WOW Token 1x', price: '1.2000', costPrice: '1.0500' },
-      { name: 'WOW Token 5x', price: '5.6000', costPrice: '5.0000' },
+      { name: '325 UC WOW Token', price: '4.8000', costPrice: '4.4200' },
+      { name: '660 UC WOW Token', price: '9.0000', costPrice: '8.2800' },
+      { name: '1800 UC WOW Token', price: '22.0000', costPrice: '20.2400' },
+      { name: '3850 UC WOW Token', price: '42.5000', costPrice: '39.1000' },
+      { name: '8100 UC WOW Token', price: '84.0000', costPrice: '77.2800' },
     ],
   },
 
@@ -388,9 +433,18 @@ const PRODUCTS: SeedProductDef[] = [
       supportsNicknameCheck: true,
     },
     inputSchema: FF_UID_SCHEMA,
+    syncPackages: true,
     packages: [
-      { name: '115 Diamonds (BD)', price: '0.8500', costPrice: '0.7800', regionLabel: 'BD', apiPackageCode: 'FF_BD_115' },
-      { name: '610 Diamonds (BD)', price: '4.3000', costPrice: '3.9500', regionLabel: 'BD', apiPackageCode: 'FF_BD_610' },
+      { name: '25 Diamonds', price: '0.1500', costPrice: '0.1380', regionLabel: 'BD', apiPackageCode: 'FF_BD_25' },
+      { name: '50 Diamonds', price: '0.2800', costPrice: '0.2580', regionLabel: 'BD', apiPackageCode: 'FF_BD_50' },
+      { name: '115 Diamonds', price: '0.6000', costPrice: '0.5500', regionLabel: 'BD', apiPackageCode: 'FF_BD_115' },
+      { name: '240 Diamonds', price: '1.4000', costPrice: '1.2900', regionLabel: 'BD', apiPackageCode: 'FF_BD_240' },
+      { name: '610 Diamonds', price: '3.0000', costPrice: '2.7600', regionLabel: 'BD', apiPackageCode: 'FF_BD_610' },
+      { name: '1240 Diamonds', price: '5.8000', costPrice: '5.3400', regionLabel: 'BD', apiPackageCode: 'FF_BD_1240' },
+      { name: '2530 Diamonds', price: '12.0000', costPrice: '11.0400', regionLabel: 'BD', apiPackageCode: 'FF_BD_2530' },
+      { name: 'Weekly', price: '1.4500', costPrice: '1.3300', regionLabel: 'BD', apiPackageCode: 'FF_BD_WEEKLY' },
+      { name: 'Monthly', price: '5.8000', costPrice: '5.3400', regionLabel: 'BD', apiPackageCode: 'FF_BD_MONTHLY' },
+      { name: 'All Level Up Pass', price: '2.8000', costPrice: '2.5800', regionLabel: 'BD', apiPackageCode: 'FF_BD_LEVELUP' },
     ],
   },
   {
@@ -398,26 +452,24 @@ const PRODUCTS: SeedProductDef[] = [
     slug: 'free-fire-europe',
     name: 'Free Fire Europe',
     fallbackEmoji: '🇪🇺',
+    description: '🔜 Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: FF_UID_SCHEMA,
-    packages: [
-      { name: '100+10 Diamonds (EU)', price: '1.0500', costPrice: '0.9500', regionLabel: 'EU' },
-      { name: '530+53 Diamonds (EU)', price: '4.9500', costPrice: '4.5500', regionLabel: 'EU' },
-    ],
+    syncPackages: true,
+    packages: [],
   },
   {
     categorySlug: 'free-fire-top-up',
     slug: 'free-fire-brazil',
     name: 'Free Fire Brazil',
     fallbackEmoji: '🇧🇷',
+    description: '🔜 Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: FF_UID_SCHEMA,
-    packages: [
-      { name: '100+10 Diamonds (BR)', price: '1.0000', costPrice: '0.9000', regionLabel: 'BR' },
-      { name: '520+52 Diamonds (BR)', price: '4.8000', costPrice: '4.4000', regionLabel: 'BR' },
-    ],
+    syncPackages: true,
+    packages: [],
   },
   {
     categorySlug: 'free-fire-top-up',
@@ -427,9 +479,18 @@ const PRODUCTS: SeedProductDef[] = [
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: FF_UID_SCHEMA,
+    syncPackages: true,
     packages: [
-      { name: '140 Diamonds (ID)', price: '1.1500', costPrice: '1.0500', regionLabel: 'ID' },
-      { name: '720 Diamonds (ID)', price: '5.7500', costPrice: '5.3000', regionLabel: 'ID' },
+      { name: '50 Diamonds', price: '0.5000', costPrice: '0.4600', regionLabel: 'ID' },
+      { name: '70 Diamonds', price: '0.6100', costPrice: '0.5600', regionLabel: 'ID' },
+      { name: '140 Diamonds', price: '1.3000', costPrice: '1.2000', regionLabel: 'ID' },
+      { name: '355 Diamonds', price: '3.0000', costPrice: '2.7600', regionLabel: 'ID' },
+      { name: '720 Diamonds', price: '5.5000', costPrice: '5.0600', regionLabel: 'ID' },
+      { name: '7290 Diamonds', price: '53.0000', costPrice: '48.7600', regionLabel: 'ID' },
+      { name: 'Weekly', price: '1.7000', costPrice: '1.5600', regionLabel: 'ID' },
+      { name: 'Monthly', price: '5.1000', costPrice: '4.6900', regionLabel: 'ID' },
+      { name: 'IndoBp', price: '2.6500', costPrice: '2.4400', regionLabel: 'ID' },
+      { name: 'IndoLevelPass30', price: '0.8500', costPrice: '0.7800', regionLabel: 'ID' },
     ],
   },
   {
@@ -437,13 +498,12 @@ const PRODUCTS: SeedProductDef[] = [
     slug: 'free-fire-sg',
     name: 'Free Fire SG',
     fallbackEmoji: '🇸🇬',
+    description: '🔜 Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: FF_UID_SCHEMA,
-    packages: [
-      { name: '100+10 Diamonds (SG)', price: '1.0500', costPrice: '0.9500', regionLabel: 'SG' },
-      { name: '530+53 Diamonds (SG)', price: '4.9500', costPrice: '4.5500', regionLabel: 'SG' },
-    ],
+    syncPackages: true,
+    packages: [],
   },
 
   // Mobile Legends Variants
@@ -1343,7 +1403,7 @@ export class CatalogSeedService {
               slug: prod.slug,
               customEmojiId: null,
               fallbackEmoji: prod.fallbackEmoji,
-              description: '',
+              description: prod.description ?? '',
               productType: prod.productType,
               fulfillmentMode: prod.fulfillmentMode,
               apiProviderConfig: prod.apiProviderConfig ?? null,
@@ -1376,6 +1436,27 @@ export class CatalogSeedService {
       const legacyNames = LEGACY_PRODUCT_NAMES[prod.slug];
       if (legacyNames && legacyNames.includes(prodDoc.name)) {
         prodPatch.name = prod.name;
+      }
+      if (prod.syncPackages) {
+        if (prodDoc.fallbackEmoji !== prod.fallbackEmoji) {
+          prodPatch.fallbackEmoji = prod.fallbackEmoji;
+        }
+        if (prod.description !== undefined && prodDoc.description !== prod.description) {
+          prodPatch.description = prod.description;
+        }
+        if (prodDoc.productType !== prod.productType) {
+          prodPatch.productType = prod.productType;
+        }
+        if (prodDoc.fulfillmentMode !== prod.fulfillmentMode) {
+          prodPatch.fulfillmentMode = prod.fulfillmentMode;
+        }
+        if (
+          prod.inputSchema &&
+          prod.inputSchema.length > 0 &&
+          (!prodDoc.inputSchema || prodDoc.inputSchema.length === 0)
+        ) {
+          prodPatch.inputSchema = prod.inputSchema;
+        }
       }
       if (Object.keys(prodPatch).length > 0) {
         await this.productModel.updateOne({ _id: prodDoc._id }, { $set: prodPatch }).exec();
@@ -1410,12 +1491,36 @@ export class CatalogSeedService {
           )
           .exec();
 
+        const pkgPatch: Record<string, unknown> = {};
         if (pkgDoc.customEmojiId) {
-          await this.packageModel
-            .updateOne({ _id: pkgDoc._id }, { $set: { customEmojiId: null } })
-            .exec();
+          pkgPatch.customEmojiId = null;
+        }
+        if (prod.syncPackages) {
+          pkgPatch.price = toDecimal128(pkg.price);
+          pkgPatch.fallbackEmoji = prod.fallbackEmoji;
+          pkgPatch.sortOrder = j + 1;
+          pkgPatch.isActive = true;
+          if (pkg.apiPackageCode !== undefined) {
+            pkgPatch.apiPackageCode = pkg.apiPackageCode;
+          }
+          if (pkg.regionLabel !== undefined) {
+            pkgPatch.regionLabel = pkg.regionLabel;
+          }
+        }
+        if (Object.keys(pkgPatch).length > 0) {
+          await this.packageModel.updateOne({ _id: pkgDoc._id }, { $set: pkgPatch }).exec();
         }
         pkgTotal += 1;
+      }
+
+      if (prod.syncPackages) {
+        const activeNames = prod.packages.map((pkg) => pkg.name);
+        await this.packageModel
+          .updateMany(
+            { productId: prodDoc._id, name: { $nin: activeNames } },
+            { $set: { isActive: false } },
+          )
+          .exec();
       }
     }
 

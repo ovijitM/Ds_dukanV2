@@ -447,5 +447,31 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     expect(supercellRoot?.parentId).toBeNull();
     const supercellVariants = await productModel.find({ categoryId: supercellRoot?.id }).lean();
     expect(supercellVariants.length).toBe(4);
+
+    // Verify synced PUBG & Free Fire package counts and Coming Soon variants
+    const expectedPackageCounts: Array<[string, number]> = [
+      ['pubg-auto-top-up', 12],
+      ['pubg-cn-web', 10],
+      ['pubg-card', 10],
+      ['pubg-subscription', 10],
+      ['pubg-wow-token', 5],
+      ['free-fire-bd', 10],
+      ['free-fire-europe', 0],
+      ['free-fire-brazil', 0],
+      ['free-fire-indonesia', 10],
+      ['free-fire-sg', 0],
+    ];
+    for (const [slug, expectedPkgCount] of expectedPackageCounts) {
+      const prod = prodBySlug.get(slug);
+      expect(prod, `product ${slug}`).toBeDefined();
+      const activePkgs = await packageModel
+        .find({ productId: prod!.id, isActive: true })
+        .lean();
+      expect(activePkgs.length, `active package count for ${slug}`).toBe(expectedPkgCount);
+    }
+    const cnWebProd = await productModel.findOne({ slug: 'pubg-cn-web' }).lean();
+    expect(cnWebProd?.fallbackEmoji).toBe('🇨🇳');
+    const cardProd = await productModel.findOne({ slug: 'pubg-card' }).lean();
+    expect(cardProd?.fulfillmentMode).toBe(FulfillmentMode.MANUAL_GROUP);
   });
 });
