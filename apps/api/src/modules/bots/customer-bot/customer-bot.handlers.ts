@@ -178,15 +178,11 @@ export function buildPersistentMenuMarkup(): ReplyKeyboardMarkup {
       ],
       [
         buildEmojiReplyButton({ text: 'Referral Program', fallbackEmoji: '🤝' }),
-        buildEmojiReplyButton({
-          text: 'Support',
-          fallbackEmoji: '🛟',
-          style: 'primary',
-        }),
+        buildEmojiReplyButton({ text: 'Support', fallbackEmoji: '🛟' }),
       ],
     ],
     resize_keyboard: true,
-    is_persistent: true,
+    is_persistent: false,
     input_field_placeholder: 'Tap ⊞ Quick Menu or type a command...',
   };
 }
