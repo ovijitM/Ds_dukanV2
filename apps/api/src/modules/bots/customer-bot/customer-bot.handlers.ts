@@ -27,12 +27,14 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Bot, InlineKeyboard } from 'grammy';
+import type { ReplyKeyboardMarkup } from 'grammy/types';
 import { CategoriesService, CategoryView } from '../../catalog/categories.service';
 import { PackagesService, PackageView } from '../../catalog/packages.service';
 import { ProductsService, ProductView } from '../../catalog/products.service';
 import { CUSTOMER_COPY } from '../../notifications/customer-copy';
 import {
   buildEmojiCallbackButton,
+  buildEmojiReplyButton,
   editHtmlWithEmojiFallback,
   escapeHtml,
   extractTelegramErrorInfo,
@@ -151,21 +153,99 @@ function homeMenuKeyboard(): InlineKeyboard {
     .text('🛟 Customer Support', 'support:home');
 }
 
-/** Dismisses any previously cached bottom Reply Keyboard cleanly without leaving extra chat clutter. */
-async function clearLegacyReplyKeyboard(ctx: CustomerBotContext): Promise<void> {
+/** Persistent bottom Reply Keyboard (⊞ icon in Telegram input bar) with Bot API 9.4 styles. */
+export function buildPersistentMenuMarkup(): ReplyKeyboardMarkup {
+  return {
+    keyboard: [
+      [
+        buildEmojiReplyButton({ text: 'Discover Products', fallbackEmoji: '🛍' }),
+        buildEmojiReplyButton({ text: 'My Wallet', fallbackEmoji: '💳' }),
+      ],
+      [
+        buildEmojiReplyButton({ text: 'My Orders', fallbackEmoji: '📦' }),
+        buildEmojiReplyButton({ text: 'Game Top-Up', fallbackEmoji: '🎮' }),
+      ],
+      [
+        buildEmojiReplyButton({ text: 'Search Games', fallbackEmoji: '🔍' }),
+        buildEmojiReplyButton({ text: 'Player Name Check', fallbackEmoji: '🔎' }),
+      ],
+      [
+        buildEmojiReplyButton({
+          text: 'Top Up Wallet',
+          fallbackEmoji: '💵',
+          style: 'success',
+        }),
+      ],
+      [
+        buildEmojiReplyButton({ text: 'Referral Program', fallbackEmoji: '🤝' }),
+        buildEmojiReplyButton({
+          text: 'Support',
+          fallbackEmoji: '🛟',
+          style: 'primary',
+        }),
+      ],
+    ],
+    resize_keyboard: true,
+    is_persistent: true,
+    input_field_placeholder: 'Tap ⊞ Quick Menu or type a command...',
+  };
+}
+
+type PersistentMenuAction =
+  | 'discover_products'
+  | 'my_wallet'
+  | 'my_orders'
+  | 'game_top_up'
+  | 'search_games'
+  | 'player_check'
+  | 'topup_wallet'
+  | 'referrals'
+  | 'support';
+
+function matchPersistentMenuAction(rawText: string): PersistentMenuAction | null {
+  const normalized = rawText
+    .trim()
+    .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/gu, '')
+    .toLowerCase();
+  switch (normalized) {
+    case 'discover products':
+    case 'browse store':
+    case 'voucher products':
+      return 'discover_products';
+    case 'my wallet':
+    case 'wallet':
+      return 'my_wallet';
+    case 'my orders':
+      return 'my_orders';
+    case 'game top-up':
+    case 'topup games':
+      return 'game_top_up';
+    case 'search games':
+      return 'search_games';
+    case 'player name check':
+    case 'player name & region check':
+      return 'player_check';
+    case 'top up wallet':
+      return 'topup_wallet';
+    case 'referral program':
+      return 'referrals';
+    case 'support':
+    case 'customer support':
+      return 'support';
+    default:
+      return null;
+  }
+}
+
+async function sendPersistentMenuDock(ctx: CustomerBotContext): Promise<void> {
   const chatId = ctx.chat?.id ?? ctx.from?.id;
   if (chatId === undefined) return;
-  try {
-    const sent = await ctx.api.sendMessage(chatId, '🔄', {
-      disable_notification: true,
-      reply_markup: { remove_keyboard: true },
-    });
-    if (sent && typeof sent.message_id === 'number') {
-      await ctx.api.deleteMessage(chatId, sent.message_id).catch(() => undefined);
-    }
-  } catch {
-    // Non-fatal: continue rendering the inline Home screen.
-  }
+  await sendHtmlWithEmojiFallback(
+    toTelegramHtmlApi(ctx),
+    chatId,
+    '⚡ <b>Quick Menu ready</b> — tap the ⊞ button below anytime.',
+    { reply_markup: buildPersistentMenuMarkup() },
+  );
 }
 
 function homeOnlyKeyboard(): InlineKeyboard {
@@ -2197,7 +2277,7 @@ export function registerCustomerBotHandlers(
     if (!(await guardNotBlocked(ctx, result.user))) {
       return;
     }
-    await clearLegacyReplyKeyboard(ctx);
+    await sendPersistentMenuDock(ctx);
     await showHomeScreen(ctx, result.user, result.referralApplied);
   });
 
@@ -2207,7 +2287,7 @@ export function registerCustomerBotHandlers(
     if (!user || !(await guardNotBlocked(ctx, user))) {
       return;
     }
-    await clearLegacyReplyKeyboard(ctx);
+    await sendPersistentMenuDock(ctx);
     await showHomeScreen(ctx, user);
   });
 
@@ -2792,6 +2872,57 @@ export function registerCustomerBotHandlers(
     const user = await ensureUser(ctx, deps);
     if (!user || !(await guardNotBlocked(ctx, user))) {
       return;
+    }
+
+    const menuAction = matchPersistentMenuAction(ctx.message.text);
+    if (menuAction) {
+      resetSession(ctx);
+      switch (menuAction) {
+        case 'discover_products':
+          await showCatalogRoot(ctx, deps, user);
+          return;
+        case 'game_top_up': {
+          const allCats = await deps.categoriesService.findAll();
+          const topupCat = allCats.find(
+            (c) =>
+              c.isActive &&
+              c.parentId === null &&
+              (c.slug === 'game-top-up' || /game top-?up/i.test(c.name)),
+          );
+          if (topupCat) {
+            await showCategoryPage(ctx, deps, topupCat.id, 1);
+          } else {
+            await showCatalogRoot(ctx, deps, user);
+          }
+          return;
+        }
+        case 'my_wallet':
+          await showWalletHomeScreen(ctx, deps, user, { forceNewMessage: true });
+          return;
+        case 'my_orders':
+          await showOrdersPageScreen(ctx, deps, user, 1, { forceNewMessage: true });
+          return;
+        case 'search_games':
+          await showSearchPrompt(ctx, deps, { forceNewMessage: true });
+          return;
+        case 'player_check':
+          await showNicknameCheckMenu(ctx, deps, { forceNewMessage: true });
+          return;
+        case 'topup_wallet':
+          await showTopupHome(ctx, deps, user);
+          return;
+        case 'referrals':
+          await showReferralHomeScreen(ctx, deps, user, { forceNewMessage: true });
+          return;
+        case 'support':
+          await renderScreen(
+            ctx,
+            '🛟 <b>Customer Support</b>\n\nCreate a ticket or review your recent conversations.',
+            supportHomeKeyboard(),
+            { forceNewMessage: true },
+          );
+          return;
+      }
     }
 
     if (ctx.session.step === 'SEARCHING_CATALOG') {
