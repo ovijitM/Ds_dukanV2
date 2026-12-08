@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   addUsdt,
   compareUsdt,
+  computeOrderNetProfit,
+  computeReferralCommission,
   computeReferralCommission1Pct,
   formatUsdt4,
+  getReferralTier,
   multiplyUsdt,
   positiveUsdtAmountSchema,
   roundDownUsdt4,
@@ -47,5 +50,33 @@ describe('USDT 4-decimal math & schema', () => {
     expect(computeReferralCommission1Pct('1.9999')).toBe('0.0199');
     expect(computeReferralCommission1Pct('0.0099')).toBe('0.0000');
     expect(() => computeReferralCommission1Pct('-1.0000')).toThrow();
+  });
+
+  it('resolves referral tiers and computes net-profit tiered commissions accurately', () => {
+    expect(getReferralTier(0)).toMatchObject({ tier: 1, name: 'Starter', ratePct: 1 });
+    expect(getReferralTier(1)).toMatchObject({ tier: 1, name: 'Starter', ratePct: 1 });
+    expect(getReferralTier(9)).toMatchObject({ tier: 1, name: 'Starter', ratePct: 1 });
+    expect(getReferralTier(10)).toMatchObject({ tier: 2, name: 'Bronze', ratePct: 2 });
+    expect(getReferralTier(19)).toMatchObject({ tier: 2, name: 'Bronze', ratePct: 2 });
+    expect(getReferralTier(20)).toMatchObject({ tier: 3, name: 'Silver', ratePct: 3 });
+    expect(getReferralTier(29)).toMatchObject({ tier: 3, name: 'Silver', ratePct: 3 });
+    expect(getReferralTier(30)).toMatchObject({ tier: 4, name: 'Gold', ratePct: 5 });
+    expect(getReferralTier(49)).toMatchObject({ tier: 4, name: 'Gold', ratePct: 5 });
+    expect(getReferralTier(50)).toMatchObject({ tier: 5, name: 'Platinum', ratePct: 8 });
+    expect(getReferralTier(250)).toMatchObject({ tier: 5, name: 'Platinum', ratePct: 8 });
+
+    expect(computeOrderNetProfit('10.0000', '9.0000')).toBe('1.0000');
+    expect(computeOrderNetProfit('10.0000', '10.0000')).toBe('0.0000');
+    expect(computeOrderNetProfit('9.0000', '10.0000')).toBe('0.0000');
+
+    expect(computeReferralCommission('1.0000', 1)).toBe('0.0100');
+    expect(computeReferralCommission('1.0000', 2)).toBe('0.0200');
+    expect(computeReferralCommission('1.0000', 3)).toBe('0.0300');
+    expect(computeReferralCommission('1.0000', 5)).toBe('0.0500');
+    expect(computeReferralCommission('1.0000', 8)).toBe('0.0800');
+    expect(computeReferralCommission('0.0000', 8)).toBe('0.0000');
+    expect(() => computeReferralCommission('-1.0000', 5)).toThrow();
+    expect(() => computeReferralCommission('1.0000', -1)).toThrow();
+    expect(() => computeReferralCommission('1.0000', 101)).toThrow();
   });
 });

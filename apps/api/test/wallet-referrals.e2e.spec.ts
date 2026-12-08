@@ -461,6 +461,8 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
     );
     expect(commRes).toEqual({
       commissionAmount: '0.2000',
+      ratePct: 1,
+      tierName: 'Starter',
       referrerId: referrer.id,
     });
 
@@ -468,6 +470,7 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
     expect(referrerAfterComm?.walletBalance).toBe('0.2000');
     expect(referrerAfterComm?.referralStats.totalEarned).toBe('0.2000');
     expect(referrerAfterComm?.referralStats.totalReferred).toBe(1);
+    expect(referrerAfterComm?.referralStats.qualifiedReferred).toBe(1);
 
     // Idempotent replay of creditCommissionForCompletedOrder for same orderId -> no double credit
     await runInTx((session) =>
@@ -629,6 +632,114 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
     expect(settleRes.transaction.amount).toBe('1.0000');
     expect(settleRes.transaction.balanceAfter).toBe('0.8000');
     expect((await usersService.findByTelegramId('2010'))?.walletBalance).toBe('0.8000');
+  });
+
+  it('tracks qualified referrals once per unique buyer, applies 5-tier rates (1%/2%/3%/5%/8%) on net profit, and claws back at original rate', async () => {
+    const { user: tierReferrer } = await usersService.registerOrLoad({
+      telegramId: '2090',
+      username: 'tier_leader',
+    });
+    const { user: buyer1 } = await usersService.registerOrLoad(
+      { telegramId: '2091', username: 'tier_buyer_1' },
+      tierReferrer.referralCode,
+    );
+    const { user: buyer2 } = await usersService.registerOrLoad(
+      { telegramId: '2092', username: 'tier_buyer_2' },
+      tierReferrer.referralCode,
+    );
+
+    // Registering alone does NOT qualify a referral
+    expect((await usersService.findByTelegramId('2090'))?.referralStats.totalReferred).toBe(2);
+    expect((await usersService.findByTelegramId('2090'))?.referralStats.qualifiedReferred).toBe(0);
+
+    // Order 1 by buyer1: $10 sell - $9 cost = $1.0000 profit; Tier 1 (1%) = 0.0100
+    const r1 = await runInTx((session) =>
+      referralsService.creditCommissionForCompletedOrder(
+        {
+          orderId: 'ord-tier-1',
+          buyerUserId: buyer1.id,
+          orderTotalAmount: '10.0000',
+          orderCostAmount: '9.0000',
+          referralCommissionEnabled: true,
+        },
+        session,
+      ),
+    );
+    expect(r1).toMatchObject({ commissionAmount: '0.0100', ratePct: 1, tierName: 'Starter' });
+    expect((await usersService.findByTelegramId('2090'))?.referralStats.qualifiedReferred).toBe(1);
+
+    // Order 2 by SAME buyer1 does NOT double-increment qualifiedReferred
+    const r1b = await runInTx((session) =>
+      referralsService.creditCommissionForCompletedOrder(
+        {
+          orderId: 'ord-tier-1b',
+          buyerUserId: buyer1.id,
+          orderTotalAmount: '10.0000',
+          orderCostAmount: '9.0000',
+          referralCommissionEnabled: true,
+        },
+        session,
+      ),
+    );
+    expect(r1b).toMatchObject({ commissionAmount: '0.0100', ratePct: 1, tierName: 'Starter' });
+    expect((await usersService.findByTelegramId('2090'))?.referralStats.qualifiedReferred).toBe(1);
+
+    // Advance qualifiedReferred to 9 so buyer2's first order unlocks Tier 2 (10 -> Bronze 2%)
+    await userModel.updateOne(
+      { _id: tierReferrer.id },
+      { $set: { 'referralStats.qualifiedReferred': 9 } },
+    );
+    const r2 = await runInTx((session) =>
+      referralsService.creditCommissionForCompletedOrder(
+        {
+          orderId: 'ord-tier-2',
+          buyerUserId: buyer2.id,
+          orderTotalAmount: '20.0000',
+          orderCostAmount: '15.0000',
+          referralCommissionEnabled: true,
+        },
+        session,
+      ),
+    );
+    // Profit = 5.0000, Tier 2 (2%) = 0.1000
+    expect(r2).toMatchObject({ commissionAmount: '0.1000', ratePct: 2, tierName: 'Bronze' });
+    expect((await usersService.findByTelegramId('2090'))?.referralStats.qualifiedReferred).toBe(10);
+
+    // Simulate reaching Tier 5 (Platinum 50+ -> 8%): $10 sell - $9 cost = $1 profit -> 0.0800
+    await userModel.updateOne(
+      { _id: tierReferrer.id },
+      { $set: { 'referralStats.qualifiedReferred': 50 } },
+    );
+    const r5 = await runInTx((session) =>
+      referralsService.creditCommissionForCompletedOrder(
+        {
+          orderId: 'ord-tier-5',
+          buyerUserId: buyer2.id,
+          orderTotalAmount: '10.0000',
+          orderCostAmount: '9.0000',
+          referralCommissionEnabled: true,
+        },
+        session,
+      ),
+    );
+    expect(r5).toMatchObject({ commissionAmount: '0.0800', ratePct: 8, tierName: 'Platinum' });
+
+    // Refunding ord-tier-2 (originally paid at 2%) claws back at 2% (0.1000), NOT current 8% (0.4000)!
+    const clawbackTier2 = await runInTx((session) =>
+      referralsService.clawbackForRefundedOrder(
+        {
+          orderId: 'ord-tier-2',
+          buyerUserId: buyer2.id,
+          refundAmount: '20.0000',
+          refundCostAmount: '15.0000',
+          ratePct: 2,
+          refundSeq: '1',
+          alreadyPaid: true,
+        },
+        session,
+      ),
+    );
+    expect(clawbackTier2).toEqual({ clawbackAmount: '0.1000', referrerId: tierReferrer.id });
   });
 
   it('supports negative-capable ADMIN_DEBIT, concurrent idempotent adjustments, and validation guards', async () => {

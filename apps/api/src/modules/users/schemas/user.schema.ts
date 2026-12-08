@@ -8,6 +8,9 @@ export class UserReferralStats {
   @Prop({ type: Number, default: 0 })
   totalReferred!: number;
 
+  @Prop({ type: Number, default: 0 })
+  qualifiedReferred!: number;
+
   @Prop({ type: MongooseSchema.Types.Decimal128, default: () => toDecimal128('0.0000') })
   totalEarned!: Types.Decimal128;
 }
@@ -40,9 +43,16 @@ export class User {
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', default: null })
   referredBy!: Types.ObjectId | null;
 
+  @Prop({ type: Date, default: null })
+  referralQualifiedAt!: Date | null;
+
   @Prop({
     type: UserReferralStatsSchema,
-    default: () => ({ totalReferred: 0, totalEarned: toDecimal128('0.0000') }),
+    default: () => ({
+      totalReferred: 0,
+      qualifiedReferred: 0,
+      totalEarned: toDecimal128('0.0000'),
+    }),
   })
   referralStats!: UserReferralStats;
 

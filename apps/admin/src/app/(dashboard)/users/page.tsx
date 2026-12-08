@@ -210,6 +210,7 @@ export default function UsersPage() {
                       <div>
                         <p className="font-mono text-xs text-ink">{user.referralCode}</p>
                         <p className="font-mono text-[11px] tabular-nums text-muted">
+                          {user.referralStats.qualifiedReferred ?? 0} ok /{' '}
                           {user.referralStats.totalReferred} refs · {user.referralStats.totalEarned}{' '}
                           USDT
                         </p>

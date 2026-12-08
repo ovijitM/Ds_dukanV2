@@ -833,11 +833,14 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(ledgerText).toContain(WalletTxType.PURCHASE_DEBIT);
     expect(ledgerText).toContain('20.0000');
 
-    // User A's Referral Program shows 1% commission earned (0.2000 USDT)
+    // User A's Referral Rewards Program shows Tier 1 (1% of $3.00 profit = 0.0300 USDT) and 5-tier table
     await sendWebhook(makeCallbackUpdate(userATgId, 'ref:home'));
     const refText = String(getLastMessageCall()!.payload.text);
-    expect(refText).toContain('0.2000 USDT');
-    expect(refText).toContain('1');
+    expect(refText).toContain('DS DUKAN – Referral Rewards Program');
+    expect(refText).toContain('0.0300 USDT');
+    expect(refText).toContain('Tier 1 – Starter');
+    expect(refText).toContain('Tier 5 – Platinum');
+    expect(refText).toContain('Successful Referrals:</b> 1');
   });
 
   it('initializes gracefully with bot=null when CUSTOMER_BOT_TOKEN is missing and RedisSessionStorage preserves 1h EX TTL', async () => {

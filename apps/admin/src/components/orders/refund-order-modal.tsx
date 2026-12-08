@@ -1,7 +1,8 @@
 'use client';
 
 import {
-  computeReferralCommission1Pct,
+  computeOrderNetProfit,
+  computeReferralCommission,
   FulfillmentMode,
   multiplyUsdt,
   RefundOrderDto,
@@ -61,6 +62,13 @@ export function RefundOrderModal({
     return subUsdt(order.totalAmount, order.refundedAmount);
   }, [order]);
 
+  const previewRefundQty = useMemo(() => {
+    if (!order) return 0;
+    const remainingQty = order.quantity - order.refundedQuantity;
+    if (mode === 'FULL') return remainingQty;
+    return Math.min(selectedStockIds.length, remainingQty);
+  }, [order, mode, selectedStockIds.length]);
+
   const previewRefund = useMemo(() => {
     if (!order) return '0.0000';
     if (mode === 'FULL') return remainingAmount;
@@ -70,10 +78,17 @@ export function RefundOrderModal({
     return multiplyUsdt(order.unitPrice, selectedStockIds.length);
   }, [order, mode, remainingAmount, selectedStockIds.length]);
 
+  const effectiveRatePct =
+    order && order.referralCommissionRatePct && order.referralCommissionRatePct > 0
+      ? order.referralCommissionRatePct
+      : 1;
+
   const previewClawback = useMemo(() => {
-    if (!order || !order.referralCommissionPaid) return '0.0000';
-    return computeReferralCommission1Pct(previewRefund);
-  }, [order, previewRefund]);
+    if (!order || !order.referralCommissionPaid || previewRefundQty <= 0) return '0.0000';
+    const refundCost = multiplyUsdt(order.unitCostPrice ?? '0.0000', previewRefundQty);
+    const refundProfit = computeOrderNetProfit(previewRefund, refundCost);
+    return computeReferralCommission(refundProfit, effectiveRatePct);
+  }, [order, previewRefund, previewRefundQty, effectiveRatePct]);
 
   if (!order) return null;
 
@@ -199,7 +214,7 @@ export function RefundOrderModal({
           </div>
           <div>
             <p className="text-[11px] uppercase tracking-wider text-muted">
-              Referral Clawback (1%)
+              Referral Clawback ({effectiveRatePct}%)
             </p>
             <p
               data-testid="refund-preview-clawback"

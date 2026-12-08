@@ -654,14 +654,14 @@ describe('Phase 4 Verification Gate 4 (Multi-Order-Bots, AUTO_API, MANUAL_GROUP,
     expect(createdAuto).not.toBeNull();
     expect(createdAuto!.status).toBe(OrderStatus.PROCESSING_API);
 
-    // Process AUTO_API success -> COMPLETED + externalApiRef + 1% referral payout (0.1000 USDT)
+    // Process AUTO_API success -> COMPLETED + externalApiRef + 1% profit referral payout (1% of $2.00 = 0.0200 USDT)
     await fulfillmentService.processApiOrder(createdAuto!.id);
     const completedAuto = await orderModel.findById(createdAuto!.id).exec();
     expect(completedAuto!.status).toBe(OrderStatus.COMPLETED);
     expect(completedAuto!.externalApiRef).toBe(`pubg_mock-${completedAuto!.orderCode}`);
     expect(completedAuto!.referralCommissionPaid).toBe(true);
     const refUser = await usersService.findById(referrerUserId);
-    expect(refUser.walletBalance).toBe('0.1000');
+    expect(refUser.walletBalance).toBe('0.0200');
 
     // Explicit REJECTED (88888801) -> auto-refunds wallet
     const balBeforeReject = (await usersService.findById(customerUserId)).walletBalance;

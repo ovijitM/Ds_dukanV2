@@ -70,7 +70,7 @@ export function ManualCompleteModal({
       open={open}
       onOpenChange={onOpenChange}
       title={`Manual Complete: ${order.orderCode}`}
-      description="Marks this manual fulfillment order COMPLETED, triggers 1% referral commission if eligible, and notifies the customer."
+      description="Marks this manual fulfillment order COMPLETED, triggers tiered referral commission (from order profit) if eligible, and notifies the customer."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (

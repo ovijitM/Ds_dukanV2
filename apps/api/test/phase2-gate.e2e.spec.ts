@@ -333,10 +333,10 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
       headers: { cookie: managerCookie },
       payload: {
         productId: spendProdId,
-        name: '$0.20 Spend Test',
+        name: '$0.03 Spend Test',
         fallbackEmoji: '🧪',
-        price: '0.2000',
-        costPrice: '0.1500',
+        price: '0.0300',
+        costPrice: '0.0200',
         minQuantity: 1,
         maxQuantity: 1,
         isActive: true,
@@ -429,12 +429,12 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
       notificationTransport.getJobs().filter((j) => j.metadata?.kind === 'ORDER_DELIVERED'),
     ).toHaveLength(0);
 
-    // Step 5: Assert User B balance 5.0000, User A balance 0.2000 (1%), $10 pkg stockCountCached === 1
+    // Step 5: Assert User B balance 5.0000, User A balance 0.0300 (1% of $3.00 profit), $10 pkg stockCountCached === 1
     const userADocAfterBuy = await userModel.findById(userAView.id).lean();
     const userBDocAfterBuy = await userModel.findById(userBView.id).lean();
     expect(fromDecimal128(userBDocAfterBuy!.walletBalance)).toBe('5.0000');
-    expect(fromDecimal128(userADocAfterBuy!.walletBalance)).toBe('0.2000');
-    expect(fromDecimal128(userADocAfterBuy!.referralStats.totalEarned)).toBe('0.2000');
+    expect(fromDecimal128(userADocAfterBuy!.walletBalance)).toBe('0.0300');
+    expect(fromDecimal128(userADocAfterBuy!.referralStats.totalEarned)).toBe('0.0300');
 
     const pkg10AfterBuy = await packageModel.findById(pkg10Id).lean();
     expect(pkg10AfterBuy!.stockCountCached).toBe(1);
@@ -447,7 +447,7 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
           j.chatId === String(userATgId),
       );
     expect(commissionNotif).toBeDefined();
-    expect(commissionNotif!.html).toContain('0.2000');
+    expect(commissionNotif!.html).toContain('0.0300');
 
     // Step 6: User A purchases $0.2000 AUTO_STOCK item (SPEND-CODE-1), bringing User A balance to 0.0000
     await sendWebhook(makeCallbackUpdate(userATgId, 'cat:root', 'Alice'));
@@ -521,7 +521,7 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
       '15.0000',
     );
     expect(fromDecimal128((await userModel.findById(userAView.id).lean())!.walletBalance)).toBe(
-      '-0.1000',
+      '-0.0150',
     );
     expect((await stockItemModel.findById(item1.id).lean())!.status).toBe(StockItemStatus.INVALID);
     expect((await packageModel.findById(pkg10Id).lean())!.stockCountCached).toBe(1);
@@ -553,7 +553,7 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
       '25.0000',
     );
     expect(fromDecimal128((await userModel.findById(userAView.id).lean())!.walletBalance)).toBe(
-      '-0.2000',
+      '-0.0300',
     );
     expect((await stockItemModel.findById(item2.id).lean())!.status).toBe(StockItemStatus.INVALID);
     expect((await packageModel.findById(pkg10Id).lean())!.stockCountCached).toBe(1);
@@ -588,10 +588,10 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
       WalletTxType.REFERRAL_CLAWBACK,
       WalletTxType.REFERRAL_CLAWBACK,
     ]);
-    expect(fromDecimal128(userATxs[0]!.balanceAfter)).toBe('0.2000');
+    expect(fromDecimal128(userATxs[0]!.balanceAfter)).toBe('0.0300');
     expect(fromDecimal128(userATxs[1]!.balanceAfter)).toBe('0.0000');
-    expect(fromDecimal128(userATxs[2]!.balanceAfter)).toBe('-0.1000');
-    expect(fromDecimal128(userATxs[3]!.balanceAfter)).toBe('-0.2000');
+    expect(fromDecimal128(userATxs[2]!.balanceAfter)).toBe('-0.0150');
+    expect(fromDecimal128(userATxs[3]!.balanceAfter)).toBe('-0.0300');
 
     // Verify admin_audit_logs invariants
     const refundAudits = await auditModel
@@ -602,13 +602,13 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
     expect(refundAudits[0]!.afterSnapshot).toMatchObject({
       status: OrderStatus.PARTIALLY_REFUNDED,
       refundAmount: '10.0000',
-      clawbackAmount: '0.1000',
+      clawbackAmount: '0.0150',
       restockItems: false,
     });
     expect(refundAudits[1]!.afterSnapshot).toMatchObject({
       status: OrderStatus.REFUNDED,
       refundAmount: '10.0000',
-      clawbackAmount: '0.1000',
+      clawbackAmount: '0.0150',
       restockItems: false,
     });
 

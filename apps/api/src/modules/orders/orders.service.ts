@@ -78,6 +78,7 @@ export interface OrderSummaryView {
   packageName: string | null;
   quantity: number;
   unitPrice: string;
+  unitCostPrice: string;
   totalAmount: string;
   refundedAmount: string;
   refundedQuantity: number;
@@ -90,6 +91,8 @@ export interface OrderSummaryView {
   claimedAt: Date | null;
   failureReason: string | null;
   referralCommissionPaid: boolean;
+  referralCommissionRatePct: number;
+  referralCommissionAmount: string;
   referralCommissionClawedBack: boolean;
   customerInputsPurgedAt: Date | null;
   createdAt: Date;
@@ -390,6 +393,7 @@ export class OrdersService {
       packageName: pkgMeta?.name ?? null,
       quantity: doc.quantity,
       unitPrice: fromDecimal128(doc.unitPrice),
+      unitCostPrice: fromDecimal128(doc.unitCostPrice),
       totalAmount: fromDecimal128(doc.totalAmount),
       refundedAmount: fromDecimal128(doc.refundedAmount),
       refundedQuantity: doc.refundedQuantity,
@@ -402,6 +406,8 @@ export class OrdersService {
       claimedAt: doc.claimedAt ?? null,
       failureReason: doc.failureReason ?? null,
       referralCommissionPaid: doc.referralCommissionPaid,
+      referralCommissionRatePct: doc.referralCommissionRatePct ?? 0,
+      referralCommissionAmount: fromDecimal128(doc.referralCommissionAmount),
       referralCommissionClawedBack: doc.referralCommissionClawedBack,
       customerInputsPurgedAt: doc.customerInputsPurgedAt ?? null,
       createdAt: doc.createdAt,
@@ -793,11 +799,13 @@ export class OrdersService {
         const deliveredItems = claimedItems.map((item) => item.plaintext);
         const deliveryDataEncrypted = this.aesGcmService.encrypt(JSON.stringify(deliveredItems));
 
+        const orderCostAmount = multiplyUsdt(fromDecimal128(pkg.costPrice), dto.quantity);
         const comm = await this.referralsService.creditCommissionForCompletedOrder(
           {
             orderId: orderId.toString(),
             buyerUserId: input.userId,
             orderTotalAmount: totalAmountStr,
+            orderCostAmount,
             referralCommissionEnabled: product.referralCommissionEnabled,
           },
           session,
@@ -840,6 +848,10 @@ export class OrdersService {
               deliveryDataEncrypted,
               failureReason: null,
               referralCommissionPaid,
+              referralCommissionRatePct: referralCommissionPaid ? comm.ratePct : 0,
+              referralCommissionAmount: toDecimal128(
+                referralCommissionPaid ? comm.commissionAmount : '0.0000',
+              ),
               referralCommissionClawedBack: false,
               statusTimeline: [
                 {
@@ -910,6 +922,8 @@ export class OrdersService {
                 html: CUSTOMER_COPY.referralCommissionEarned({
                   orderCode: txResult.order.orderCode,
                   commissionAmount: comm.commissionAmount,
+                  ratePct: comm.ratePct,
+                  tierName: comm.tierName,
                   newBalance: fromDecimal128(referrer.walletBalance),
                 }),
                 jobId: `ref_comm_${txResult.order.id}`,
@@ -1091,11 +1105,14 @@ export class OrdersService {
         session,
       );
 
+      const refundCostAmount = multiplyUsdt(fromDecimal128(order.unitCostPrice), refundQty);
       const clawbackRes = await this.referralsService.clawbackForRefundedOrder(
         {
           orderId: order._id.toString(),
           buyerUserId: order.userId.toString(),
           refundAmount,
+          refundCostAmount,
+          ratePct: order.referralCommissionRatePct > 0 ? order.referralCommissionRatePct : 1,
           refundSeq,
           alreadyPaid: order.referralCommissionPaid,
         },
@@ -1249,12 +1266,17 @@ export class OrdersService {
         throw new BadRequestException(`Order in status ${order.status} cannot be completed`);
       }
       const product = await this.productModel.findById(order.productId).session(session).exec();
+      const orderCostAmount = multiplyUsdt(fromDecimal128(order.unitCostPrice), order.quantity);
       const commission = await this.referralsService.creditCommissionForCompletedOrder({
         orderId: order.id,
         buyerUserId: order.userId.toString(),
         orderTotalAmount: fromDecimal128(order.totalAmount),
+        orderCostAmount,
         referralCommissionEnabled: product?.referralCommissionEnabled ?? false,
       }, session);
+      const commissionPaid = Boolean(
+        commission.referrerId && compareUsdt(commission.commissionAmount, '0.0000') > 0,
+      );
       const updated = await this.orderModel.findOneAndUpdate(
         { _id: order._id, status: order.status },
         {
@@ -1262,7 +1284,11 @@ export class OrdersService {
             status: OrderStatus.COMPLETED,
             ...(input.deliveryData ? { deliveryDataEncrypted: this.aesGcmService.encrypt(JSON.stringify(input.deliveryData)) } : {}),
             ...(input.externalApiRef ? { externalApiRef: input.externalApiRef } : {}),
-            referralCommissionPaid: Boolean(commission.referrerId && compareUsdt(commission.commissionAmount, '0.0000') > 0),
+            referralCommissionPaid: commissionPaid,
+            referralCommissionRatePct: commissionPaid ? commission.ratePct : 0,
+            referralCommissionAmount: toDecimal128(
+              commissionPaid ? commission.commissionAmount : '0.0000',
+            ),
           },
           $push: { statusTimeline: { status: OrderStatus.COMPLETED, actor: input.actor, note: input.note, at: new Date() } },
         },
@@ -1301,6 +1327,8 @@ export class OrdersService {
             html: CUSTOMER_COPY.referralCommissionEarned({
               orderCode: completion.order.orderCode,
               commissionAmount: completion.commission!.commissionAmount,
+              ratePct: completion.commission!.ratePct,
+              tierName: completion.commission!.tierName,
               newBalance: fromDecimal128(referrer.walletBalance),
             }),
             jobId: `ref_comm_${completion.order.id}`,

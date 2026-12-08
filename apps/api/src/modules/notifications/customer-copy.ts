@@ -297,10 +297,18 @@ export const CUSTOMER_COPY = {
   referralCommissionEarned(params: {
     orderCode: string;
     commissionAmount: string;
+    ratePct?: number | null;
+    tierName?: string | null;
     newBalance?: string | null;
   }): string {
+    const rateLabel =
+      params.ratePct && params.ratePct > 0
+        ? params.tierName
+          ? `${params.ratePct}% – ${escapeHtml(params.tierName)}`
+          : `${params.ratePct}%`
+        : 'Tiered';
     const lines = [
-      '🎉 <b>Referral Commission Earned (1%)</b>',
+      `🎉 <b>Referral Commission Earned (${rateLabel})</b>`,
       '',
       `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
       `💵 <b>Commission:</b> <code>+${escapeHtml(params.commissionAmount)} USDT</code>`,

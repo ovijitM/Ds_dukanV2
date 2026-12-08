@@ -5,9 +5,11 @@ import {
   DepositMethod,
   DepositStatus,
   FulfillmentMode,
+  getReferralTier,
   InputFieldType,
   InputSchemaFieldDto,
   multiplyUsdt,
+  REFERRAL_TIERS,
   subUsdt,
   txHashSchema,
   UserStatus,
@@ -1033,21 +1035,54 @@ async function showReferralHomeScreen(
 ): Promise<void> {
   const detail = await deps.usersService.findById(user.id);
   const botUsername = ctx.me?.username;
+  const qualifiedCount = detail.referralStats.qualifiedReferred ?? 0;
+  const currentTier = getReferralTier(qualifiedCount);
+  const tierLines = REFERRAL_TIERS.map(
+    (t) =>
+      `${t.emoji} <b>Tier ${t.tier} – ${escapeHtml(t.name)}</b> | ${escapeHtml(t.rangeLabel)} | <b>${t.ratePct}% Commission</b>`,
+  );
+
   const lines = [
-    '🤝 <b>Referral Program (1% Commission)</b>',
+    '🤝 <b>DS DUKAN – Referral Rewards Program</b>',
     '',
-    `🎁 <b>Your Referral Code:</b> <code>${escapeHtml(detail.referralCode)}</code>`,
+    'Invite Friends. Earn Rewards. Grow Together!',
+    '',
+    'Earn exclusive rewards by inviting friends to DS DUKAN. The more successful users you refer, the higher your rewards!',
+    '',
+    '🎁 <b>Your Referral Information</b>',
+    '',
+    `<b>Referral Code:</b> <code>${escapeHtml(detail.referralCode)}</code>`,
   ];
   if (botUsername) {
     lines.push(
-      `🔗 <b>Invite Link:</b> <code>https://t.me/${escapeHtml(botUsername)}?start=ref_${escapeHtml(detail.referralCode)}</code>`,
+      '',
+      '<b>Invite Link:</b>',
+      `<code>https://t.me/${escapeHtml(botUsername)}?start=ref_${escapeHtml(detail.referralCode)}</code>`,
     );
   }
   lines.push(
-    `👥 <b>Total Referred Users:</b> ${detail.referralStats.totalReferred}`,
-    `💵 <b>Total Commission Earned:</b> <code>${escapeHtml(detail.referralStats.totalEarned)} USDT</code>`,
     '',
-    'Earn 1% commission automatically when your referred friends complete eligible orders!',
+    `<b>Total Referred Users:</b> ${detail.referralStats.totalReferred}`,
+    `<b>Successful Referrals:</b> ${qualifiedCount}`,
+    `<b>Current Tier:</b> ${currentTier.emoji} Tier ${currentTier.tier} – ${escapeHtml(currentTier.name)} (${currentTier.ratePct}% Profit Commission)`,
+    `<b>Total Rewards Earned:</b> <code>${escapeHtml(detail.referralStats.totalEarned)} USDT</code>`,
+    '',
+    '🏆 <b>Referral Tier System</b>',
+    '',
+    'Unlock higher rewards as your successful referral count increases!',
+    '',
+    ...tierLines,
+    '',
+    '💰 <b>How It Works</b>',
+    '',
+    '• Share your unique referral link with friends.',
+    '• Friends must register using your referral link.',
+    '• Earn tiered rewards from order profit when your referred users complete eligible orders.',
+    '• Reach higher successful referral milestones to unlock better rewards.',
+    '',
+    '🚀 <b>Start Inviting Today &amp; Turn Your Network Into Rewards!</b>',
+    '',
+    'Thank you for being a part of DS DUKAN.',
   );
 
   await renderScreen(ctx, lines.join('\n'), homeOnlyKeyboard(), options);

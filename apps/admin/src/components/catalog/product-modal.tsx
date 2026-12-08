@@ -359,11 +359,11 @@ export function ProductModal({
         <div className="flex flex-wrap gap-6 rounded-xl border border-border bg-[#0B1120] px-3 py-2.5">
           <label className="flex items-center gap-2 text-xs text-ink">
             <Switch
-              aria-label="1% referral commission"
+              aria-label="Tiered referral commission"
               checked={referralCommissionEnabled}
               onCheckedChange={setReferralCommissionEnabled}
             />
-            1% referral commission
+            Tiered referral commission (1%–8% of profit)
           </label>
           <label className="flex items-center gap-2 text-xs text-ink">
             <Switch

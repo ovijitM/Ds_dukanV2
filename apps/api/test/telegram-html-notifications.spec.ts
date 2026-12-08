@@ -728,7 +728,7 @@ describe('Post-Commit Notifications Integration in OrdersService & WalletService
 
     expect(refCommissionJob).toBeDefined();
     expect(refCommissionJob!.html).toContain(checkout.order.orderCode);
-    expect(refCommissionJob!.html).toContain('2.0000 USDT');
+    expect(refCommissionJob!.html).toContain('0.3000 USDT');
 
     transport.clear();
 
@@ -752,7 +752,7 @@ describe('Post-Commit Notifications Integration in OrdersService & WalletService
 
     expect(refClawbackJob).toBeDefined();
     expect(refClawbackJob!.html).toContain(checkout.order.orderCode);
-    expect(refClawbackJob!.html).toContain('2.0000 USDT');
+    expect(refClawbackJob!.html).toContain('0.3000 USDT');
 
     transport.clear();
 
@@ -832,7 +832,7 @@ describe('Post-Commit Notifications Integration in OrdersService & WalletService
     expect(partialJobs.find((j) => j.chatId === '800002')!.html).toContain(
       'Order Partially Refunded',
     );
-    expect(partialJobs.find((j) => j.chatId === '800001')!.html).toContain('1.0000 USDT');
+    expect(partialJobs.find((j) => j.chatId === '800001')!.html).toContain('0.1500 USDT');
   });
 
   it('boots and closes WorkerModule cleanly with NotificationsWorker registered', async () => {

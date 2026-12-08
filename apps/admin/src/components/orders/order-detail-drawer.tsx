@@ -60,6 +60,7 @@ export interface OrderSummaryView {
   packageName: string | null;
   quantity: number;
   unitPrice: string;
+  unitCostPrice?: string;
   totalAmount: string;
   refundedAmount: string;
   refundedQuantity: number;
@@ -72,6 +73,8 @@ export interface OrderSummaryView {
   claimedAt: string | null;
   failureReason: string | null;
   referralCommissionPaid: boolean;
+  referralCommissionRatePct?: number;
+  referralCommissionAmount?: string;
   referralCommissionClawedBack: boolean;
   customerInputsPurgedAt: string | null;
   createdAt: string;
@@ -437,13 +440,15 @@ export function OrderDetailDrawer({
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
                   <p className="text-[11px] uppercase tracking-wider text-muted">Referral</p>
                   <p className="mt-1 text-xs font-semibold text-ink">
-                    {order.referralCommissionPaid ? '1% Commission Paid' : 'No Commission'}
+                    {order.referralCommissionPaid
+                      ? `${order.referralCommissionRatePct || 1}% Profit Commission Paid${order.referralCommissionAmount ? ` (${order.referralCommissionAmount} USDT)` : ''}`
+                      : 'No Commission'}
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted">
                     {order.referralCommissionClawedBack
                       ? 'Clawback recorded on refund'
                       : order.referralCommissionPaid
-                        ? 'Subject to 1% clawback on refund'
+                        ? `Subject to ${order.referralCommissionRatePct || 1}% profit clawback on refund`
                         : 'No referrer linked'}
                   </p>
                 </div>

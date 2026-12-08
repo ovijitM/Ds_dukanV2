@@ -16,6 +16,7 @@ export interface TelegramUserProfile {
 
 export interface UserReferralStatsView {
   totalReferred: number;
+  qualifiedReferred: number;
   totalEarned: string;
 }
 
@@ -121,6 +122,7 @@ export class UsersService {
       referredBy: doc.referredBy ? doc.referredBy.toString() : null,
       referralStats: {
         totalReferred: doc.referralStats?.totalReferred ?? 0,
+        qualifiedReferred: doc.referralStats?.qualifiedReferred ?? 0,
         totalEarned: fromDecimal128(doc.referralStats?.totalEarned),
       },
       status: doc.status,
@@ -231,8 +233,10 @@ export class UsersService {
                 walletBalance: toDecimal128('0.0000'),
                 referralCode: ownReferralCode,
                 referredBy: referrerId,
+                referralQualifiedAt: null,
                 referralStats: {
                   totalReferred: 0,
+                  qualifiedReferred: 0,
                   totalEarned: toDecimal128('0.0000'),
                 },
                 status: UserStatus.ACTIVE,

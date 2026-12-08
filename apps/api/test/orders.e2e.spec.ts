@@ -430,11 +430,12 @@ describe('Orders Module: AUTO_STOCK Multi-Qty Checkout, Partial Refunds & Guards
     expect(rawOrder?.deliveryDataEncrypted).not.toContain('ORD-CODE-1');
     expect(rawOrder?.referralCommissionPaid).toBe(true);
 
-    // Wallet, referral, and stock count state
+    // Wallet, referral, and stock count state (profit = 6.0000 - 5.0000 = 1.0000; Tier 1 1% = 0.0100)
     expect((await usersService.findByTelegramId('5002'))?.walletBalance).toBe('14.0000');
     const updatedReferrer = await usersService.findByTelegramId('5001');
-    expect(updatedReferrer?.walletBalance).toBe('0.0600');
-    expect(updatedReferrer?.referralStats.totalEarned).toBe('0.0600');
+    expect(updatedReferrer?.walletBalance).toBe('0.0100');
+    expect(updatedReferrer?.referralStats.totalEarned).toBe('0.0100');
+    expect(updatedReferrer?.referralStats.qualifiedReferred).toBe(1);
     expect((await packageModel.findById(stockPkg3Id).lean())?.stockCountCached).toBe(2);
 
     // Idempotency replay returns same order without double debit or claim
@@ -499,7 +500,7 @@ describe('Orders Module: AUTO_STOCK Multi-Qty Checkout, Partial Refunds & Guards
     expect(JSON.stringify(detailBody)).not.toContain('ORD-CODE-2');
     expect(JSON.stringify(detailBody)).not.toContain('TOP-SECRET-PIN');
 
-    // Referrer spends entire 0.0600 commission before refund -> clawback must drive balance negative!
+    // Referrer spends entire 0.0100 commission before refund -> clawback must drive balance negative!
     const spendCommRes = await ctx.app.inject({
       method: 'POST',
       url: '/api/v1/wallet/adjustments',
@@ -507,7 +508,7 @@ describe('Orders Module: AUTO_STOCK Multi-Qty Checkout, Partial Refunds & Guards
       payload: {
         userId: referrerA.id,
         direction: 'DEBIT',
-        amount: '0.0600',
+        amount: '0.0100',
         note: 'Simulated commission spend',
         idempotencyKey: 'ord-spend-comm-a-001',
       },
@@ -540,7 +541,7 @@ describe('Orders Module: AUTO_STOCK Multi-Qty Checkout, Partial Refunds & Guards
     expect(partialBody.refundedAmount).toBe('3.0000');
 
     expect((await usersService.findByTelegramId('5002'))?.walletBalance).toBe('17.0000');
-    expect((await usersService.findByTelegramId('5001'))?.walletBalance).toBe('-0.0300');
+    expect((await usersService.findByTelegramId('5001'))?.walletBalance).toBe('-0.0050');
     expect((await stockItemModel.findById(item1Id).lean())?.status).toBe(StockItemStatus.INVALID);
     expect((await packageModel.findById(stockPkg3Id).lean())?.stockCountCached).toBe(2);
 
@@ -593,7 +594,7 @@ describe('Orders Module: AUTO_STOCK Multi-Qty Checkout, Partial Refunds & Guards
     expect(fullRemBody.referralCommissionClawedBack).toBe(true);
 
     expect((await usersService.findByTelegramId('5002'))?.walletBalance).toBe('20.0000');
-    expect((await usersService.findByTelegramId('5001'))?.walletBalance).toBe('-0.0600');
+    expect((await usersService.findByTelegramId('5001'))?.walletBalance).toBe('-0.0100');
     expect((await stockItemModel.findById(item2Id).lean())?.status).toBe(StockItemStatus.INVALID);
     expect((await packageModel.findById(stockPkg3Id).lean())?.stockCountCached).toBe(2);
 

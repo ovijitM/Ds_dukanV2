@@ -120,6 +120,12 @@ export class Order {
   @Prop({ type: Boolean, default: false })
   referralCommissionPaid!: boolean;
 
+  @Prop({ type: Number, default: 0 })
+  referralCommissionRatePct!: number;
+
+  @Prop({ type: MongooseSchema.Types.Decimal128, default: () => toDecimal128('0.0000') })
+  referralCommissionAmount!: Types.Decimal128;
+
   @Prop({ type: Boolean, default: false })
   referralCommissionClawedBack!: boolean;
 

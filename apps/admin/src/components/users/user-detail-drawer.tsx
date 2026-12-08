@@ -2,6 +2,7 @@
 
 import {
   compareUsdt,
+  getReferralTier,
   UserStatus,
   WalletReferenceType,
   WalletTxType,
@@ -25,6 +26,7 @@ import { cn } from '@/lib/cn';
 
 export interface UserReferralStatsView {
   totalReferred: number;
+  qualifiedReferred?: number;
   totalEarned: string;
 }
 
@@ -277,12 +279,26 @@ export function UserDetailDrawer({
 
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
                   <p className="text-[11px] uppercase tracking-wider text-muted">Referrals</p>
-                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
-                    {user.referralStats.totalReferred}
-                  </p>
-                  <p className="font-mono text-[11px] tabular-nums text-cyan-400">
-                    Earned {user.referralStats.totalEarned} USDT
-                  </p>
+                  {(() => {
+                    const qualified = user.referralStats.qualifiedReferred ?? 0;
+                    const tier = getReferralTier(qualified);
+                    return (
+                      <>
+                        <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
+                          {qualified}{' '}
+                          <span className="text-xs font-normal text-muted">
+                            / {user.referralStats.totalReferred} joined
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-amber-300">
+                          {tier.emoji} Tier {tier.tier} · {tier.name} ({tier.ratePct}%)
+                        </p>
+                        <p className="font-mono text-[11px] tabular-nums text-cyan-400">
+                          Earned {user.referralStats.totalEarned} USDT
+                        </p>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">

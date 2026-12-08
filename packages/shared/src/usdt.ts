@@ -53,13 +53,104 @@ export function compareUsdt(a: string, b: string): -1 | 0 | 1 {
   return parseUsdt(a).comparedTo(parseUsdt(b)) as -1 | 0 | 1;
 }
 
+export interface ReferralTierInfo {
+  tier: 1 | 2 | 3 | 4 | 5;
+  name: string;
+  emoji: string;
+  minQualifiedReferrals: number;
+  maxQualifiedReferrals: number | null;
+  ratePct: number;
+  rangeLabel: string;
+}
+
+export const REFERRAL_TIERS: readonly ReferralTierInfo[] = [
+  {
+    tier: 1,
+    name: 'Starter',
+    emoji: '🥉',
+    minQualifiedReferrals: 1,
+    maxQualifiedReferrals: 9,
+    ratePct: 1,
+    rangeLabel: '1–9 Users',
+  },
+  {
+    tier: 2,
+    name: 'Bronze',
+    emoji: '🥈',
+    minQualifiedReferrals: 10,
+    maxQualifiedReferrals: 19,
+    ratePct: 2,
+    rangeLabel: '10–19 Users',
+  },
+  {
+    tier: 3,
+    name: 'Silver',
+    emoji: '🥇',
+    minQualifiedReferrals: 20,
+    maxQualifiedReferrals: 29,
+    ratePct: 3,
+    rangeLabel: '20–29 Users',
+  },
+  {
+    tier: 4,
+    name: 'Gold',
+    emoji: '💎',
+    minQualifiedReferrals: 30,
+    maxQualifiedReferrals: 49,
+    ratePct: 5,
+    rangeLabel: '30–49 Users',
+  },
+  {
+    tier: 5,
+    name: 'Platinum',
+    emoji: '👑',
+    minQualifiedReferrals: 50,
+    maxQualifiedReferrals: null,
+    ratePct: 8,
+    rangeLabel: '50+ Users',
+  },
+] as const;
+
+/** Resolves a referrer's tier from their count of successful (order-completing) referrals. */
+export function getReferralTier(qualifiedReferrals: number): ReferralTierInfo {
+  const count =
+    Number.isFinite(qualifiedReferrals) && qualifiedReferrals > 0
+      ? Math.floor(qualifiedReferrals)
+      : 0;
+  if (count >= 50) return REFERRAL_TIERS[4]!;
+  if (count >= 30) return REFERRAL_TIERS[3]!;
+  if (count >= 20) return REFERRAL_TIERS[2]!;
+  if (count >= 10) return REFERRAL_TIERS[1]!;
+  return REFERRAL_TIERS[0]!;
+}
+
+/** Computes net profit max(0, sellAmount - costAmount) rounded downward to 4 decimals. */
+export function computeOrderNetProfit(sellAmount: string, costAmount: string): string {
+  const diff = parseUsdt(sellAmount).minus(parseUsdt(costAmount));
+  if (diff.lte(0)) {
+    return '0.0000';
+  }
+  return roundDownUsdt4(diff);
+}
+
+/** Computes tiered referral commission = floor4(profitAmount * ratePct / 100); rejects negative base or invalid rate. */
+export function computeReferralCommission(profitAmount: string, ratePct: number): string {
+  const dec = parseUsdt(profitAmount);
+  if (dec.lt(0)) {
+    throw new Error(`Referral commission amount must be non-negative, received: "${profitAmount}"`);
+  }
+  if (!Number.isFinite(ratePct) || ratePct < 0 || ratePct > 100) {
+    throw new Error(`Invalid referral commission ratePct: ${ratePct}`);
+  }
+  if (dec.eq(0) || ratePct === 0) {
+    return '0.0000';
+  }
+  return roundDownUsdt4(dec.mul(new UsdtDecimal(ratePct)).div(100));
+}
+
 /** Computes 1% referral commission rounded downward to 4 decimals; rejects negative amounts. */
 export function computeReferralCommission1Pct(amount: string): string {
-  const dec = parseUsdt(amount);
-  if (dec.lt(0)) {
-    throw new Error(`Referral commission amount must be non-negative, received: "${amount}"`);
-  }
-  return roundDownUsdt4(dec.mul('0.01'));
+  return computeReferralCommission(amount, 1);
 }
 
 export const usdtAmountSchema = z
