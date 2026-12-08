@@ -138,52 +138,84 @@ function resetSession(ctx: CustomerBotContext): void {
   ctx.session = createInitialCustomerSession();
 }
 
-function homeMenuKeyboard(): InlineKeyboard {
-  return new InlineKeyboard()
-    .text('🛍 Discover Products', 'cat:root')
-    .text('🔍 Search Games', 'cat:search')
-    .row()
-    .text('📦 My Orders', 'orders:1')
-    .text('💳 Wallet', 'wallet:home')
-    .row()
-    .text('🤝 Referral Program', 'ref:home')
-    .text('💳 Top Up Wallet', 'topup:home')
-    .row()
-    .text('🔎 Player Name Check', 'nick:home')
-    .text('🛟 Customer Support', 'support:home');
+/** Renders only a custom Telegram emoji tag when configured; suppresses Unicode fallback emojis. */
+function renderCustomEmojiOnly(
+  customEmojiId: string | null | undefined,
+  fallbackEmoji: string,
+): string {
+  const trimmedId = customEmojiId?.trim();
+  if (!trimmedId) {
+    return '';
+  }
+  return renderEmojiTag(trimmedId, fallbackEmoji);
 }
 
-/** Persistent bottom Reply Keyboard (⊞ icon in Telegram input bar) with Bot API 9.4 styles. */
+/** Builds a catalog inline button that uses customEmojiId when configured, or clean text-only otherwise. */
+function buildCatalogButton(params: {
+  text: string;
+  callbackData: string;
+  customEmojiId?: string | null;
+  fallbackEmoji: string;
+}): ReturnType<typeof buildEmojiCallbackButton> {
+  const trimmedId = params.customEmojiId?.trim();
+  return buildEmojiCallbackButton({
+    text: params.text,
+    callbackData: params.callbackData,
+    customEmojiId: trimmedId || null,
+    fallbackEmoji: trimmedId ? params.fallbackEmoji : '',
+  });
+}
+
+function formatCatalogListLine(emojiTag: string, htmlBody: string): string {
+  return emojiTag ? `${emojiTag} ${htmlBody}` : `• ${htmlBody}`;
+}
+
+function homeMenuKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('Discover Products', 'cat:root')
+    .text('Search Games', 'cat:search')
+    .row()
+    .text('My Orders', 'orders:1')
+    .text('Wallet', 'wallet:home')
+    .row()
+    .text('Referral Program', 'ref:home')
+    .text('Top Up Wallet', 'topup:home')
+    .row()
+    .text('Player Name Check', 'nick:home')
+    .text('Customer Support', 'support:home');
+}
+
+/** Collapsible bottom Reply Keyboard (⊞ icon in Telegram input bar) with clean text-only labels. */
 export function buildPersistentMenuMarkup(): ReplyKeyboardMarkup {
   return {
     keyboard: [
       [
-        buildEmojiReplyButton({ text: 'Discover Products', fallbackEmoji: '🛍' }),
-        buildEmojiReplyButton({ text: 'My Wallet', fallbackEmoji: '💳' }),
+        buildEmojiReplyButton({ text: 'Discover Products', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'My Wallet', fallbackEmoji: '' }),
       ],
       [
-        buildEmojiReplyButton({ text: 'My Orders', fallbackEmoji: '📦' }),
-        buildEmojiReplyButton({ text: 'Game Top-Up', fallbackEmoji: '🎮' }),
+        buildEmojiReplyButton({ text: 'My Orders', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'Game Top-Up', fallbackEmoji: '' }),
       ],
       [
-        buildEmojiReplyButton({ text: 'Search Games', fallbackEmoji: '🔍' }),
-        buildEmojiReplyButton({ text: 'Player Name Check', fallbackEmoji: '🔎' }),
+        buildEmojiReplyButton({ text: 'Search Games', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'Player Name Check', fallbackEmoji: '' }),
       ],
       [
         buildEmojiReplyButton({
           text: 'Top Up Wallet',
-          fallbackEmoji: '💵',
+          fallbackEmoji: '',
           style: 'success',
         }),
       ],
       [
-        buildEmojiReplyButton({ text: 'Referral Program', fallbackEmoji: '🤝' }),
-        buildEmojiReplyButton({ text: 'Support', fallbackEmoji: '🛟' }),
+        buildEmojiReplyButton({ text: 'Referral Program', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'Support', fallbackEmoji: '' }),
       ],
     ],
     resize_keyboard: true,
     is_persistent: false,
-    input_field_placeholder: 'Tap ⊞ Quick Menu or type a command...',
+    input_field_placeholder: 'Tap Quick Menu or type a command...',
   };
 }
 
@@ -245,12 +277,12 @@ async function sendPersistentMenuDock(ctx: CustomerBotContext): Promise<void> {
 }
 
 function homeOnlyKeyboard(): InlineKeyboard {
-  return new InlineKeyboard().text('🏠 Home', 'nav:home');
+  return new InlineKeyboard().text('Home', 'nav:home');
 }
 
 function supportHomeKeyboard(): InlineKeyboard {
-  return new InlineKeyboard().text('🆕 New Support Ticket', 'support:new').row()
-    .text('🎫 My Tickets', 'support:tickets:1').row().text('🏠 Home', 'nav:home');
+  return new InlineKeyboard().text('New Support Ticket', 'support:new').row()
+    .text('My Tickets', 'support:tickets:1').row().text('Home', 'nav:home');
 }
 
 function supportTicketHtml(ticket: Awaited<ReturnType<SupportService['getUserTicketById']>>): string {
@@ -265,10 +297,10 @@ function supportTicketHtml(ticket: Awaited<ReturnType<SupportService['getUserTic
 
 function shortfallKeyboard(packageId: string): InlineKeyboard {
   return new InlineKeyboard()
-    .text('💳 Top Up Wallet', 'topup:home')
+    .text('Top Up Wallet', 'topup:home')
     .row()
-    .text('⬅️ Back', `pkg:${packageId}`)
-    .text('🏠 Home', 'nav:home');
+    .text('Back', `pkg:${packageId}`)
+    .text('Home', 'nav:home');
 }
 
 function buildQuantityOptions(minQuantity: number, maxAllowed: number): number[] {
@@ -422,9 +454,9 @@ function buildInputPromptView(params: {
     }
   }
   if (!field.required) {
-    keyboard.text('⏭ Skip', 'inp:skip').row();
+    keyboard.text('Skip', 'inp:skip').row();
   }
-  keyboard.text('❌ Cancel', 'buy:cancel');
+  keyboard.text('Cancel', 'buy:cancel');
 
   return { html: lines.join('\n'), keyboard };
 }
@@ -519,8 +551,8 @@ async function enterConfirmationStep(
   }
 
   const keyboard = new InlineKeyboard()
-    .text('✅ Confirm Order', 'buy:confirm')
-    .text('❌ Cancel', 'buy:cancel');
+    .text('Confirm Order', 'buy:confirm')
+    .text('Cancel', 'buy:cancel');
 
   await renderScreen(ctx, confirmHtml, keyboard, { forceNewMessage });
 }
@@ -687,18 +719,21 @@ async function showCatalogRoot(
   const lines = [
     CUSTOMER_COPY.catalogRoot(user.walletBalance),
     '',
-    ...rootCategories.map(
-      (c) => `${renderEmojiTag(c.customEmojiId, c.fallbackEmoji)} <b>${escapeHtml(c.name)}</b>`,
+    ...rootCategories.map((c) =>
+      formatCatalogListLine(
+        renderCustomEmojiOnly(c.customEmojiId, c.fallbackEmoji),
+        `<b>${escapeHtml(c.name)}</b>`,
+      ),
     ),
   ];
 
   const keyboard = new InlineKeyboard()
-    .text('🔍 Search Games', 'cat:search')
+    .text('Search Games', 'cat:search')
     .row();
   for (const cat of rootCategories) {
     keyboard
       .add(
-        buildEmojiCallbackButton({
+        buildCatalogButton({
           text: cat.name,
           callbackData: `cat:${cat.id}:1`,
           customEmojiId: cat.customEmojiId,
@@ -707,7 +742,7 @@ async function showCatalogRoot(
       )
       .row();
   }
-  keyboard.text('🏠 Home', 'nav:home');
+  keyboard.text('Home', 'nav:home');
 
   await renderScreen(ctx, lines.join('\n'), keyboard);
 }
@@ -771,7 +806,7 @@ async function showCategoryPage(
   ];
 
   const header = CUSTOMER_COPY.catalogCategory({
-    emoji: renderEmojiTag(category.customEmojiId, category.fallbackEmoji),
+    emoji: renderCustomEmojiOnly(category.customEmojiId, category.fallbackEmoji),
     name: category.name,
     parentName: parentCategory?.name ?? null,
     hasChildren: subCategories.length > 0,
@@ -781,8 +816,8 @@ async function showCategoryPage(
   const backTarget = category.parentId ? `cat:${category.parentId}:1` : 'cat:root';
   if (entries.length === 0) {
     const emptyKb = new InlineKeyboard()
-      .text('⬅️ Back', backTarget)
-      .text('🏠 Home', 'nav:home');
+      .text('Back', backTarget)
+      .text('Home', 'nav:home');
     await renderScreen(ctx, `${header}\n\n${CUSTOMER_COPY.catalogEmpty()}`, emptyKb);
     return;
   }
@@ -795,29 +830,29 @@ async function showCategoryPage(
   );
 
   const itemLines = pageEntries.map((entry) => {
-    const tag = renderEmojiTag(entry.item.customEmojiId, entry.item.fallbackEmoji);
+    const tag = renderCustomEmojiOnly(entry.item.customEmojiId, entry.item.fallbackEmoji);
     if (entry.kind === 'category') {
       const variantCount = activeProductCountByCategory.get(entry.item.id) ?? 0;
       const suffix =
         variantCount > 0 ? ` <i>(${variantCount} variant${variantCount === 1 ? '' : 's'})</i>` : '';
-      return `${tag} <b>${escapeHtml(entry.item.name)}</b>${suffix}`;
+      return formatCatalogListLine(tag, `<b>${escapeHtml(entry.item.name)}</b>${suffix}`);
     }
     const pkgCount = activePackageCountByProduct.get(entry.item.id) ?? 0;
     const countSuffix = pkgCount > 0 ? ` <i>(${pkgCount} pkg${pkgCount === 1 ? '' : 's'})</i>` : '';
-    return `${tag} <b>${escapeHtml(entry.item.name)}</b>${countSuffix}`;
+    return formatCatalogListLine(tag, `<b>${escapeHtml(entry.item.name)}</b>${countSuffix}`);
   });
 
   const footer = totalPages > 1 ? `\n\n<i>Page ${safePage}/${totalPages}</i>` : '';
   const html = `${header}\n\n${itemLines.join('\n')}${footer}`;
 
   const keyboard = new InlineKeyboard()
-    .text('🔍 Search Games', 'cat:search')
+    .text('Search Games', 'cat:search')
     .row();
   for (const entry of pageEntries) {
     const cb = entry.kind === 'category' ? `cat:${entry.item.id}:1` : `prod:${entry.item.id}`;
     keyboard
       .add(
-        buildEmojiCallbackButton({
+        buildCatalogButton({
           text: entry.item.name,
           callbackData: cb,
           customEmojiId: entry.item.customEmojiId,
@@ -828,14 +863,14 @@ async function showCategoryPage(
   }
   if (totalPages > 1) {
     if (safePage > 1) {
-      keyboard.text('⬅️ Prev', `cat:${categoryId}:${safePage - 1}`);
+      keyboard.text('Prev', `cat:${categoryId}:${safePage - 1}`);
     }
     if (safePage < totalPages) {
-      keyboard.text('Next ➡️', `cat:${categoryId}:${safePage + 1}`);
+      keyboard.text('Next', `cat:${categoryId}:${safePage + 1}`);
     }
     keyboard.row();
   }
-  keyboard.text('⬅️ Back', backTarget).text('🏠 Home', 'nav:home');
+  keyboard.text('Back', backTarget).text('Home', 'nav:home');
 
   await renderScreen(ctx, html, keyboard);
 }
@@ -850,7 +885,7 @@ async function showSearchPrompt(
   await renderScreen(
     ctx,
     '🔍 <b>Search Games &amp; Products</b>\n\nType a game, gift card, or product name (for example: <code>PUBG</code>, <code>Free Fire</code>, <code>Apple</code>, <code>Steam</code>):',
-    new InlineKeyboard().text('🛍 All Categories', 'cat:root').text('🏠 Home', 'nav:home'),
+    new InlineKeyboard().text('All Categories', 'cat:root').text('Home', 'nav:home'),
     options,
   );
 }
@@ -866,7 +901,7 @@ async function handleCatalogSearchQuery(
     await renderScreen(
       ctx,
       '⚠️ Please enter at least 2 characters to search.',
-      new InlineKeyboard().text('🛍 All Categories', 'cat:root').text('🏠 Home', 'nav:home'),
+      new InlineKeyboard().text('All Categories', 'cat:root').text('Home', 'nav:home'),
       { forceNewMessage: true },
     );
     return;
@@ -906,10 +941,10 @@ async function handleCatalogSearchQuery(
       ctx,
       `🔍 No active products matched <code>${escapeHtml(query)}</code>.`,
       new InlineKeyboard()
-        .text('🔍 Search Again', 'cat:search')
-        .text('🛍 Discover Products', 'cat:root')
+        .text('Search Again', 'cat:search')
+        .text('Discover Products', 'cat:root')
         .row()
-        .text('🏠 Home', 'nav:home'),
+        .text('Home', 'nav:home'),
       { forceNewMessage: true },
     );
     return;
@@ -920,8 +955,11 @@ async function handleCatalogSearchQuery(
     '',
     ...matches.map((p) => {
       const count = pkgCountByProduct.get(p.id) ?? 0;
-      const tag = renderEmojiTag(p.customEmojiId, p.fallbackEmoji);
-      return `${tag} <b>${escapeHtml(p.name)}</b>${count > 0 ? ` (${count})` : ''}`;
+      const tag = renderCustomEmojiOnly(p.customEmojiId, p.fallbackEmoji);
+      return formatCatalogListLine(
+        tag,
+        `<b>${escapeHtml(p.name)}</b>${count > 0 ? ` (${count})` : ''}`,
+      );
     }),
   ];
 
@@ -929,7 +967,7 @@ async function handleCatalogSearchQuery(
   for (const p of matches) {
     const count = pkgCountByProduct.get(p.id) ?? 0;
     kb.add(
-      buildEmojiCallbackButton({
+      buildCatalogButton({
         text: count > 0 ? `${p.name} | (${count})` : p.name,
         callbackData: `prod:${p.id}`,
         customEmojiId: p.customEmojiId,
@@ -937,7 +975,7 @@ async function handleCatalogSearchQuery(
       }),
     ).row();
   }
-  kb.text('🔍 Search Again', 'cat:search').text('🏠 Home', 'nav:home');
+  kb.text('Search Again', 'cat:search').text('Home', 'nav:home');
   await renderScreen(ctx, lines.join('\n'), kb, { forceNewMessage: true });
 }
 
@@ -958,7 +996,7 @@ async function showNicknameCheckMenu(
     await renderScreen(
       ctx,
       '🔎 <b>Player Name Check</b>\n\nNo games currently have live nickname lookup enabled.',
-      new InlineKeyboard().text('🛍 Discover Products', 'cat:root').text('🏠 Home', 'nav:home'),
+      new InlineKeyboard().text('Discover Products', 'cat:root').text('Home', 'nav:home'),
       options,
     );
     return;
@@ -967,7 +1005,7 @@ async function showNicknameCheckMenu(
   const kb = new InlineKeyboard();
   for (const p of products.slice(0, 12)) {
     kb.add(
-      buildEmojiCallbackButton({
+      buildCatalogButton({
         text: p.name,
         callbackData: `nick:prod:${p.id}`,
         customEmojiId: p.customEmojiId,
@@ -975,7 +1013,7 @@ async function showNicknameCheckMenu(
       }),
     ).row();
   }
-  kb.text('🏠 Home', 'nav:home');
+  kb.text('Home', 'nav:home');
 
   await renderScreen(
     ctx,
@@ -1009,10 +1047,10 @@ async function handleNicknameCheckInput(
   const playerId = playerIdRaw.trim();
   const res = await deps.fulfillmentService.checkProductNickname(product, { player_id: playerId });
   const kb = new InlineKeyboard()
-    .text(`🛒 Order ${product.name}`, `prod:${product.id}`)
+    .text(`Order ${product.name}`, `prod:${product.id}`)
     .row()
-    .text('🔎 Check Another', 'nick:home')
-    .text('🏠 Home', 'nav:home');
+    .text('Check Another', 'nick:home')
+    .text('Home', 'nav:home');
 
   if (res.status === 'FOUND') {
     await renderScreen(
@@ -1034,7 +1072,7 @@ async function handleNicknameCheckInput(
     await renderScreen(
       ctx,
       `❌ <b>Player Not Found</b>\n\nNo account found for ID <code>${escapeHtml(playerId)}</code> on ${escapeHtml(product.name)}.`,
-      new InlineKeyboard().text('🔁 Try Again', `nick:prod:${product.id}`).text('🏠 Home', 'nav:home'),
+      new InlineKeyboard().text('Try Again', `nick:prod:${product.id}`).text('Home', 'nav:home'),
       { forceNewMessage: true },
     );
     return;
@@ -1056,12 +1094,12 @@ async function showWalletHomeScreen(
 ): Promise<void> {
   const txPage = await deps.walletService.listUserTransactions(user.id, { page: 1, limit: 3 });
   const kb = new InlineKeyboard()
-    .text('💳 Top Up Wallet', 'topup:home')
-    .text('📜 Ledger', 'wallet:ledger:1')
+    .text('Top Up Wallet', 'topup:home')
+    .text('Ledger', 'wallet:ledger:1')
     .row()
-    .text('📜 Deposit History', 'wallet:deposits:1')
+    .text('Deposit History', 'wallet:deposits:1')
     .row()
-    .text('🏠 Home', 'nav:home');
+    .text('Home', 'nav:home');
   await renderScreen(ctx, formatWalletHomeHtml(user, txPage.items, txPage.total), kb, options);
 }
 
@@ -1082,18 +1120,18 @@ async function showOrdersPageScreen(
 
   const keyboard = new InlineKeyboard();
   for (const ord of pageData.items) {
-    keyboard.text(`🧾 ${ord.orderCode} — ${ord.totalAmount} USDT`, `ord:${ord.id}`).row();
+    keyboard.text(`${ord.orderCode} — ${ord.totalAmount} USDT`, `ord:${ord.id}`).row();
   }
   if (totalPages > 1) {
     if (safePage > 1) {
-      keyboard.text('⬅️ Prev', `orders:${safePage - 1}`);
+      keyboard.text('Prev', `orders:${safePage - 1}`);
     }
     if (safePage < totalPages) {
-      keyboard.text('Next ➡️', `orders:${safePage + 1}`);
+      keyboard.text('Next', `orders:${safePage + 1}`);
     }
     keyboard.row();
   }
-  keyboard.text('🏠 Home', 'nav:home');
+  keyboard.text('Home', 'nav:home');
 
   await renderScreen(
     ctx,
@@ -1187,7 +1225,7 @@ async function showProductDetail(
   const category = allCategories.find((c) => c.id === product.categoryId);
   const activePackages = productPackages.filter((pkg) => pkg.isActive);
   const header = CUSTOMER_COPY.productDetail({
-    emoji: renderEmojiTag(product.customEmojiId, product.fallbackEmoji),
+    emoji: renderCustomEmojiOnly(product.customEmojiId, product.fallbackEmoji),
     name: product.name,
     categoryName: category?.name ?? null,
     description: product.description,
@@ -1197,12 +1235,15 @@ async function showProductDetail(
   const pkgLines =
     activePackages.length > 0
       ? activePackages.map((pkg) => {
-          const tag = renderEmojiTag(pkg.customEmojiId, pkg.fallbackEmoji);
+          const tag = renderCustomEmojiOnly(pkg.customEmojiId, pkg.fallbackEmoji);
           const stockInfo =
             product.fulfillmentMode === FulfillmentMode.AUTO_STOCK
               ? ` (Stock: ${pkg.stockCountCached})`
               : '';
-          return `${tag} <b>${escapeHtml(pkg.name)}</b> — <code>${escapeHtml(pkg.price)} USDT</code>${stockInfo}`;
+          return formatCatalogListLine(
+            tag,
+            `<b>${escapeHtml(pkg.name)}</b> — <code>${escapeHtml(pkg.price)} USDT</code>${stockInfo}`,
+          );
         })
       : ['<i>No packages available right now.</i>'];
 
@@ -1210,7 +1251,7 @@ async function showProductDetail(
   for (const pkg of activePackages) {
     keyboard
       .add(
-        buildEmojiCallbackButton({
+        buildCatalogButton({
           text: `${pkg.name} — ${pkg.price} USDT`,
           callbackData: `pkg:${pkg.id}`,
           customEmojiId: pkg.customEmojiId,
@@ -1219,7 +1260,7 @@ async function showProductDetail(
       )
       .row();
   }
-  keyboard.text('⬅️ Back', `cat:${product.categoryId}:1`).text('🏠 Home', 'nav:home');
+  keyboard.text('Back', `cat:${product.categoryId}:1`).text('Home', 'nav:home');
 
   await renderScreen(ctx, `${header}\n\n${pkgLines.join('\n')}`, keyboard);
 }
@@ -1258,7 +1299,7 @@ async function showPackageDetail(
     : Math.min(pkg.maxQuantity, 1);
 
   const detailHtml = CUSTOMER_COPY.packageDetail({
-    emoji: renderEmojiTag(pkg.customEmojiId, pkg.fallbackEmoji),
+    emoji: renderCustomEmojiOnly(pkg.customEmojiId, pkg.fallbackEmoji),
     productName: product.name,
     packageName: pkg.name,
     price: pkg.price,
@@ -1272,13 +1313,13 @@ async function showPackageDetail(
 
   if (!isAutoStock) {
     if (pkg.minQuantity <= 1 && pkg.maxQuantity >= 1) keyboard.text('1x', `qty:${pkg.id}:1`).row();
-    keyboard.text('⬅️ Back', `prod:${product.id}`).text('🏠 Home', 'nav:home');
+    keyboard.text('Back', `prod:${product.id}`).text('Home', 'nav:home');
     await renderScreen(ctx, `${detailHtml}\n\nSelect quantity:`, keyboard);
     return;
   }
 
   if (pkg.stockCountCached < pkg.minQuantity) {
-    keyboard.text('⬅️ Back', `prod:${product.id}`).text('🏠 Home', 'nav:home');
+    keyboard.text('Back', `prod:${product.id}`).text('Home', 'nav:home');
     await renderScreen(ctx, `${detailHtml}\n\n❌ <b>Out of Stock</b>`, keyboard);
     return;
   }
@@ -1291,7 +1332,7 @@ async function showPackageDetail(
       keyboard.row();
     }
   }
-  keyboard.text('⬅️ Back', `prod:${product.id}`).text('🏠 Home', 'nav:home');
+  keyboard.text('Back', `prod:${product.id}`).text('Home', 'nav:home');
 
   await renderScreen(ctx, `${detailHtml}\n\nSelect quantity:`, keyboard);
 }
@@ -1483,7 +1524,7 @@ async function handleBuyConfirm(
     await renderScreen(
       ctx,
       '⚠️ <b>No active checkout found.</b>\n\nPlease select a product from the store.',
-      new InlineKeyboard().text('🛍 Discover Products', 'cat:root').text('🏠 Home', 'nav:home'),
+      new InlineKeyboard().text('Discover Products', 'cat:root').text('Home', 'nav:home'),
     );
     return;
   }
@@ -1516,7 +1557,7 @@ async function handleBuyConfirm(
       await renderScreen(
         ctx,
         `✅ <b>Order ${escapeHtml(result.order.orderCode)} already completed.</b>`,
-        new InlineKeyboard().text('📦 My Orders', 'orders:1').text('🏠 Home', 'nav:home'),
+        new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
       );
       return;
     }
@@ -1527,7 +1568,7 @@ async function handleBuyConfirm(
       const html = result.order.status === OrderStatus.PROCESSING_API
         ? CUSTOMER_COPY.orderProcessing({ orderCode: result.order.orderCode, productName: product?.name ?? 'Product', packageName: pkg?.name ?? 'Package' })
         : CUSTOMER_COPY.orderQueuedManual({ orderCode: result.order.orderCode, productName: product?.name ?? 'Product', packageName: pkg?.name ?? 'Package' });
-      await renderScreen(ctx, html, new InlineKeyboard().text('📦 My Orders', 'orders:1').text('🏠 Home', 'nav:home'));
+      await renderScreen(ctx, html, new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'));
       return;
     }
 
@@ -1545,8 +1586,8 @@ async function handleBuyConfirm(
       deliveredItems: result.deliveredItems,
     });
     const receiptKb = new InlineKeyboard()
-      .text('📦 My Orders', 'orders:1')
-      .text('🏠 Home', 'nav:home');
+      .text('My Orders', 'orders:1')
+      .text('Home', 'nav:home');
     await renderScreen(ctx, receiptHtml, receiptKb, { forceNewMessage: true });
   } catch (err: unknown) {
     if (err instanceof ServiceUnavailableException) {
@@ -1585,7 +1626,7 @@ async function handleBuyConfirm(
       await renderScreen(
         ctx,
         '❌ <b>Stock changed during checkout.</b>\n\nPlease check availability and try again.',
-        new InlineKeyboard().text('🛍 Discover Products', 'cat:root').text('🏠 Home', 'nav:home'),
+        new InlineKeyboard().text('Discover Products', 'cat:root').text('Home', 'nav:home'),
       );
       return;
     }
@@ -1638,7 +1679,7 @@ function pendingDepositResumeButton(
     !dep.reconciledByStaffId
   ) {
     return {
-      label: `🔎 Verify ${dep.depositCode}`,
+      label: `Verify ${dep.depositCode}`,
       callbackData: `topup:binance:fallback:${dep.id}`,
     };
   }
@@ -1648,17 +1689,17 @@ function pendingDepositResumeButton(
   switch (dep.method) {
     case DepositMethod.BINANCE_PAY_RO:
       return {
-        label: `🔎 Verify ${dep.depositCode}`,
+        label: `Verify ${dep.depositCode}`,
         callbackData: `topup:binance:fallback:${dep.id}`,
       };
     case DepositMethod.BYBIT_PAY_RO:
       return {
-        label: `✅ Submit TxID (${dep.depositCode})`,
+        label: `Submit TxID (${dep.depositCode})`,
         callbackData: `topup:bybit:submit:${dep.id}`,
       };
     case DepositMethod.BEP20_USDT:
       return {
-        label: `🔗 Submit TxHash (${dep.depositCode})`,
+        label: `Submit TxHash (${dep.depositCode})`,
         callbackData: `topup:bep20:submit:${dep.id}`,
       };
     default:
@@ -1701,7 +1742,7 @@ function formatDepositHistoryHtml(
 }
 
 function topupCancelKeyboard(): InlineKeyboard {
-  return new InlineKeyboard().text('❌ Cancel', 'topup:cancel');
+  return new InlineKeyboard().text('Cancel', 'topup:cancel');
 }
 
 function isAlreadyClaimedConflict(err: ConflictException): boolean {
@@ -1740,7 +1781,7 @@ async function handlePaymentsError(
     await renderScreen(
       ctx,
       `⚠️ ${escapeHtml(err.message)}`,
-      new InlineKeyboard().text('💳 Top Up Wallet', 'topup:home').text('🏠 Home', 'nav:home'),
+      new InlineKeyboard().text('Top Up Wallet', 'topup:home').text('Home', 'nav:home'),
       { forceNewMessage: options?.forceNewMessage },
     );
     return;
@@ -1763,10 +1804,10 @@ async function handlePaymentsError(
     if (options?.retryCallback && options.retryLabel) {
       kb.text(options.retryLabel, options.retryCallback).row();
     }
-    kb.text('📜 Deposit History', 'wallet:deposits:1')
-      .text('💳 Top Up Wallet', 'topup:home')
+    kb.text('Deposit History', 'wallet:deposits:1')
+      .text('Top Up Wallet', 'topup:home')
       .row()
-      .text('🏠 Home', 'nav:home');
+      .text('Home', 'nav:home');
     await renderScreen(ctx, msg, kb, { forceNewMessage: options?.forceNewMessage });
     return;
   }
@@ -1774,8 +1815,8 @@ async function handlePaymentsError(
   if (err instanceof BadRequestException || err instanceof NotFoundException) {
     resetSession(ctx);
     const kb = new InlineKeyboard()
-      .text('💳 Top Up Wallet', 'topup:home')
-      .text('🏠 Home', 'nav:home');
+      .text('Top Up Wallet', 'topup:home')
+      .text('Home', 'nav:home');
     await renderScreen(ctx, `⚠️ ${escapeHtml(err.message)}`, kb, {
       forceNewMessage: options?.forceNewMessage,
     });
@@ -1816,19 +1857,19 @@ async function showTopupHome(
   } else {
     lines.push('Select a deposit method below:');
     if (hasBinance) {
-      kb.text('🟡 Binance Pay', `topup:method:${DepositMethod.BINANCE_PAY_RO}`).row();
+      kb.text('Binance Pay', `topup:method:${DepositMethod.BINANCE_PAY_RO}`).row();
     }
     if (hasBybit) {
-      kb.text('🟠 Bybit Pay', `topup:method:${DepositMethod.BYBIT_PAY_RO}`).row();
+      kb.text('Bybit Pay', `topup:method:${DepositMethod.BYBIT_PAY_RO}`).row();
     }
     if (hasBep20) {
-      kb.text('⛓ BEP-20 (BSC USDT)', `topup:method:${DepositMethod.BEP20_USDT}`).row();
+      kb.text('BEP-20 (BSC USDT)', `topup:method:${DepositMethod.BEP20_USDT}`).row();
     }
   }
-  kb.text('📜 Deposit History', 'wallet:deposits:1')
-    .text('💳 Wallet', 'wallet:home')
+  kb.text('Deposit History', 'wallet:deposits:1')
+    .text('Wallet', 'wallet:home')
     .row()
-    .text('🏠 Home', 'nav:home');
+    .text('Home', 'nav:home');
 
   await renderScreen(ctx, lines.join('\n'), kb);
 }
@@ -1859,7 +1900,7 @@ async function handleTopupMethodSelection(
     await renderScreen(
       ctx,
       '⚠️ This deposit method is not currently configured.',
-      new InlineKeyboard().text('💳 Top Up Wallet', 'topup:home').text('🏠 Home', 'nav:home'),
+      new InlineKeyboard().text('Top Up Wallet', 'topup:home').text('Home', 'nav:home'),
     );
     return;
   }
@@ -1892,12 +1933,12 @@ async function handleTopupMethodSelection(
     ].join('\n');
 
     const kb = new InlineKeyboard()
-      .text('🔎 Verify by Order ID', `topup:binance:fallback:${deposit.id}`)
+      .text('Verify by Order ID', `topup:binance:fallback:${deposit.id}`)
       .row()
-      .text('📜 Deposit History', 'wallet:deposits:1')
-      .text('⬅️ Methods', 'topup:home')
+      .text('Deposit History', 'wallet:deposits:1')
+      .text('Methods', 'topup:home')
       .row()
-      .text('🏠 Home', 'nav:home');
+      .text('Home', 'nav:home');
     await renderScreen(ctx, html, kb);
     return;
   }
@@ -1916,12 +1957,12 @@ async function handleTopupMethodSelection(
     ].join('\n');
 
     const kb = new InlineKeyboard()
-      .text("✅ I've Sent — Submit TxID", `topup:bybit:submit:${deposit.id}`)
+      .text("I've Sent — Submit TxID", `topup:bybit:submit:${deposit.id}`)
       .row()
-      .text('📜 Deposit History', 'wallet:deposits:1')
-      .text('⬅️ Methods', 'topup:home')
+      .text('Deposit History', 'wallet:deposits:1')
+      .text('Methods', 'topup:home')
       .row()
-      .text('🏠 Home', 'nav:home');
+      .text('Home', 'nav:home');
     await renderScreen(ctx, html, kb);
     return;
   }
@@ -1940,12 +1981,12 @@ async function handleTopupMethodSelection(
   ].join('\n');
 
   const kb = new InlineKeyboard()
-    .text('🔗 Submit TxHash', `topup:bep20:submit:${deposit.id}`)
+    .text('Submit TxHash', `topup:bep20:submit:${deposit.id}`)
     .row()
-    .text('📜 Deposit History', 'wallet:deposits:1')
-    .text('⬅️ Methods', 'topup:home')
+    .text('Deposit History', 'wallet:deposits:1')
+    .text('Methods', 'topup:home')
     .row()
-    .text('🏠 Home', 'nav:home');
+    .text('Home', 'nav:home');
   await renderScreen(ctx, html, kb);
 }
 
@@ -1971,10 +2012,10 @@ async function renderVerificationOutcome(
       `💰 <b>Current Balance:</b> <code>${escapeHtml(balanceAfter)} USDT</code>`,
     ].join('\n');
     const kb = new InlineKeyboard()
-      .text('💳 Wallet', 'wallet:home')
-      .text('📜 Deposit History', 'wallet:deposits:1')
+      .text('Wallet', 'wallet:home')
+      .text('Deposit History', 'wallet:deposits:1')
       .row()
-      .text('🏠 Home', 'nav:home');
+      .text('Home', 'nav:home');
     await renderScreen(ctx, html, kb, { forceNewMessage: true });
     return;
   }
@@ -1996,8 +2037,8 @@ async function renderVerificationOutcome(
       lines.push(`📝 <b>Details:</b> ${escapeHtml(result.message)}`);
     }
     const kb = new InlineKeyboard()
-      .text('📜 Deposit History', 'wallet:deposits:1')
-      .text('🏠 Home', 'nav:home');
+      .text('Deposit History', 'wallet:deposits:1')
+      .text('Home', 'nav:home');
     await renderScreen(ctx, lines.join('\n'), kb, { forceNewMessage: true });
     return;
   }
@@ -2013,7 +2054,7 @@ async function renderVerificationOutcome(
   if (result.outcome === 'NOT_FOUND' || result.outcome === 'PROCESSING') {
     kb.text(retryInfo.label, retryInfo.callbackData).row();
   }
-  kb.text('📜 Deposit History', 'wallet:deposits:1').text('🏠 Home', 'nav:home');
+  kb.text('Deposit History', 'wallet:deposits:1').text('Home', 'nav:home');
   await renderScreen(ctx, `${title}\n\n${detail}`, kb, { forceNewMessage: true });
 }
 
@@ -2099,7 +2140,7 @@ async function handleTopupTextInput(
       });
       await renderVerificationOutcome(ctx, deps, user, result, {
         callbackData: `topup:binance:fallback:${draft.depositId}`,
-        label: '🔎 Try Again',
+        label: 'Try Again',
       });
     } catch (err: unknown) {
       await handlePaymentsError(ctx, deps, user, err, {
@@ -2172,7 +2213,7 @@ async function handleTopupTextInput(
       });
       await renderVerificationOutcome(ctx, deps, user, result, {
         callbackData: `topup:bybit:submit:${draft.depositId}`,
-        label: '🔄 Try Again',
+        label: 'Try Again',
       });
     } catch (err: unknown) {
       await handlePaymentsError(ctx, deps, user, err, {
@@ -2231,10 +2272,10 @@ async function handleTopupTextInput(
             ].join('\n');
 
       const kb = new InlineKeyboard()
-        .text('📜 Deposit History', 'wallet:deposits:1')
-        .text('💳 Wallet', 'wallet:home')
+        .text('Deposit History', 'wallet:deposits:1')
+        .text('Wallet', 'wallet:home')
         .row()
-        .text('🏠 Home', 'nav:home');
+        .text('Home', 'nav:home');
       await renderScreen(ctx, html, kb, { forceNewMessage: true });
     } catch (err: unknown) {
       await handlePaymentsError(ctx, deps, user, err, {
@@ -2364,7 +2405,7 @@ export function registerCustomerBotHandlers(
     await renderScreen(
       ctx,
       `🔎 <b>${escapeHtml(product.name)} — Player Name Check</b>\n\nSend the Player ID you want to verify:`,
-      new InlineKeyboard().text('⬅️ Back', 'nick:home').text('🏠 Home', 'nav:home'),
+      new InlineKeyboard().text('Back', 'nick:home').text('Home', 'nav:home'),
     );
   });
 
@@ -2462,7 +2503,7 @@ export function registerCustomerBotHandlers(
     await renderScreen(
       ctx,
       '❌ <b>Checkout cancelled.</b>',
-      new InlineKeyboard().text('🛍 Discover Products', 'cat:root').text('🏠 Home', 'nav:home'),
+      new InlineKeyboard().text('Discover Products', 'cat:root').text('Home', 'nav:home'),
     );
   });
 
@@ -2490,11 +2531,11 @@ export function registerCustomerBotHandlers(
       await renderScreen(
         ctx,
         '⚠️ Order not found.',
-        new InlineKeyboard().text('⬅️ My Orders', 'orders:1').text('🏠 Home', 'nav:home'),
+        new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
       );
       return;
     }
-    const kb = new InlineKeyboard().text('⬅️ My Orders', 'orders:1').text('🏠 Home', 'nav:home');
+    const kb = new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home');
     await renderScreen(ctx, formatOrderDetailHtml(order), kb);
   });
 
@@ -2504,11 +2545,11 @@ export function registerCustomerBotHandlers(
     if (!user || !(await guardNotBlocked(ctx, user))) return;
     const order = await findUserOrderById(deps.ordersService, user.id, ctx.match[1]!);
     if (!order || !order.awaitingCustomerInfo || !deps.manualFulfillmentService) {
-      await renderScreen(ctx, 'This order is no longer waiting for information. Your other orders are unchanged.', new InlineKeyboard().text('📦 My Orders', 'orders:1').text('🏠 Home', 'nav:home'));
+      await renderScreen(ctx, 'This order is no longer waiting for information. Your other orders are unchanged.', new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'));
       return;
     }
     ctx.session = { ...createInitialCustomerSession(), step: 'REPLYING_ORDER', pendingOrderReply: { orderId: order.id, orderCode: order.orderCode } };
-    await renderScreen(ctx, `📨 <b>Reply for ${escapeHtml(order.orderCode)}</b>\n\nSend the requested information in a private message.`, new InlineKeyboard().text('❌ Cancel', 'buy:cancel'));
+    await renderScreen(ctx, `📨 <b>Reply for ${escapeHtml(order.orderCode)}</b>\n\nSend the requested information in a private message.`, new InlineKeyboard().text('Cancel', 'buy:cancel'));
   });
 
   bot.callbackQuery('support:home', async (ctx) => {
@@ -2526,7 +2567,7 @@ export function registerCustomerBotHandlers(
     ctx.session = { ...createInitialCustomerSession(), pendingSupport: { step: 'TOPIC' } };
     const keyboard = new InlineKeyboard();
     for (const topic of Object.values(TicketTopic)) keyboard.text(topic.replace('_', ' '), `support:topic:${topic}`).row();
-    keyboard.text('❌ Cancel', 'support:home');
+    keyboard.text('Cancel', 'support:home');
     await renderScreen(ctx, 'Choose a topic for your support ticket:', keyboard);
   });
 
@@ -2536,9 +2577,9 @@ export function registerCustomerBotHandlers(
     if (!user || !(await guardNotBlocked(ctx, user))) return;
     const topic = ctx.match[1]! as TicketTopic;
     ctx.session.pendingSupport = { step: 'LINK_KIND', topic };
-    const keyboard = new InlineKeyboard().text('🔗 Link an Order', 'support:link:orders').row()
-      .text('🔗 Link a Deposit', 'support:link:deposits').row()
-      .text('⏭ Skip Link', 'support:link:skip');
+    const keyboard = new InlineKeyboard().text('Link an Order', 'support:link:orders').row()
+      .text('Link a Deposit', 'support:link:deposits').row()
+      .text('Skip Link', 'support:link:skip');
     await renderScreen(ctx, 'Would you like to link one recent order or deposit?', keyboard);
   });
 
@@ -2549,7 +2590,7 @@ export function registerCustomerBotHandlers(
     const orders = await deps.ordersService.listByUser(user.id, 1, 5);
     const keyboard = new InlineKeyboard();
     for (const order of orders.items) keyboard.text(`${order.orderCode} · ${order.status}`, `support:link:order:${order.id}`).row();
-    keyboard.text('⏭ Skip Link', 'support:link:skip');
+    keyboard.text('Skip Link', 'support:link:skip');
     await renderScreen(ctx, 'Select a recent order to attach:', keyboard);
   });
 
@@ -2560,7 +2601,7 @@ export function registerCustomerBotHandlers(
     const deposits = await deps.paymentsService.listUserDeposits(user.id, 1, 5);
     const keyboard = new InlineKeyboard();
     for (const deposit of deposits.items) keyboard.text(`${deposit.depositCode} · ${deposit.status}`, `support:link:deposit:${deposit.id}`).row();
-    keyboard.text('⏭ Skip Link', 'support:link:skip');
+    keyboard.text('Skip Link', 'support:link:skip');
     await renderScreen(ctx, 'Select a recent deposit to attach:', keyboard);
   });
 
@@ -2593,7 +2634,7 @@ export function registerCustomerBotHandlers(
     const page = await deps.supportService.listUserTickets(user.id, Number(ctx.match[1]) || 1, 5);
     const keyboard = new InlineKeyboard();
     for (const ticket of page.items) keyboard.text(`${ticket.ticketCode} · ${ticket.status}`, `support:view:${ticket.id}`).row();
-    keyboard.text('🆕 New Ticket', 'support:new').row().text('🏠 Home', 'support:home');
+    keyboard.text('New Ticket', 'support:new').row().text('Home', 'support:home');
     await renderScreen(ctx, page.items.length ? '🎫 <b>Your support tickets</b>' : 'You have no support tickets yet.', keyboard);
   });
 
@@ -2603,8 +2644,8 @@ export function registerCustomerBotHandlers(
     if (!user || !(await guardNotBlocked(ctx, user)) || !deps.supportService) return;
     const ticket = await deps.supportService.getUserTicketById(user.id, ctx.match[1]!);
     const keyboard = new InlineKeyboard();
-    if (ticket.status === 'OPEN' || ticket.status === 'IN_PROGRESS') keyboard.text('💬 Reply', `support:reply:${ticket.id}`).row();
-    keyboard.text('🎫 My Tickets', 'support:tickets:1').text('🏠 Home', 'nav:home');
+    if (ticket.status === 'OPEN' || ticket.status === 'IN_PROGRESS') keyboard.text('Reply', `support:reply:${ticket.id}`).row();
+    keyboard.text('My Tickets', 'support:tickets:1').text('Home', 'nav:home');
     await renderScreen(ctx, supportTicketHtml(ticket), keyboard);
   });
 
@@ -2656,17 +2697,17 @@ export function registerCustomerBotHandlers(
     }
     if (totalPages > 1) {
       if (safePage > 1) {
-        kb.text('⬅️ Prev', `wallet:deposits:${safePage - 1}`);
+        kb.text('Prev', `wallet:deposits:${safePage - 1}`);
       }
       if (safePage < totalPages) {
-        kb.text('Next ➡️', `wallet:deposits:${safePage + 1}`);
+        kb.text('Next', `wallet:deposits:${safePage + 1}`);
       }
       kb.row();
     }
-    kb.text('💳 Top Up Wallet', 'topup:home')
-      .text('💳 Wallet', 'wallet:home')
+    kb.text('Top Up Wallet', 'topup:home')
+      .text('Wallet', 'wallet:home')
       .row()
-      .text('🏠 Home', 'nav:home');
+      .text('Home', 'nav:home');
 
     await renderScreen(
       ctx,
@@ -2700,14 +2741,14 @@ export function registerCustomerBotHandlers(
     const kb = new InlineKeyboard();
     if (totalPages > 1) {
       if (safePage > 1) {
-        kb.text('⬅️ Prev', `wallet:ledger:${safePage - 1}`);
+        kb.text('Prev', `wallet:ledger:${safePage - 1}`);
       }
       if (safePage < totalPages) {
-        kb.text('Next ➡️', `wallet:ledger:${safePage + 1}`);
+        kb.text('Next', `wallet:ledger:${safePage + 1}`);
       }
       kb.row();
     }
-    kb.text('⬅️ Back to Wallet', 'wallet:home').text('🏠 Home', 'nav:home');
+    kb.text('Back to Wallet', 'wallet:home').text('Home', 'nav:home');
 
     await renderScreen(
       ctx,
@@ -2853,10 +2894,10 @@ export function registerCustomerBotHandlers(
       ctx,
       '❌ <b>Top-up action cancelled.</b>',
       new InlineKeyboard()
-        .text('💳 Top Up Wallet', 'topup:home')
-        .text('💳 Wallet', 'wallet:home')
+        .text('Top Up Wallet', 'topup:home')
+        .text('Wallet', 'wallet:home')
         .row()
-        .text('🏠 Home', 'nav:home'),
+        .text('Home', 'nav:home'),
     );
   });
 
@@ -2936,10 +2977,10 @@ export function registerCustomerBotHandlers(
       try {
         const reply = await deps.manualFulfillmentService.submitCustomerInfoReply(user.id, pending.orderId, ctx.message.text);
         resetSession(ctx);
-        await renderScreen(ctx, `✅ Your reply was sent to the operator for <code>${escapeHtml(reply.orderCode)}</code>.`, new InlineKeyboard().text('📦 My Orders', 'orders:1').text('🏠 Home', 'nav:home'), { forceNewMessage: true });
+        await renderScreen(ctx, `✅ Your reply was sent to the operator for <code>${escapeHtml(reply.orderCode)}</code>.`, new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'), { forceNewMessage: true });
       } catch (error) {
         resetSession(ctx);
-        await renderScreen(ctx, error instanceof NotFoundException ? 'This order is no longer waiting for information.' : 'Your reply could not be sent. Please contact support.', new InlineKeyboard().text('🛟 Support', 'support:home').text('🏠 Home', 'nav:home'), { forceNewMessage: true });
+        await renderScreen(ctx, error instanceof NotFoundException ? 'This order is no longer waiting for information.' : 'Your reply could not be sent. Please contact support.', new InlineKeyboard().text('Support', 'support:home').text('Home', 'nav:home'), { forceNewMessage: true });
       }
       return;
     }
@@ -2958,7 +2999,7 @@ export function registerCustomerBotHandlers(
       await renderScreen(
         ctx,
         'ℹ️ Please tap <b>✅ Confirm Order</b> or <b>❌ Cancel</b> on the confirmation message.',
-        new InlineKeyboard().text('✅ Confirm Order', 'buy:confirm').text('❌ Cancel', 'buy:cancel'),
+        new InlineKeyboard().text('Confirm Order', 'buy:confirm').text('Cancel', 'buy:cancel'),
         { forceNewMessage: true },
       );
       return;
@@ -3027,13 +3068,13 @@ async function handleSupportInput(
         attachments,
       });
       resetSession(ctx);
-      await renderScreen(ctx, `✅ Ticket <code>${escapeHtml(ticket.ticketCode)}</code> was created.`, new InlineKeyboard().text('🎫 My Tickets', 'support:tickets:1').text('🏠 Home', 'nav:home'), { forceNewMessage: true });
+      await renderScreen(ctx, `✅ Ticket <code>${escapeHtml(ticket.ticketCode)}</code> was created.`, new InlineKeyboard().text('My Tickets', 'support:tickets:1').text('Home', 'nav:home'), { forceNewMessage: true });
       return;
     }
     if (pending.step === 'REPLY' && pending.ticketId) {
       const ticket = await deps.supportService.appendCustomerReply(user.id, pending.ticketId, { text: text.trim(), attachments });
       resetSession(ctx);
-      await renderScreen(ctx, `✅ Reply added to <code>${escapeHtml(ticket.ticketCode)}</code>.`, new InlineKeyboard().text('🎫 My Tickets', 'support:tickets:1').text('🏠 Home', 'nav:home'), { forceNewMessage: true });
+      await renderScreen(ctx, `✅ Reply added to <code>${escapeHtml(ticket.ticketCode)}</code>.`, new InlineKeyboard().text('My Tickets', 'support:tickets:1').text('Home', 'nav:home'), { forceNewMessage: true });
       return;
     }
   } catch (error) {

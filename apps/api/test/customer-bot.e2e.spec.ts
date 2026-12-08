@@ -591,7 +591,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       icon_custom_emoji_id: '5368324170671202999',
     });
     expect(firstAttemptBtns.find((b) => b.callback_data === `cat:${subCatId}:1`)).toEqual({
-      text: '🕹️ Sub Arcade',
+      text: 'Sub Arcade',
       callback_data: `cat:${subCatId}:1`,
       icon_custom_emoji_id: undefined,
     });
@@ -692,7 +692,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(String(last.payload.text)).toContain('8.0000 USDT');
 
     const markup = last.payload.reply_markup as InlineKeyboardMarkup;
-    expect(flattenKeyboardTexts(markup)).toContain('💳 Top Up Wallet');
+    expect(flattenKeyboardTexts(markup)).toContain('Top Up Wallet');
     expect(flattenCallbackData(markup)).toContain('topup:home');
 
     const afterOrders = await orderModel.countDocuments({ userId: new Types.ObjectId(userB.id) });

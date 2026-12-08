@@ -72,9 +72,10 @@ export const CUSTOMER_COPY = {
     hasChildren?: boolean;
     onlySubCategories?: boolean;
   }): string {
+    const emojiPrefix = params.emoji ? `${params.emoji} ` : '';
     const title = params.parentName
-      ? `<i>${escapeHtml(params.parentName)}</i> › ${params.emoji} <b>${escapeHtml(params.name)}</b>`
-      : `${params.emoji} <b>${escapeHtml(params.name)}</b>`;
+      ? `<i>${escapeHtml(params.parentName)}</i> › ${emojiPrefix}<b>${escapeHtml(params.name)}</b>`
+      : `${emojiPrefix}<b>${escapeHtml(params.name)}</b>`;
     const prompt = params.onlySubCategories
       ? 'Select a game below:'
       : params.parentName
@@ -96,9 +97,10 @@ export const CUSTOMER_COPY = {
     description?: string | null;
     fulfillmentMode: string;
   }): string {
+    const emojiPrefix = params.emoji ? `${params.emoji} ` : '';
     const title = params.categoryName
-      ? `<i>${escapeHtml(params.categoryName)}</i> › ${params.emoji} <b>${escapeHtml(params.name)}</b>`
-      : `${params.emoji} <b>${escapeHtml(params.name)}</b>`;
+      ? `<i>${escapeHtml(params.categoryName)}</i> › ${emojiPrefix}<b>${escapeHtml(params.name)}</b>`
+      : `${emojiPrefix}<b>${escapeHtml(params.name)}</b>`;
     const lines = [title];
     if (params.description?.trim()) {
       lines.push('', escapeHtml(params.description.trim()));
@@ -117,8 +119,9 @@ export const CUSTOMER_COPY = {
     stockCount?: number;
     regionLabel?: string | null;
   }): string {
+    const emojiPrefix = params.emoji ? `${params.emoji} ` : '';
     const lines = [
-      `${params.emoji} <b>${escapeHtml(params.productName)} — ${escapeHtml(params.packageName)}</b>`,
+      `${emojiPrefix}<b>${escapeHtml(params.productName)} — ${escapeHtml(params.packageName)}</b>`,
       `💵 <b>Unit Price:</b> <code>${escapeHtml(params.price)} USDT</code>`,
       `📦 <b>Allowed Qty:</b> ${params.minQuantity} – ${params.maxQuantity}`,
     ];

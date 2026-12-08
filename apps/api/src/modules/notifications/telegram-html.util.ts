@@ -142,7 +142,8 @@ export function buildEmojiCallbackButton(params: {
   style?: TelegramButtonStyle;
 }): InlineKeyboardButton.CallbackButton {
   const trimmedId = params.customEmojiId?.trim();
-  const fallbackLabel = `${params.fallbackEmoji} ${params.text}`;
+  const safeFallback = params.fallbackEmoji.trim();
+  const fallbackLabel = safeFallback ? `${safeFallback} ${params.text}` : params.text;
   const styleField = params.style ? { style: params.style } : {};
   if (trimmedId) {
     const btn: InlineKeyboardButton.CallbackButton = {
@@ -172,7 +173,8 @@ export function buildEmojiReplyButton(params: {
   style?: TelegramButtonStyle;
 }): KeyboardButton.CommonButton {
   const trimmedId = params.customEmojiId?.trim();
-  const fallbackLabel = `${params.fallbackEmoji} ${params.text}`;
+  const safeFallback = params.fallbackEmoji.trim();
+  const fallbackLabel = safeFallback ? `${safeFallback} ${params.text}` : params.text;
   const styleField = params.style ? { style: params.style } : {};
   if (trimmedId) {
     const btn: KeyboardButton.CommonButton = {
