@@ -175,7 +175,7 @@ export class CatalogSeedService {
                   prod.fulfillmentMode === FulfillmentMode.AUTO_STOCK
                     ? (pkg.maxQuantity ?? 10)
                     : 1,
-                isActive: true,
+                isActive: pkg.isActive ?? true,
                 sortOrder: j + 1,
               },
             },
@@ -191,7 +191,7 @@ export class CatalogSeedService {
           pkgPatch.price = toDecimal128(pkg.price);
           pkgPatch.fallbackEmoji = prod.fallbackEmoji;
           pkgPatch.sortOrder = j + 1;
-          pkgPatch.isActive = true;
+          pkgPatch.isActive = pkg.isActive ?? true;
           if (pkg.apiPackageCode !== undefined) {
             pkgPatch.apiPackageCode = pkg.apiPackageCode;
           }

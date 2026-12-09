@@ -16,6 +16,7 @@ export interface SeedPackageDef {
   regionLabel?: string;
   apiPackageCode?: string;
   maxQuantity?: number;
+  isActive?: boolean;
 }
 
 export interface SeedProductDef {
