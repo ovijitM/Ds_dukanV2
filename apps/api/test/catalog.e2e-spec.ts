@@ -378,7 +378,7 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
         [
           ['pubg-mobile-top-up', 5],
           ['free-fire-top-up', 5],
-          ['mobile-legends', 8],
+          ['mobile-legends', 6],
           ['delta-force', 2],
           ['arena-breakout', 2],
           ['arena-breakout-infinite', 2],
@@ -460,6 +460,16 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['free-fire-brazil', 0],
       ['free-fire-indonesia', 10],
       ['free-fire-sg', 0],
+      ['mobile-legends-myanmar', 9],
+      ['mobile-legends-global', 27],
+      ['mobile-legends-singapore', 12],
+      ['mobile-legends-russia', 10],
+      ['mobile-legends-philippines', 11],
+      ['mobile-legends-indonesia', 11],
+      ['delta-force-uid', 12],
+      ['delta-force-subscription', 2],
+      ['arena-breakout-uid', 6],
+      ['arena-breakout-subscription', 6],
     ];
     for (const [slug, expectedPkgCount] of expectedPackageCounts) {
       const prod = prodBySlug.get(slug);

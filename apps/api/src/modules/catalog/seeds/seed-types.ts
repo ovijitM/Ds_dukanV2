@@ -61,7 +61,8 @@ export const LEGACY_PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> =
   'pubg-card': ['PUBG Card'],
   'free-fire-bd': ['Free Fire BD', 'Free Fire BD (Auto UID)'],
   'mobile-legends-myanmar': ['Mobile Legends Myanmar'],
-  'mobile-legends-global': ['Mobile Legends Global'],
+  'mobile-legends-global': ['Mobile Legends Global', 'Mobile Legends (Global)'],
+  'mobile-legends-singapore': ['Mobile Legends (Singapore)'],
   'delta-force-uid': ['Delta Force Coins (UID)'],
   'arena-breakout-uid': ['Arena Breakout Bonds (UID)'],
   'arena-breakout-infinite-uid': ['Arena Breakout Infinite Bonds (UID)'],
@@ -91,6 +92,8 @@ export const LEGACY_PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> =
 /** Retired default seeded placeholders to safely hide (isActive: false) if untouched. */
 export const RETIRED_DEFAULT_PRODUCTS: ReadonlyArray<{ slug: string; name: string }> = [
   { slug: 'free-fire-global-uid', name: 'Free Fire Global UID' },
+  { slug: 'mobile-legends-united-states', name: 'Mobile Legends (United States)' },
+  { slug: 'mobile-legends-malaysia', name: 'Mobile Legends (Malaysia)' },
   { slug: 'xbox-live-gift-card', name: 'Xbox Live Gift Card' },
   { slug: 'steam-gift-card', name: 'Steam Gift Card' },
   { slug: 'roblox-loaded-account', name: 'Roblox Loaded Account' },

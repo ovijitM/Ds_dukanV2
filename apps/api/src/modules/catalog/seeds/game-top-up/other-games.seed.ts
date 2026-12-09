@@ -13,9 +13,20 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'player_id', label: 'Delta Force Player ID', type: InputFieldType.TEXT, required: true, isSensitive: false, stepOrder: 1 },
     ],
+    syncPackages: true,
     packages: [
-      { name: '60 Delta Coins', price: '1.0500', costPrice: '0.9400' },
-      { name: '300 Delta Coins', price: '4.9500', costPrice: '4.5000' },
+      { name: '22 Delta Coins', price: '0.2500', costPrice: '0.2300' },
+      { name: '37 Delta Coins', price: '0.4100', costPrice: '0.3800' },
+      { name: '72 Delta Coins', price: '0.8200', costPrice: '0.7500' },
+      { name: '380 Delta Coins', price: '4.1000', costPrice: '3.7700' },
+      { name: '544 Delta Coins', price: '5.7500', costPrice: '5.2900' },
+      { name: '886 Delta Coins', price: '8.2100', costPrice: '7.5500' },
+      { name: '1736 Delta Coins', price: '16.4200', costPrice: '15.1100' },
+      { name: '2316 Delta Coins', price: '20.1500', costPrice: '18.5400' },
+      { name: '4606 Delta Coins', price: '40.3000', costPrice: '37.0800' },
+      { name: '9396 Delta Coins', price: '82.0900', costPrice: '75.5200' },
+      { name: '18792 Delta Coins', price: '164.1800', costPrice: '151.0500' },
+      { name: '28188 Delta Coins', price: '246.2700', costPrice: '226.5700' },
     ],
   },
   {
@@ -28,7 +39,11 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'player_id', label: 'Delta Force Player ID', type: InputFieldType.TEXT, required: true, isSensitive: false, stepOrder: 1 },
     ],
-    packages: [{ name: 'Delta Force Monthly Pass', price: '5.5000', costPrice: '4.9500' }],
+    syncPackages: true,
+    packages: [
+      { name: 'Weekly Card', price: '0.8500', costPrice: '0.7800' },
+      { name: 'Monthly Card', price: '8.5000', costPrice: '7.8200' },
+    ],
   },
 
   // Arena Breakout Variants
@@ -42,9 +57,14 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'player_id', label: 'Player ID', type: InputFieldType.NUMBER, required: true, isSensitive: false, stepOrder: 1 },
     ],
+    syncPackages: true,
     packages: [
-      { name: '60 Bonds', price: '1.0500', costPrice: '0.9500' },
-      { name: '310 Bonds', price: '4.9500', costPrice: '4.5500' },
+      { name: '66 Bonds', price: '0.8000', costPrice: '0.7400' },
+      { name: '335 Bonds', price: '4.0000', costPrice: '3.6800' },
+      { name: '675 Bonds', price: '8.0000', costPrice: '7.3600' },
+      { name: '1690 Bonds', price: '20.0000', costPrice: '18.4000' },
+      { name: '3400 Bonds', price: '40.5000', costPrice: '37.2600' },
+      { name: '6820 Bonds', price: '80.0000', costPrice: '73.6000' },
     ],
   },
   {
@@ -57,7 +77,15 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'player_id', label: 'Player ID', type: InputFieldType.NUMBER, required: true, isSensitive: false, stepOrder: 1 },
     ],
-    packages: [{ name: 'Elite Trial / Battle Pass', price: '5.2000', costPrice: '4.7000' }],
+    syncPackages: true,
+    packages: [
+      { name: 'Beginner Select', price: '0.8000', costPrice: '0.7400' },
+      { name: 'Monthly Advanced Battle Pass', price: '0.9100', costPrice: '0.8400' },
+      { name: 'Monthly Premium Battle Pass', price: '3.7000', costPrice: '3.4000' },
+      { name: 'Quarterly Premium Battle Pass Bundle', price: '11.0000', costPrice: '10.1200' },
+      { name: 'Bulletproof Case Privileges', price: '2.4000', costPrice: '2.2100' },
+      { name: 'Composite Case Privileges', price: '7.0900', costPrice: '6.5200' },
+    ],
   },
 
   // Arena Breakout Infinite Variants
