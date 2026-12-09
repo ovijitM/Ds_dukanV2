@@ -497,6 +497,9 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['huawei-gift-card-sar', 5],
       ['huawei-gift-card-uae', 4],
       ['huawei-gift-card-iraq', 0],
+      ['itunes-loaded-account', 12],
+      ['itunes-loaded-account-aud', 19],
+      ['itunes-loaded-account-sar', 3],
     ];
     for (const [slug, expectedPkgCount] of expectedPackageCounts) {
       const prod = prodBySlug.get(slug);
