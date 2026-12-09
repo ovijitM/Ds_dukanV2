@@ -486,6 +486,17 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['magic-chess-go-go-uid', 0],
       ['magic-chess-go-go-singapore', 0],
       ['whiteout-survival-frost-stars', 10],
+      ['apple-gift-card', 9],
+      ['xbox-gift-card', 6],
+      ['roblox-gift-card', 7],
+      ['psn-gift-card', 5],
+      ['psn-gift-card-uae', 5],
+      ['razer-gold-gift-card', 7],
+      ['razer-gold-gift-card-usa', 7],
+      ['google-play-gift-card-usa', 6],
+      ['huawei-gift-card-sar', 5],
+      ['huawei-gift-card-uae', 4],
+      ['huawei-gift-card-iraq', 0],
     ];
     for (const [slug, expectedPkgCount] of expectedPackageCounts) {
       const prod = prodBySlug.get(slug);
