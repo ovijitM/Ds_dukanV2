@@ -504,6 +504,14 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['psn-loaded-account', 6],
       ['psn-loaded-account-uk', 4],
       ['psn-loaded-account-euro', 4],
+      ['brawl-stars', 9],
+      ['clash-of-clans', 7],
+      ['clash-royale', 8],
+      ['hay-day', 0],
+      ['pubg-mobile-login-qr-huawei', 6],
+      ['pubg-mobile-login-qr-ios', 5],
+      ['pubg-mobile-wow-token-qr-huawei', 5],
+      ['call-of-duty-mobile', 12],
     ];
     for (const [slug, expectedPkgCount] of expectedPackageCounts) {
       const prod = prodBySlug.get(slug);
