@@ -513,6 +513,8 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['pubg-mobile-wow-token-qr-huawei', 5],
       ['efootball-coin-android', 0],
       ['efootball-coin-ios', 6],
+      ['yalla-ludo-mail-login', 0],
+      ['yalla-ludo-login-huawei', 0],
       ['call-of-duty-mobile', 12],
     ];
     for (const [slug, expectedPkgCount] of expectedPackageCounts) {
