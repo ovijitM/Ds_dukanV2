@@ -83,7 +83,14 @@ export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
     fallbackEmoji: '🟩',
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: 'Xbox Loaded Account (USA)', price: '10.4000', costPrice: '9.7000', regionLabel: 'USA', maxQuantity: 5 }],
+    syncPackages: true,
+    packages: [
+      { name: '$300 USA Account', price: '240.0000', costPrice: '220.8000', regionLabel: 'USA', maxQuantity: 5 },
+      { name: '$500 USA Account', price: '400.0000', costPrice: '368.0000', regionLabel: 'USA', maxQuantity: 5 },
+      { name: '$750 USA Account', price: '600.0000', costPrice: '552.0000', regionLabel: 'USA', maxQuantity: 5 },
+      { name: '$800 USA Account', price: '640.0000', costPrice: '588.8000', regionLabel: 'USA', maxQuantity: 5 },
+      { name: '$900 USA Account', price: '720.0000', costPrice: '662.4000', regionLabel: 'USA', maxQuantity: 5 },
+    ],
   },
   {
     categorySlug: 'loaded-account-psn',
@@ -92,7 +99,15 @@ export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
     fallbackEmoji: '🇺🇸',
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: 'PSN Loaded Account (USA)', price: '10.5000', costPrice: '9.8000', regionLabel: 'USA', maxQuantity: 5 }],
+    syncPackages: true,
+    packages: [
+      { name: '$75 PSN USA Account', price: '54.7500', costPrice: '50.3700', regionLabel: 'USA', maxQuantity: 5 },
+      { name: '$80 PSN USA Account', price: '58.4000', costPrice: '53.7300', regionLabel: 'USA', maxQuantity: 5 },
+      { name: '$85 PSN USA Account', price: '62.0500', costPrice: '57.0900', regionLabel: 'USA', maxQuantity: 5 },
+      { name: '$95 PSN USA Account', price: '69.3500', costPrice: '63.8000', regionLabel: 'USA', maxQuantity: 5 },
+      { name: '$100 PSN USA Account', price: '73.0000', costPrice: '67.1600', regionLabel: 'USA', maxQuantity: 5 },
+      { name: '$120 PSN USA Account', price: '87.6000', costPrice: '80.5900', regionLabel: 'USA', maxQuantity: 5 },
+    ],
   },
   {
     categorySlug: 'loaded-account-psn',
@@ -101,7 +116,13 @@ export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
     fallbackEmoji: '🇬🇧',
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: 'PSN Loaded Account (UK)', price: '13.2000', costPrice: '12.3000', regionLabel: 'UK', maxQuantity: 5 }],
+    syncPackages: true,
+    packages: [
+      { name: '£70 PSN UK Account', price: '56.0000', costPrice: '51.5200', regionLabel: 'UK', maxQuantity: 5 },
+      { name: '£80 PSN UK Account', price: '64.0000', costPrice: '58.8800', regionLabel: 'UK', maxQuantity: 5 },
+      { name: '£90 PSN UK Account', price: '72.0000', costPrice: '66.2400', regionLabel: 'UK', maxQuantity: 5 },
+      { name: '£100 PSN UK Account', price: '80.0000', costPrice: '73.6000', regionLabel: 'UK', maxQuantity: 5 },
+    ],
   },
   {
     categorySlug: 'loaded-account-psn',
@@ -110,6 +131,12 @@ export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
     fallbackEmoji: '🇪🇺',
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
-    packages: [{ name: 'PSN Loaded Account (Euro)', price: '11.4000', costPrice: '10.6000', regionLabel: 'EUR', maxQuantity: 5 }],
+    syncPackages: true,
+    packages: [
+      { name: '€75 PSN Euro Account', price: '49.5000', costPrice: '45.5400', regionLabel: 'EUR', maxQuantity: 5 },
+      { name: '€80 PSN Euro Account', price: '52.8000', costPrice: '48.5800', regionLabel: 'EUR', maxQuantity: 5 },
+      { name: '€90 PSN Euro Account', price: '59.4000', costPrice: '54.6500', regionLabel: 'EUR', maxQuantity: 5 },
+      { name: '€100 PSN Euro Account', price: '66.0000', costPrice: '60.7200', regionLabel: 'EUR', maxQuantity: 5 },
+    ],
   },
 ];

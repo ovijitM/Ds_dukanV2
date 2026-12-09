@@ -500,6 +500,10 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['itunes-loaded-account', 12],
       ['itunes-loaded-account-aud', 19],
       ['itunes-loaded-account-sar', 3],
+      ['xbox-loaded-account', 5],
+      ['psn-loaded-account', 6],
+      ['psn-loaded-account-uk', 4],
+      ['psn-loaded-account-euro', 4],
     ];
     for (const [slug, expectedPkgCount] of expectedPackageCounts) {
       const prod = prodBySlug.get(slug);
