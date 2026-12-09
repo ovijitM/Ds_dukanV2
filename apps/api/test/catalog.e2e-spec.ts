@@ -470,6 +470,22 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['delta-force-subscription', 2],
       ['arena-breakout-uid', 6],
       ['arena-breakout-subscription', 6],
+      ['arena-breakout-infinite-uid', 6],
+      ['arena-breakout-infinite-subscription', 2],
+      ['honor-of-kings-uid', 12],
+      ['honor-of-kings-subscription', 2],
+      ['honor-of-kings-player', 0],
+      ['telegram-stars-username', 9],
+      ['telegram-premium-username', 3],
+      ['telegram-gifts', 0],
+      ['8-ball-pool-uid', 4],
+      ['8-ball-pool-coins', 4],
+      ['genshin-impact-uid', 0],
+      ['genshin-impact-chronal-nexus', 0],
+      ['genshin-impact-subscription', 0],
+      ['magic-chess-go-go-uid', 0],
+      ['magic-chess-go-go-singapore', 0],
+      ['whiteout-survival-frost-stars', 10],
     ];
     for (const [slug, expectedPkgCount] of expectedPackageCounts) {
       const prod = prodBySlug.get(slug);

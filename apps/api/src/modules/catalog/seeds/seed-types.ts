@@ -65,7 +65,7 @@ export const LEGACY_PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> =
   'mobile-legends-singapore': ['Mobile Legends (Singapore)'],
   'delta-force-uid': ['Delta Force Coins (UID)'],
   'arena-breakout-uid': ['Arena Breakout Bonds (UID)'],
-  'arena-breakout-infinite-uid': ['Arena Breakout Infinite Bonds (UID)'],
+  'arena-breakout-infinite-uid': ['Arena Breakout Infinite Bonds (UID)', 'Arena Breakout (UID)'],
   'honor-of-kings-uid': ['Honor of Kings Tokens (UID)'],
   'telegram-stars-username': ['Telegram Stars (Username)'],
   'telegram-premium-username': ['Telegram Premium (Username)'],

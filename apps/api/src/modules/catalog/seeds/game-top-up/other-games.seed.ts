@@ -92,16 +92,21 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
   {
     categorySlug: 'arena-breakout-infinite',
     slug: 'arena-breakout-infinite-uid',
-    name: 'Arena Breakout (UID)',
+    name: 'Arena Breakout Infinite (UID)',
     fallbackEmoji: '♾️',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
       { key: 'player_id', label: 'Player ID', type: InputFieldType.TEXT, required: true, isSensitive: false, stepOrder: 1 },
     ],
+    syncPackages: true,
     packages: [
-      { name: '100 Bonds (PC)', price: '1.6000', costPrice: '1.4500' },
-      { name: '500 Bonds (PC)', price: '7.5000', costPrice: '6.9000' },
+      { name: '100 Bonds', price: '0.9600', costPrice: '0.8800' },
+      { name: '500 Bonds', price: '4.8000', costPrice: '4.4200' },
+      { name: '1000 Bonds', price: '9.6000', costPrice: '8.8300' },
+      { name: '2500 Bonds', price: '23.9500', costPrice: '22.0300' },
+      { name: '5000 Bonds', price: '47.8000', costPrice: '43.9800' },
+      { name: '10000 Bonds', price: '95.8000', costPrice: '88.1400' },
     ],
   },
   {
@@ -114,7 +119,11 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'player_id', label: 'Player ID', type: InputFieldType.TEXT, required: true, isSensitive: false, stepOrder: 1 },
     ],
-    packages: [{ name: 'Elite Subscription (30 Days)', price: '5.5000', costPrice: '4.9500' }],
+    syncPackages: true,
+    packages: [
+      { name: 'Premium Battle Pass Activation Card', price: '14.6000', costPrice: '13.4300' },
+      { name: 'Advanced Battle Pass Activation Card', price: '4.9000', costPrice: '4.5100' },
+    ],
   },
 
   // Honor of Kings Variants
@@ -128,9 +137,20 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'player_id', label: 'Honor of Kings UID', type: InputFieldType.NUMBER, required: true, isSensitive: false, stepOrder: 1 },
     ],
+    syncPackages: true,
     packages: [
-      { name: '80 Tokens', price: '1.0500', costPrice: '0.9400' },
-      { name: '400 Tokens', price: '4.9500', costPrice: '4.5500' },
+      { name: '9 Tokens', price: '0.0900', costPrice: '0.0830' },
+      { name: '18 Tokens', price: '0.1800', costPrice: '0.1660' },
+      { name: '26 Tokens', price: '0.2800', costPrice: '0.2580' },
+      { name: '90 Tokens', price: '0.8500', costPrice: '0.7800' },
+      { name: '288 Tokens', price: '2.7000', costPrice: '2.4800' },
+      { name: '450 Tokens', price: '4.3000', costPrice: '3.9600' },
+      { name: '672 Tokens', price: '6.0000', costPrice: '5.5200' },
+      { name: '960 Tokens', price: '8.5000', costPrice: '7.8200' },
+      { name: '1440 Tokens', price: '13.0000', costPrice: '11.9600' },
+      { name: '2880 Tokens', price: '26.0000', costPrice: '23.9200' },
+      { name: '4800 Tokens', price: '43.0000', costPrice: '39.5600' },
+      { name: '9600 Tokens', price: '88.0000', costPrice: '80.9600' },
     ],
   },
   {
@@ -143,9 +163,10 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'player_id', label: 'Honor of Kings UID', type: InputFieldType.NUMBER, required: true, isSensitive: false, stepOrder: 1 },
     ],
+    syncPackages: true,
     packages: [
-      { name: 'Weekly Card', price: '1.1000', costPrice: '0.9800' },
-      { name: 'Weekly Card Plus', price: '3.2000', costPrice: '2.9000' },
+      { name: 'Weekly Card', price: '0.9000', costPrice: '0.8300' },
+      { name: 'Weekly Card Plus', price: '2.8000', costPrice: '2.5800' },
     ],
   },
   {
@@ -153,15 +174,14 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'honor-of-kings-player',
     name: 'Honor of Kings (Player)',
     fallbackEmoji: '🎮',
+    description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
       { key: 'player_id', label: 'Honor of Kings Player ID', type: InputFieldType.TEXT, required: true, isSensitive: false, stepOrder: 1 },
     ],
-    packages: [
-      { name: '80 Tokens (Player)', price: '1.1000', costPrice: '0.9800' },
-      { name: '400 Tokens (Player)', price: '5.1000', costPrice: '4.6500' },
-    ],
+    syncPackages: true,
+    packages: [],
   },
 
   // Telegram Items Variants
@@ -175,9 +195,17 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'telegram_username', label: 'Telegram @Username', type: InputFieldType.TEXT, required: true, placeholder: '@username', isSensitive: false, stepOrder: 1 },
     ],
+    syncPackages: true,
     packages: [
-      { name: '100 Stars', price: '2.1000', costPrice: '1.9000' },
-      { name: '500 Stars', price: '9.9000', costPrice: '9.1000' },
+      { name: '100 Stars', price: '1.9000', costPrice: '1.7500' },
+      { name: '250 Stars', price: '4.5000', costPrice: '4.1400' },
+      { name: '500 Stars', price: '8.5000', costPrice: '7.8200' },
+      { name: '750 Stars', price: '13.0000', costPrice: '11.9600' },
+      { name: '1000 Stars', price: '17.0000', costPrice: '15.6400' },
+      { name: '1500 Stars', price: '25.0000', costPrice: '23.0000' },
+      { name: '2500 Stars', price: '42.0000', costPrice: '38.6400' },
+      { name: '10000 Stars', price: '160.0000', costPrice: '147.2000' },
+      { name: '50000 Stars', price: '780.0000', costPrice: '717.6000' },
     ],
   },
   {
@@ -190,10 +218,11 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'telegram_username', label: 'Telegram @Username', type: InputFieldType.TEXT, required: true, placeholder: '@username', isSensitive: false, stepOrder: 1 },
     ],
+    syncPackages: true,
     packages: [
-      { name: 'Telegram Premium (3 Months)', price: '12.5000', costPrice: '11.4000' },
-      { name: 'Telegram Premium (6 Months)', price: '18.5000', costPrice: '16.9000' },
-      { name: 'Telegram Premium (12 Months)', price: '31.5000', costPrice: '28.9000' },
+      { name: '3 Months', price: '13.0000', costPrice: '11.9600' },
+      { name: '6 Months', price: '17.0000', costPrice: '15.6400' },
+      { name: '12 Months', price: '30.0000', costPrice: '27.6000' },
     ],
   },
   {
@@ -201,15 +230,14 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'telegram-gifts',
     name: 'Telegram Gifts',
     fallbackEmoji: '🎁',
+    description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
       { key: 'telegram_username', label: 'Recipient Telegram @Username', type: InputFieldType.TEXT, required: true, placeholder: '@username', isSensitive: false, stepOrder: 1 },
     ],
-    packages: [
-      { name: 'Telegram Gift (50 Stars)', price: '1.2500', costPrice: '1.1000' },
-      { name: 'Telegram Gift (100 Stars)', price: '2.3000', costPrice: '2.0500' },
-    ],
+    syncPackages: true,
+    packages: [],
   },
 
   // 8 Ball Pool Variants
@@ -223,9 +251,12 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'unique_id', label: '8 Ball Pool Unique ID', type: InputFieldType.TEXT, required: true, isSensitive: false, stepOrder: 1 },
     ],
+    syncPackages: true,
     packages: [
-      { name: '50 Cash', price: '2.2000', costPrice: '1.9500' },
-      { name: '160 Cash', price: '5.5000', costPrice: '4.9500' },
+      { name: '20 Cash', price: '1.5000', costPrice: '1.3800' },
+      { name: '50 Cash', price: '3.9000', costPrice: '3.5900' },
+      { name: '110 Cash', price: '7.7000', costPrice: '7.0800' },
+      { name: '250 Cash', price: '15.5000', costPrice: '14.2600' },
     ],
   },
   {
@@ -238,45 +269,51 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'unique_id', label: '8 Ball Pool Unique ID', type: InputFieldType.TEXT, required: true, isSensitive: false, stepOrder: 1 },
     ],
+    syncPackages: true,
     packages: [
-      { name: '100K Coins', price: '1.5000', costPrice: '1.3000' },
-      { name: '1M Coins', price: '6.5000', costPrice: '5.8000' },
+      { name: '20,000 Coins', price: '1.6000', costPrice: '1.4700' },
+      { name: '52,000 Coins', price: '3.9000', costPrice: '3.5900' },
+      { name: '112,000 Coins', price: '7.6000', costPrice: '6.9900' },
+      { name: '256,000 Coins', price: '15.5000', costPrice: '14.2600' },
     ],
   },
 
-  // Genshin Impact Variants
+  // Genshin Impact Variants (Coming Soon)
   {
     categorySlug: 'genshin-impact',
     slug: 'genshin-impact-uid',
     name: 'Genesis Crystals',
     fallbackEmoji: '✨',
+    description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: GENSHIN_SCHEMA,
-    packages: [
-      { name: '60 Genesis Crystals', price: '0.9900', costPrice: '0.8800' },
-      { name: '300+30 Genesis Crystals', price: '4.7000', costPrice: '4.2500' },
-    ],
+    syncPackages: true,
+    packages: [],
   },
   {
     categorySlug: 'genshin-impact',
     slug: 'genshin-impact-chronal-nexus',
     name: 'Chronal Nexus',
     fallbackEmoji: '🌀',
+    description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: GENSHIN_SCHEMA,
-    packages: [{ name: 'Chronal Nexus Pack', price: '4.9000', costPrice: '4.4500' }],
+    syncPackages: true,
+    packages: [],
   },
   {
     categorySlug: 'genshin-impact',
     slug: 'genshin-impact-subscription',
     name: 'Genshin Impact Subscription',
     fallbackEmoji: '🌙',
+    description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: GENSHIN_SCHEMA,
-    packages: [{ name: 'Blessing of the Welkin Moon', price: '4.6000', costPrice: '4.1500' }],
+    syncPackages: true,
+    packages: [],
   },
 ];
 
@@ -291,9 +328,18 @@ export const WHITEOUT_SURVIVAL_PRODUCTS: SeedProductDef[] = [
     inputSchema: [
       { key: 'player_id', label: 'Whiteout Survival Player ID', type: InputFieldType.NUMBER, required: true, isSensitive: false, stepOrder: 1 },
     ],
+    syncPackages: true,
     packages: [
-      { name: '499 Frost Stars', price: '4.9500', costPrice: '4.5000' },
-      { name: '999 Frost Stars', price: '9.8500', costPrice: '9.0000' },
+      { name: '99 Frost Stars', price: '1.1000', costPrice: '1.0100' },
+      { name: '299 Frost Stars', price: '3.1800', costPrice: '2.9300' },
+      { name: '499 Frost Stars', price: '5.6000', costPrice: '5.1500' },
+      { name: '999 Frost Stars', price: '10.8000', costPrice: '9.9400' },
+      { name: '1999 Frost Stars', price: '21.2000', costPrice: '19.5000' },
+      { name: '4999 Frost Stars', price: '52.5000', costPrice: '48.3000' },
+      { name: '7499 Frost Stars', price: '79.0000', costPrice: '72.6800' },
+      { name: '9999 Frost Stars', price: '107.0000', costPrice: '98.4400' },
+      { name: '18495 Frost Stars', price: '205.0000', costPrice: '188.6000' },
+      { name: '29999 Frost Stars', price: '320.0000', costPrice: '294.4000' },
     ],
   },
 ];
