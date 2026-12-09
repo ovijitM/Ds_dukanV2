@@ -209,9 +209,14 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    syncPackages: true,
     packages: [
-      { name: '700 TikTok Coins', price: '7.8000', costPrice: '7.1000' },
-      { name: '1,400 TikTok Coins', price: '15.2000', costPrice: '13.9000' },
+      { name: '3500 Coins', price: '36.5000', costPrice: '33.5800' },
+      { name: '5000 Coins', price: '52.0000', costPrice: '47.8400' },
+      { name: '7000 Coins', price: '71.0000', costPrice: '65.3200' },
+      { name: '10000 Coins', price: '103.0000', costPrice: '94.7600' },
+      { name: '14000 Coins', price: '142.0000', costPrice: '130.6400' },
+      { name: '49000 Coins', price: '497.0000', costPrice: '457.2400' },
     ],
   },
 ];

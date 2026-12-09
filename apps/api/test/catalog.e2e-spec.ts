@@ -517,6 +517,7 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['yalla-ludo-login-huawei', 0],
       ['call-of-duty-mobile', 12],
       ['call-of-duty-cp-ios', 12],
+      ['tiktok-coins-login-visa', 6],
     ];
     for (const [slug, expectedPkgCount] of expectedPackageCounts) {
       const prod = prodBySlug.get(slug);
