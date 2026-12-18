@@ -81,7 +81,11 @@ export function OrderBotModal({ open, onOpenChange, editing, onSaved }: OrderBot
       return;
     }
 
-    const payload = { name: name.trim(), token: token.trim() };
+    const trimmedName = name.trim();
+    const payload = {
+      ...(trimmedName ? { name: trimmedName } : {}),
+      token: token.trim(),
+    };
     const parsed = createOrderBotSchema.safeParse(payload);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -91,11 +95,11 @@ export function OrderBotModal({ open, onOpenChange, editing, onSaved }: OrderBot
 
     setBusy(true);
     try {
-      await apiFetch<OrderBotSafeView>('/order-bots', {
+      const created = await apiFetch<OrderBotSafeView>('/order-bots', {
         method: 'POST',
         body: JSON.stringify(parsed.data as CreateOrderBotDto),
       });
-      onSaved(`Order Bot "${payload.name}" connected.`);
+      onSaved(`Order Bot "${created.name}" (@${created.botUsername}) connected.`);
       onOpenChange(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to add Order Bot');
@@ -122,19 +126,6 @@ export function OrderBotModal({ open, onOpenChange, editing, onSaved }: OrderBot
           </div>
         )}
 
-        <div>
-          <label htmlFor="order-bot-name" className="mb-1 block text-xs font-medium text-ink">
-            Bot display name
-          </label>
-          <Input
-            id="order-bot-name"
-            placeholder="e.g. PUBG Manual Bot"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
-        </div>
-
         {!editing && (
           <div>
             <label htmlFor="order-bot-token" className="mb-1 block text-xs font-medium text-ink">
@@ -151,6 +142,20 @@ export function OrderBotModal({ open, onOpenChange, editing, onSaved }: OrderBot
             />
           </div>
         )}
+
+        <div>
+          <label htmlFor="order-bot-name" className="mb-1 block text-xs font-medium text-ink">
+            {editing ? 'Bot display name' : 'Bot display name (optional — auto-detected from Telegram)'}
+          </label>
+          <Input
+            id="order-bot-name"
+            autoComplete="off"
+            placeholder={editing ? 'e.g. PUBG Manual Bot' : 'Leave blank to auto-detect from Telegram'}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required={Boolean(editing)}
+          />
+        </div>
 
         {editing && (
           <>

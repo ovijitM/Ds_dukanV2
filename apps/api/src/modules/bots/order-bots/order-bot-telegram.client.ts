@@ -18,7 +18,7 @@ export class OrderBotTelegramClient implements IOrderBotTelegramClient {
   async getMe(token: string): Promise<TelegramBotIdentity> {
     const me = await this.createApi(token).getMe();
     if (!me.username) throw new Error('Telegram bot must have a username');
-    return { id: me.id, username: me.username };
+    return { id: me.id, username: me.username, firstName: me.first_name };
   }
 
   async setWebhook(token: string, url: string, secretToken: string): Promise<void> {

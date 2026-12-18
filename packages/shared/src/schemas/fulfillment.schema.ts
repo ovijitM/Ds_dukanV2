@@ -17,7 +17,7 @@ export const telegramChatIdSchema = z
   .regex(/^-?\d{5,20}$/, 'Invalid Telegram chat id');
 
 export const createOrderBotSchema = z.object({
-  name: trimmedString(1, 80),
+  name: z.string().trim().max(80).optional(),
   token: telegramBotTokenSchema,
 });
 export type CreateOrderBotDto = z.infer<typeof createOrderBotSchema>;

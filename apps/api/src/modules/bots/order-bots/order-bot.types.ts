@@ -6,6 +6,7 @@ export const ORDER_BOTS_PUBSUB_CHANNEL = 'ORDER_BOTS_PUBSUB_CHANNEL';
 export interface TelegramBotIdentity {
   id: number;
   username: string;
+  firstName?: string;
 }
 
 export interface IOrderBotTelegramClient {

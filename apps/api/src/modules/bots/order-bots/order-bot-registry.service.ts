@@ -107,11 +107,12 @@ export class OrderBotRegistryService implements OnModuleInit, OnModuleDestroy {
 
   async createBot(dto: CreateOrderBotDto, actor: AuthenticatedStaff): Promise<OrderBotSafeView> {
     const identity = await this.telegram.getMe(dto.token);
+    const displayName = dto.name?.trim() || identity.firstName?.trim() || identity.username;
     const webhookSecret = randomBytes(32).toString('hex');
     let created: OrderBotDocument;
     try {
       created = await this.botModel.create({
-        name: dto.name.trim(),
+        name: displayName,
         botTelegramId: String(identity.id),
         botUsername: identity.username,
         tokenEncrypted: this.aesGcmService.encrypt(dto.token),
