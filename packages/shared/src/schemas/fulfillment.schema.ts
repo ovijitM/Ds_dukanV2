@@ -45,7 +45,9 @@ export const createFulfillmentGroupSchema = z.object({
 });
 export type CreateFulfillmentGroupDto = z.infer<typeof createFulfillmentGroupSchema>;
 
-export const updateFulfillmentGroupSchema = createFulfillmentGroupSchema.partial();
+export const updateFulfillmentGroupSchema = createFulfillmentGroupSchema.partial().extend({
+  orderBotId: objectIdSchema.nullable().optional(),
+});
 export type UpdateFulfillmentGroupDto = z.infer<typeof updateFulfillmentGroupSchema>;
 
 export const forceReassignOrderSchema = z.object({

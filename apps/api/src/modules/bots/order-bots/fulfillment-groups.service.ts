@@ -17,17 +17,25 @@ import { Product, ProductDocument } from '../../catalog/schemas/product.schema';
 import { escapeHtml } from '../../notifications/telegram-html.util';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { StaffUser, StaffUserDocument } from '../../staff/schemas/staff-user.schema';
-import { matchGroupRoutingRule, normalizeGroupTitle } from './group-routing-rules';
+import {
+  DEFAULT_GROUP_ROUTING_RULES,
+  matchGroupRoutingRule,
+  normalizeGroupTitle,
+} from './group-routing-rules';
 import { OrderBotRegistryService } from './order-bot-registry.service';
 import { FulfillmentGroup, FulfillmentGroupDocument } from './schemas/fulfillment-group.schema';
 import { OrderBot, OrderBotDocument } from './schemas/order-bot.schema';
 
+const PENDING_CHAT_PREFIX = 'pending:';
+
 export interface FulfillmentGroupView {
   id: string;
   name: string;
-  orderBotId: string;
+  presetKey: string | null;
+  orderBotId: string | null;
   orderBotName: string | null;
   telegramChatId: string;
+  isTelegramBound: boolean;
   messageThreadId: number | null;
   assignedCategoryIds: string[];
   assignedProductIds: string[];
@@ -52,10 +60,14 @@ export class FulfillmentGroupsService {
 
   async listGroups(): Promise<FulfillmentGroupView[]> {
     const groups = await this.groupModel.find().sort({ name: 1 }).exec();
-    const botIds = [...new Set(groups.map((group) => group.orderBotId.toString()))];
+    const botIds = [
+      ...new Set(groups.map((group) => group.orderBotId?.toString()).filter((id): id is string => Boolean(id))),
+    ];
     const groupIds = groups.map((group) => group._id);
     const [bots, boundProducts] = await Promise.all([
-      this.botModel.find({ _id: { $in: botIds } }).select('_id name').lean(),
+      botIds.length > 0
+        ? this.botModel.find({ _id: { $in: botIds } }).select('_id name').lean()
+        : Promise.resolve([]),
       groupIds.length > 0
         ? this.productModel
             .find({ fulfillmentGroupId: { $in: groupIds } })
@@ -75,7 +87,7 @@ export class FulfillmentGroupsService {
     return groups.map((group) =>
       this.toView(
         group,
-        names.get(group.orderBotId.toString()) ?? null,
+        group.orderBotId ? (names.get(group.orderBotId.toString()) ?? null) : null,
         productsByGroup.get(group._id.toString()) ?? [],
       ),
     );
@@ -85,7 +97,7 @@ export class FulfillmentGroupsService {
     const doc = await this.groupModel.findById(id).exec();
     if (!doc) throw new NotFoundException('Fulfillment Group not found');
     const [bot, boundProducts] = await Promise.all([
-      this.botModel.findById(doc.orderBotId).select('name').lean(),
+      doc.orderBotId ? this.botModel.findById(doc.orderBotId).select('name').lean() : Promise.resolve(null),
       this.productModel.find({ fulfillmentGroupId: doc._id }).select('_id').lean(),
     ]);
     return this.toView(
@@ -93,6 +105,87 @@ export class FulfillmentGroupsService {
       bot?.name ?? null,
       boundProducts.map((p) => p._id.toString()),
     );
+  }
+
+  async seedDefaultGroups(actor: AuditActorMeta): Promise<{
+    created: number;
+    existing: number;
+    total: number;
+  }> {
+    let created = 0;
+    let existing = 0;
+
+    for (const rule of DEFAULT_GROUP_ROUTING_RULES) {
+      let targetCatId: Types.ObjectId | null = null;
+      let targetProdId: Types.ObjectId | null = null;
+      let existingGroupId: Types.ObjectId | null = null;
+
+      if (rule.targetKind === 'product') {
+        const prod = await this.productModel
+          .findOne({ slug: rule.targetSlug })
+          .select('_id fulfillmentGroupId')
+          .lean()
+          .exec();
+        if (!prod) continue;
+        targetProdId = prod._id;
+        existingGroupId = prod.fulfillmentGroupId ?? null;
+      } else {
+        const cat = await this.categoryModel
+          .findOne({ slug: rule.targetSlug })
+          .select('_id defaultFulfillmentGroupId')
+          .lean()
+          .exec();
+        if (!cat) continue;
+        targetCatId = cat._id;
+        existingGroupId = cat.defaultFulfillmentGroupId ?? null;
+      }
+
+      const byPreset = await this.groupModel.findOne({ presetKey: rule.targetSlug }).exec();
+      const existingGroup =
+        byPreset ??
+        (existingGroupId ? await this.groupModel.findById(existingGroupId).exec() : null) ??
+        (targetCatId ? await this.groupModel.findOne({ assignedCategoryIds: targetCatId }).exec() : null);
+
+      if (existingGroup) {
+        if (!existingGroup.presetKey) {
+          existingGroup.presetKey = rule.targetSlug;
+          await existingGroup.save();
+        }
+        existing += 1;
+        continue;
+      }
+
+      const group = await this.groupModel.create({
+        name: rule.displayName,
+        presetKey: rule.targetSlug,
+        orderBotId: null,
+        telegramChatId: `${PENDING_CHAT_PREFIX}${rule.targetSlug}`,
+        messageThreadId: null,
+        assignedCategoryIds: targetCatId ? [targetCatId] : [],
+        isActive: false,
+      });
+
+      if (targetCatId) {
+        await this.categoryModel
+          .updateOne({ _id: targetCatId }, { $set: { defaultFulfillmentGroupId: group._id } })
+          .exec();
+      } else if (targetProdId) {
+        await this.productModel
+          .updateOne({ _id: targetProdId }, { $set: { fulfillmentGroupId: group._id } })
+          .exec();
+      }
+      created += 1;
+    }
+
+    const result = { created, existing, total: created + existing };
+    await this.auditService.record({
+      ...actor,
+      action: 'FULFILLMENT_GROUPS_SEEDED',
+      module: 'fulfillment_groups',
+      targetId: 'default-21-groups',
+      afterSnapshot: result,
+    });
+    return result;
   }
 
   async createGroup(dto: CreateFulfillmentGroupDto, actor: AuditActorMeta): Promise<FulfillmentGroupView> {
@@ -144,20 +237,33 @@ export class FulfillmentGroupsService {
     const group = await this.groupModel.findById(id).exec();
     if (!group) throw new NotFoundException('Fulfillment Group not found');
     const before = await this.getGroupById(id);
-    const orderBotId = dto.orderBotId ?? group.orderBotId.toString();
+    const nextOrderBotId =
+      dto.orderBotId !== undefined ? dto.orderBotId : (group.orderBotId?.toString() ?? null);
+    const nextChatId = dto.telegramChatId ?? group.telegramChatId;
+    const isPendingBind = nextChatId.startsWith(PENDING_CHAT_PREFIX);
+    const nextIsActive =
+      dto.isActive !== undefined ? dto.isActive : (isPendingBind || !nextOrderBotId ? false : group.isActive);
+    if (nextIsActive && isPendingBind) {
+      throw new BadRequestException('Bind this group in Telegram (/bind) before activating it');
+    }
+    if (nextIsActive && !nextOrderBotId) {
+      throw new BadRequestException('Assign an Order Bot before activating this group');
+    }
     const categoryIds = [
       ...new Set(dto.assignedCategoryIds ?? group.assignedCategoryIds.map((value) => value.toString())),
     ];
     const productIds = dto.assignedProductIds !== undefined ? [...new Set(dto.assignedProductIds)] : undefined;
-    await this.validateBindings(orderBotId, categoryIds, productIds ?? [], dto.isActive ?? group.isActive);
+    await this.validateBindings(nextOrderBotId, categoryIds, productIds ?? [], nextIsActive);
     if (dto.name !== undefined) group.name = dto.name.trim();
-    if (dto.orderBotId !== undefined) group.orderBotId = new Types.ObjectId(dto.orderBotId);
+    if (dto.orderBotId !== undefined) {
+      group.orderBotId = dto.orderBotId ? new Types.ObjectId(dto.orderBotId) : null;
+    }
     if (dto.telegramChatId !== undefined) group.telegramChatId = dto.telegramChatId;
     if (dto.messageThreadId !== undefined) group.messageThreadId = dto.messageThreadId;
     if (dto.assignedCategoryIds !== undefined) {
       group.assignedCategoryIds = categoryIds.map((value) => new Types.ObjectId(value));
     }
-    if (dto.isActive !== undefined) group.isActive = dto.isActive;
+    group.isActive = nextIsActive;
     try {
       await group.save();
     } catch (error) {
@@ -200,6 +306,9 @@ export class FulfillmentGroupsService {
   async testGroupPost(id: string, actor: AuditActorMeta): Promise<{ sent: true }> {
     const group = await this.groupModel.findById(id).exec();
     if (!group) throw new NotFoundException('Fulfillment Group not found');
+    if (!group.orderBotId || group.telegramChatId.startsWith(PENDING_CHAT_PREFIX)) {
+      throw new BadRequestException('Assign an Order Bot and bind this group in Telegram (/bind) first');
+    }
     await this.registry.sendTestMessage(
       group.orderBotId.toString(), group.telegramChatId,
       '<b>Order Bot connection test</b>\nThis fulfillment group is ready.', group.messageThreadId,
@@ -237,7 +346,9 @@ export class FulfillmentGroupsService {
       const activeGroups = await this.groupModel.find({ isActive: true }).limit(2).exec();
       if (activeGroups.length === 1) group = activeGroups[0];
     }
-    if (!group) throw new BadRequestException('No active Fulfillment Group is configured for this product');
+    if (!group || !group.orderBotId || group.telegramChatId.startsWith(PENDING_CHAT_PREFIX)) {
+      throw new BadRequestException('No active Fulfillment Group is configured for this product');
+    }
     const bot = await this.botModel.findOne({ _id: group.orderBotId, status: 'ACTIVE' }).exec();
     if (!bot) throw new BadRequestException('The assigned Order Bot is not active');
     return { group, bot };
@@ -278,6 +389,61 @@ export class FulfillmentGroupsService {
         : { ok: false };
     }
 
+    const threadId = params.messageThreadId ?? null;
+
+    // Priority 1: If this Order Bot was already assigned to a pending preset group in Admin (1 group = 1 bot), bind it directly!
+    if (!params.explicitSlug) {
+      const preAssignedPending = await this.groupModel
+        .find({ orderBotId: bot._id, telegramChatId: new RegExp(`^${PENDING_CHAT_PREFIX}`) })
+        .exec();
+      if (preAssignedPending.length === 1) {
+        const slot = preAssignedPending[0]!;
+        slot.telegramChatId = params.telegramChatId;
+        slot.messageThreadId = threadId;
+        slot.isActive = true;
+        try {
+          await slot.save();
+        } catch (error) {
+          if (this.isDuplicateKey(error)) {
+            return {
+              ok: false,
+              html: 'This Telegram group/topic is already bound to another Fulfillment Group.',
+            };
+          }
+          throw error;
+        }
+        await this.auditService.record({
+          staffId: staff._id.toString(),
+          staffEmail: staff.email,
+          action: 'FULFILLMENT_GROUP_AUTO_BOUND',
+          module: 'fulfillment_groups',
+          targetId: slot.id,
+          afterSnapshot: {
+            groupId: slot.id,
+            name: slot.name,
+            presetKey: slot.presetKey,
+            orderBotId: bot.id,
+            botUsername: bot.botUsername,
+            telegramChatId: slot.telegramChatId,
+            messageThreadId: slot.messageThreadId,
+            trigger: params.trigger,
+            matchedBy: 'preassigned_bot',
+          },
+        });
+        const topicLine = threadId ? `\nTopic ID: <code>${threadId}</code>` : '';
+        return {
+          ok: true,
+          html: [
+            '<b>Fulfillment Group Connected</b>',
+            `Group: <b>${escapeHtml(slot.name)}</b>`,
+            `Chat ID: <code>${escapeHtml(slot.telegramChatId)}</code>${topicLine}`,
+            `Order Bot: <b>@${escapeHtml(bot.botUsername)}</b>`,
+            'Status: <b>ACTIVE</b> (matched via pre-assigned Order Bot)',
+          ].join('\n'),
+        };
+      }
+    }
+
     const resolved = await this.resolveBindingTarget(params.chatTitle, params.explicitSlug ?? null);
     if (!resolved) {
       const topicLine = params.messageThreadId ? `\nTopic ID: <code>${params.messageThreadId}</code>` : '';
@@ -288,21 +454,23 @@ export class FulfillmentGroupsService {
           `Group: <b>${escapeHtml(params.chatTitle || 'Untitled')}</b>`,
           `Chat ID: <code>${escapeHtml(params.telegramChatId)}</code>${topicLine}`,
           '',
-          'Run <code>/bind &lt;category-or-product-slug&gt;</code> (for example: <code>/bind mobile-legends</code> or <code>/bind pubg-cn-web</code>) to bind this group.',
+          'Assign this Order Bot to a group in Admin Panel, or run <code>/bind &lt;category-or-product-slug&gt;</code> (for example: <code>/bind mobile-legends</code> or <code>/bind pubg-cn-web</code>).',
         ].join('\n'),
       };
     }
 
-    const threadId = params.messageThreadId ?? null;
     const displayName = resolved.displayName || params.chatTitle.trim() || resolved.targetName;
 
-    let group = await this.groupModel
-      .findOne({ telegramChatId: params.telegramChatId, messageThreadId: threadId })
-      .exec();
+    let group =
+      (await this.groupModel
+        .findOne({ telegramChatId: params.telegramChatId, messageThreadId: threadId })
+        .exec()) ??
+      (await this.groupModel.findOne({ presetKey: resolved.targetSlug }).exec());
 
     if (!group) {
       group = await this.groupModel.create({
         name: displayName,
+        presetKey: resolved.targetSlug,
         orderBotId: bot._id,
         telegramChatId: params.telegramChatId,
         messageThreadId: threadId,
@@ -311,7 +479,10 @@ export class FulfillmentGroupsService {
       });
     } else {
       group.name = displayName;
+      group.presetKey = group.presetKey ?? resolved.targetSlug;
       group.orderBotId = bot._id;
+      group.telegramChatId = params.telegramChatId;
+      group.messageThreadId = threadId;
       group.isActive = true;
       if (
         resolved.kind === 'category' &&
@@ -495,14 +666,20 @@ export class FulfillmentGroupsService {
   }
 
   private async validateBindings(
-    botId: string,
+    botId: string | null,
     categoryIds: string[],
     productIds: string[],
     isActive: boolean,
   ): Promise<void> {
-    const bot = await this.botModel.findById(botId).exec();
-    if (!bot) throw new BadRequestException('Order Bot does not exist');
-    if (isActive && bot.status !== 'ACTIVE') throw new BadRequestException('An active group requires an active Order Bot');
+    if (botId) {
+      const bot = await this.botModel.findById(botId).exec();
+      if (!bot) throw new BadRequestException('Order Bot does not exist');
+      if (isActive && bot.status !== 'ACTIVE') {
+        throw new BadRequestException('An active group requires an active Order Bot');
+      }
+    } else if (isActive) {
+      throw new BadRequestException('An active group requires an active Order Bot');
+    }
     if (categoryIds.length) {
       const count = await this.categoryModel.countDocuments({ _id: { $in: categoryIds } });
       if (count !== new Set(categoryIds).size) throw new BadRequestException('One or more categories do not exist');
@@ -521,9 +698,11 @@ export class FulfillmentGroupsService {
     return {
       id: doc.id,
       name: doc.name,
-      orderBotId: doc.orderBotId.toString(),
+      presetKey: doc.presetKey ?? null,
+      orderBotId: doc.orderBotId ? doc.orderBotId.toString() : null,
       orderBotName: botName,
       telegramChatId: doc.telegramChatId,
+      isTelegramBound: !doc.telegramChatId.startsWith(PENDING_CHAT_PREFIX),
       messageThreadId: doc.messageThreadId,
       assignedCategoryIds: doc.assignedCategoryIds.map((id) => id.toString()),
       assignedProductIds,

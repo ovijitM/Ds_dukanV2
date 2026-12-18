@@ -6,8 +6,11 @@ export class FulfillmentGroup {
   @Prop({ type: String, required: true, trim: true })
   name!: string;
 
-  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'OrderBot', required: true })
-  orderBotId!: Types.ObjectId;
+  @Prop({ type: String, default: null, trim: true })
+  presetKey!: string | null;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'OrderBot', default: null })
+  orderBotId!: Types.ObjectId | null;
 
   @Prop({ type: String, required: true, trim: true })
   telegramChatId!: string;

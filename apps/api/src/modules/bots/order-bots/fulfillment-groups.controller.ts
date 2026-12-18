@@ -33,6 +33,16 @@ export class FulfillmentGroupsController {
     return this.groups.createGroup(dto, this.toActor(staff));
   }
 
+  @Post('seed-defaults')
+  @RequirePermissions(Permission.FULFILLMENT_GROUPS_MANAGE)
+  seedDefaults(@CurrentStaff() staff: AuthenticatedStaff): Promise<{
+    created: number;
+    existing: number;
+    total: number;
+  }> {
+    return this.groups.seedDefaultGroups(this.toActor(staff));
+  }
+
   @Patch(':id')
   @RequirePermissions(Permission.FULFILLMENT_GROUPS_MANAGE)
   update(

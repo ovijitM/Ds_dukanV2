@@ -113,6 +113,18 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
           headers: { 'content-type': 'application/json' },
         });
       }
+      if (url.includes('/fulfillment-groups/seed-defaults') && init?.method === 'POST') {
+        return new Response(JSON.stringify({ created: 20, existing: 1, total: 21 }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes(`/fulfillment-groups/${GROUP_ID}`) && init?.method === 'PATCH') {
+        return new Response(JSON.stringify(mockGroup), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
       if (url.includes(`/fulfillment-groups/${GROUP_ID}/test-post`) && init?.method === 'POST') {
         return new Response(JSON.stringify({ sent: true }), {
           status: 200,
@@ -226,6 +238,22 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
     fireEvent.change(screen.getByLabelText('Search routing targets'), { target: { value: 'PUBG CN' } });
     expect(screen.getByText('Variants (1)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+
+    // Load 21 Default Groups in 1 click
+    fireEvent.click(screen.getByRole('button', { name: /Load 21 Default Groups/i }));
+    await screen.findByText(/Loaded 21 default groups/i);
+
+    // Inline Assign Order Bot dropdown
+    fireEvent.change(screen.getByLabelText(/Assign Order Bot for PUBG Manual Desk/i), {
+      target: { value: BOT_ID },
+    });
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(
+          ([u, i]) => String(u).includes(`/fulfillment-groups/${GROUP_ID}`) && i?.method === 'PATCH',
+        ),
+      ).toBe(true);
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /Test Post/i }));
     await screen.findByText(/Test message sent/i);

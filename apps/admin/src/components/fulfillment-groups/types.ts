@@ -16,9 +16,11 @@ export interface OrderBotSafeView {
 export interface FulfillmentGroupView {
   id: string;
   name: string;
-  orderBotId: string;
+  presetKey?: string | null;
+  orderBotId: string | null;
   orderBotName: string | null;
   telegramChatId: string;
+  isTelegramBound?: boolean;
   messageThreadId: number | null;
   assignedCategoryIds: string[];
   assignedProductIds?: string[];

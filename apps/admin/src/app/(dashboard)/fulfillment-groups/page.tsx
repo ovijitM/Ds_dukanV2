@@ -27,6 +27,7 @@ import { AccessDenied } from '@/components/ui/access-denied';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Select } from '@/components/ui/select';
 import { ApiError, apiFetch } from '@/lib/api-client';
 import { usePermissions } from '@/lib/auth-context';
 import { cn } from '@/lib/cn';
@@ -166,6 +167,51 @@ export default function FulfillmentGroupsPage() {
       setNotice({
         kind: 'error',
         text: err instanceof ApiError ? err.message : 'Test post failed. Verify bot group admin access.',
+      }),
+  });
+
+  const seedDefaultsMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<{ created: number; existing: number; total: number }>(
+        '/fulfillment-groups/seed-defaults',
+        { method: 'POST' },
+      ),
+    onSuccess: (res) => {
+      setNotice({
+        kind: 'ok',
+        text: `Loaded ${res.total} default groups (${res.created} created, ${res.existing} already existed). Assign an Order Bot to each group, then add the bot or send /bind in Telegram.`,
+      });
+      refreshAll();
+    },
+    onError: (err) =>
+      setNotice({
+        kind: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to load default fulfillment groups.',
+      }),
+  });
+
+  const assignBotMutation = useMutation({
+    mutationFn: ({ groupId, orderBotId }: { groupId: string; orderBotId: string | null }) =>
+      apiFetch<FulfillmentGroupView>(`/fulfillment-groups/${groupId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ orderBotId }),
+      }),
+    onSuccess: (updated) => {
+      const bound = updated.isTelegramBound ?? !updated.telegramChatId.startsWith('pending:');
+      setNotice({
+        kind: 'ok',
+        text: updated.orderBotName
+          ? bound
+            ? `"${updated.name}" is now assigned to ${updated.orderBotName}.`
+            : `"${updated.name}" assigned to ${updated.orderBotName}. Add that bot to the Telegram group (or send /bind) to activate.`
+          : `Unassigned Order Bot from "${updated.name}".`,
+      });
+      refreshAll();
+    },
+    onError: (err) =>
+      setNotice({
+        kind: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to assign Order Bot.',
       }),
   });
 
@@ -374,21 +420,32 @@ export default function FulfillmentGroupsPage() {
             <div>
               <h2 className="text-sm font-semibold text-ink">Fulfillment Groups</h2>
               <p className="mt-0.5 text-xs text-muted">
-                Manual orders route by Product override, Category default, then assigned categories.
+                1) Load your 21 default groups · 2) Assign an Order Bot below · 3) Add that bot to the Telegram group or send /bind.
               </p>
             </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={seedDefaultsMutation.isPending}
+              onClick={() => seedDefaultsMutation.mutate()}
+            >
+              <Workflow className="h-3.5 w-3.5" />
+              {seedDefaultsMutation.isPending ? 'Loading...' : 'Load 21 Default Groups'}
+            </Button>
           </div>
 
           {groupsQuery.isLoading ? (
             <p className="text-sm text-muted">Loading fulfillment groups...</p>
           ) : groups.length === 0 ? (
             <div className="rounded-xl border border-border bg-[#0B1120] p-5 text-sm text-muted">
-              No fulfillment groups configured yet.
+              No fulfillment groups configured yet. Click <b>Load 21 Default Groups</b> to set up all 21 preset groups automatically.
             </div>
           ) : (
             <div className="space-y-3">
               {groups.map((group) => {
                 const sla = slaByGroup[group.id];
+                const isBound = group.isTelegramBound ?? !group.telegramChatId.startsWith('pending:');
+                const assignedBot = bots.find((b) => b.id === group.orderBotId);
                 return (
                   <div
                     key={group.id}
@@ -398,16 +455,32 @@ export default function FulfillmentGroupsPage() {
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="text-sm font-semibold text-ink">{group.name}</p>
-                          <Badge variant={group.isActive ? 'success' : 'default'}>
-                            {group.isActive ? 'ACTIVE' : 'INACTIVE'}
-                          </Badge>
-                          <Badge variant="info">
-                            Bot: {group.orderBotName ?? group.orderBotId}
-                          </Badge>
+                          {!group.orderBotId ? (
+                            <Badge variant="warning">1. Assign Bot</Badge>
+                          ) : !isBound ? (
+                            <Badge variant="info">2. Send /bind in TG</Badge>
+                          ) : (
+                            <Badge variant={group.isActive ? 'success' : 'default'}>
+                              {group.isActive ? 'ACTIVE' : 'INACTIVE'}
+                            </Badge>
+                          )}
+                          {group.orderBotId && (
+                            <Badge variant="info">
+                              Bot: {group.orderBotName ?? group.orderBotId}
+                            </Badge>
+                          )}
                         </div>
                         <p className="font-mono text-xs text-muted">
-                          Chat ID: {group.telegramChatId}
-                          {group.messageThreadId !== null ? ` · Topic #${group.messageThreadId}` : ''}
+                          {isBound ? (
+                            <>
+                              Chat ID: {group.telegramChatId}
+                              {group.messageThreadId !== null ? ` · Topic #${group.messageThreadId}` : ''}
+                            </>
+                          ) : assignedBot ? (
+                            <>Add @{assignedBot.botUsername} as Admin in Telegram group (or send /bind)</>
+                          ) : (
+                            <>Select an Order Bot on the right, then add it to the Telegram group</>
+                          )}
                         </p>
                         {(group.assignedCategoryIds.length > 0 ||
                           (group.assignedProductIds?.length ?? 0) > 0) && (
@@ -426,7 +499,27 @@ export default function FulfillmentGroupsPage() {
                         )}
                       </div>
 
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="w-56">
+                          <Select
+                            aria-label={`Assign Order Bot for ${group.name}`}
+                            value={group.orderBotId ?? ''}
+                            disabled={assignBotMutation.isPending}
+                            onChange={(e) =>
+                              assignBotMutation.mutate({
+                                groupId: group.id,
+                                orderBotId: e.target.value || null,
+                              })
+                            }
+                          >
+                            <option value="">Unassigned (Select Bot)</option>
+                            {bots.map((bot) => (
+                              <option key={bot.id} value={bot.id}>
+                                {bot.name} (@{bot.botUsername})
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
                         <Button
                           size="sm"
                           variant="outline"
@@ -441,7 +534,7 @@ export default function FulfillmentGroupsPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={testPostMutation.isPending}
+                          disabled={testPostMutation.isPending || !isBound || !group.orderBotId}
                           onClick={() => testPostMutation.mutate(group)}
                         >
                           <Send className="h-3.5 w-3.5" />
@@ -450,7 +543,7 @@ export default function FulfillmentGroupsPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={fetchSlaMutation.isPending}
+                          disabled={fetchSlaMutation.isPending || !isBound}
                           onClick={() => fetchSlaMutation.mutate(group.id)}
                         >
                           <RefreshCw className="h-3.5 w-3.5" />

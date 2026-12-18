@@ -96,8 +96,8 @@ export function FulfillmentGroupModal({
     setSearchQuery('');
     if (editing) {
       setName(editing.name);
-      setOrderBotId(editing.orderBotId);
-      setTelegramChatId(editing.telegramChatId);
+      setOrderBotId(editing.orderBotId ?? '');
+      setTelegramChatId(editing.telegramChatId.startsWith('pending:') ? '' : editing.telegramChatId);
       setMessageThreadId(editing.messageThreadId !== null ? String(editing.messageThreadId) : '');
       setAssignedCategoryIds(editing.assignedCategoryIds ?? []);
       setAssignedProductIds(editing.assignedProductIds ?? []);
