@@ -40,6 +40,7 @@ export const createFulfillmentGroupSchema = z.object({
   telegramChatId: telegramChatIdSchema,
   messageThreadId: z.number().int().min(1).nullable().optional(),
   assignedCategoryIds: z.array(objectIdSchema).default([]),
+  assignedProductIds: z.array(objectIdSchema).default([]),
   isActive: z.boolean().default(true),
 });
 export type CreateFulfillmentGroupDto = z.infer<typeof createFulfillmentGroupSchema>;

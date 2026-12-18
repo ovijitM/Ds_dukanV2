@@ -30,6 +30,7 @@ export interface FulfillmentGroupView {
   telegramChatId: string;
   messageThreadId: number | null;
   assignedCategoryIds: string[];
+  assignedProductIds: string[];
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -52,34 +53,91 @@ export class FulfillmentGroupsService {
   async listGroups(): Promise<FulfillmentGroupView[]> {
     const groups = await this.groupModel.find().sort({ name: 1 }).exec();
     const botIds = [...new Set(groups.map((group) => group.orderBotId.toString()))];
-    const bots = await this.botModel.find({ _id: { $in: botIds } }).select('_id name').lean();
+    const groupIds = groups.map((group) => group._id);
+    const [bots, boundProducts] = await Promise.all([
+      this.botModel.find({ _id: { $in: botIds } }).select('_id name').lean(),
+      groupIds.length > 0
+        ? this.productModel
+            .find({ fulfillmentGroupId: { $in: groupIds } })
+            .select('_id fulfillmentGroupId')
+            .lean()
+        : Promise.resolve([]),
+    ]);
     const names = new Map(bots.map((bot) => [bot._id.toString(), bot.name]));
-    return groups.map((group) => this.toView(group, names.get(group.orderBotId.toString()) ?? null));
+    const productsByGroup = new Map<string, string[]>();
+    for (const prod of boundProducts) {
+      const gid = prod.fulfillmentGroupId?.toString();
+      if (!gid) continue;
+      const list = productsByGroup.get(gid) ?? [];
+      list.push(prod._id.toString());
+      productsByGroup.set(gid, list);
+    }
+    return groups.map((group) =>
+      this.toView(
+        group,
+        names.get(group.orderBotId.toString()) ?? null,
+        productsByGroup.get(group._id.toString()) ?? [],
+      ),
+    );
   }
 
   async getGroupById(id: string): Promise<FulfillmentGroupView> {
     const doc = await this.groupModel.findById(id).exec();
     if (!doc) throw new NotFoundException('Fulfillment Group not found');
-    const bot = await this.botModel.findById(doc.orderBotId).select('name').lean();
-    return this.toView(doc, bot?.name ?? null);
+    const [bot, boundProducts] = await Promise.all([
+      this.botModel.findById(doc.orderBotId).select('name').lean(),
+      this.productModel.find({ fulfillmentGroupId: doc._id }).select('_id').lean(),
+    ]);
+    return this.toView(
+      doc,
+      bot?.name ?? null,
+      boundProducts.map((p) => p._id.toString()),
+    );
   }
 
   async createGroup(dto: CreateFulfillmentGroupDto, actor: AuditActorMeta): Promise<FulfillmentGroupView> {
-    await this.validateBindings(dto.orderBotId, dto.assignedCategoryIds ?? [], dto.isActive ?? true);
+    const categoryIds = [...new Set(dto.assignedCategoryIds ?? [])];
+    const productIds = [...new Set(dto.assignedProductIds ?? [])];
+    await this.validateBindings(dto.orderBotId, categoryIds, productIds, dto.isActive ?? true);
     let group: FulfillmentGroupDocument;
     try {
       group = await this.groupModel.create({
-        ...dto,
+        name: dto.name,
+        orderBotId: dto.orderBotId,
+        telegramChatId: dto.telegramChatId,
         messageThreadId: dto.messageThreadId ?? null,
-        assignedCategoryIds: (dto.assignedCategoryIds ?? []).map((id) => new Types.ObjectId(id)),
+        assignedCategoryIds: categoryIds.map((id) => new Types.ObjectId(id)),
+        isActive: dto.isActive ?? true,
       });
     } catch (error) {
       if (this.isDuplicateKey(error)) throw new ConflictException('A fulfillment group already uses this chat and topic');
       throw error;
     }
-    const view = this.toView(group, null);
-    await this.auditService.record({ ...actor, action: 'FULFILLMENT_GROUP_CREATED', module: 'fulfillment_groups', targetId: view.id, afterSnapshot: view });
-    return this.getGroupById(view.id);
+    if (categoryIds.length > 0) {
+      await this.categoryModel
+        .updateMany(
+          { _id: { $in: categoryIds.map((id) => new Types.ObjectId(id)) } },
+          { $set: { defaultFulfillmentGroupId: group._id } },
+        )
+        .exec();
+    }
+    if (productIds.length > 0) {
+      await this.productModel
+        .updateMany(
+          { _id: { $in: productIds.map((id) => new Types.ObjectId(id)) } },
+          { $set: { fulfillmentGroupId: group._id } },
+        )
+        .exec();
+    }
+    const created = await this.getGroupById(group.id);
+    await this.auditService.record({
+      ...actor,
+      action: 'FULFILLMENT_GROUP_CREATED',
+      module: 'fulfillment_groups',
+      targetId: created.id,
+      afterSnapshot: created,
+    });
+    return created;
   }
 
   async updateGroup(id: string, dto: UpdateFulfillmentGroupDto, actor: AuditActorMeta): Promise<FulfillmentGroupView> {
@@ -87,19 +145,52 @@ export class FulfillmentGroupsService {
     if (!group) throw new NotFoundException('Fulfillment Group not found');
     const before = await this.getGroupById(id);
     const orderBotId = dto.orderBotId ?? group.orderBotId.toString();
-    const categoryIds = dto.assignedCategoryIds ?? group.assignedCategoryIds.map((value) => value.toString());
-    await this.validateBindings(orderBotId, categoryIds, dto.isActive ?? group.isActive);
+    const categoryIds = [
+      ...new Set(dto.assignedCategoryIds ?? group.assignedCategoryIds.map((value) => value.toString())),
+    ];
+    const productIds = dto.assignedProductIds !== undefined ? [...new Set(dto.assignedProductIds)] : undefined;
+    await this.validateBindings(orderBotId, categoryIds, productIds ?? [], dto.isActive ?? group.isActive);
     if (dto.name !== undefined) group.name = dto.name.trim();
     if (dto.orderBotId !== undefined) group.orderBotId = new Types.ObjectId(dto.orderBotId);
     if (dto.telegramChatId !== undefined) group.telegramChatId = dto.telegramChatId;
     if (dto.messageThreadId !== undefined) group.messageThreadId = dto.messageThreadId;
-    if (dto.assignedCategoryIds !== undefined) group.assignedCategoryIds = dto.assignedCategoryIds.map((value) => new Types.ObjectId(value));
+    if (dto.assignedCategoryIds !== undefined) {
+      group.assignedCategoryIds = categoryIds.map((value) => new Types.ObjectId(value));
+    }
     if (dto.isActive !== undefined) group.isActive = dto.isActive;
     try {
       await group.save();
     } catch (error) {
       if (this.isDuplicateKey(error)) throw new ConflictException('A fulfillment group already uses this chat and topic');
       throw error;
+    }
+    if (dto.assignedCategoryIds !== undefined) {
+      const catObjIds = categoryIds.map((value) => new Types.ObjectId(value));
+      await this.categoryModel
+        .updateMany(
+          { defaultFulfillmentGroupId: group._id, _id: { $nin: catObjIds } },
+          { $set: { defaultFulfillmentGroupId: null } },
+        )
+        .exec();
+      if (catObjIds.length > 0) {
+        await this.categoryModel
+          .updateMany({ _id: { $in: catObjIds } }, { $set: { defaultFulfillmentGroupId: group._id } })
+          .exec();
+      }
+    }
+    if (productIds !== undefined) {
+      const prodObjIds = productIds.map((value) => new Types.ObjectId(value));
+      await this.productModel
+        .updateMany(
+          { fulfillmentGroupId: group._id, _id: { $nin: prodObjIds } },
+          { $set: { fulfillmentGroupId: null } },
+        )
+        .exec();
+      if (prodObjIds.length > 0) {
+        await this.productModel
+          .updateMany({ _id: { $in: prodObjIds } }, { $set: { fulfillmentGroupId: group._id } })
+          .exec();
+      }
     }
     const after = await this.getGroupById(id);
     await this.auditService.record({ ...actor, action: 'FULFILLMENT_GROUP_UPDATED', module: 'fulfillment_groups', targetId: id, beforeSnapshot: before, afterSnapshot: after });
@@ -403,7 +494,12 @@ export class FulfillmentGroupsService {
     return null;
   }
 
-  private async validateBindings(botId: string, categoryIds: string[], isActive: boolean): Promise<void> {
+  private async validateBindings(
+    botId: string,
+    categoryIds: string[],
+    productIds: string[],
+    isActive: boolean,
+  ): Promise<void> {
     const bot = await this.botModel.findById(botId).exec();
     if (!bot) throw new BadRequestException('Order Bot does not exist');
     if (isActive && bot.status !== 'ACTIVE') throw new BadRequestException('An active group requires an active Order Bot');
@@ -411,9 +507,17 @@ export class FulfillmentGroupsService {
       const count = await this.categoryModel.countDocuments({ _id: { $in: categoryIds } });
       if (count !== new Set(categoryIds).size) throw new BadRequestException('One or more categories do not exist');
     }
+    if (productIds.length) {
+      const count = await this.productModel.countDocuments({ _id: { $in: productIds } });
+      if (count !== new Set(productIds).size) throw new BadRequestException('One or more products do not exist');
+    }
   }
 
-  private toView(doc: FulfillmentGroupDocument, botName: string | null): FulfillmentGroupView {
+  private toView(
+    doc: FulfillmentGroupDocument,
+    botName: string | null,
+    assignedProductIds: string[] = [],
+  ): FulfillmentGroupView {
     return {
       id: doc.id,
       name: doc.name,
@@ -422,6 +526,7 @@ export class FulfillmentGroupsService {
       telegramChatId: doc.telegramChatId,
       messageThreadId: doc.messageThreadId,
       assignedCategoryIds: doc.assignedCategoryIds.map((id) => id.toString()),
+      assignedProductIds,
       isActive: doc.isActive,
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,

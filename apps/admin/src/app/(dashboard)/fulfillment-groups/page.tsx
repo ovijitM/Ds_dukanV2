@@ -21,6 +21,7 @@ import {
   FulfillmentGroupView,
   GroupSlaStats,
   OrderBotSafeView,
+  ProductOption,
 } from '@/components/fulfillment-groups/types';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { Badge } from '@/components/ui/badge';
@@ -81,17 +82,35 @@ export default function FulfillmentGroupsPage() {
     queryFn: () => apiFetch<{ items: CategoryOption[] }>('/catalog/categories'),
   });
 
+  const productsQuery = useQuery({
+    queryKey: ['catalog', 'products'],
+    enabled: canManageGroups,
+    queryFn: () => apiFetch<{ items: ProductOption[] }>('/catalog/products'),
+  });
+
   const categoryNameMap = useMemo(() => {
+    const items = categoriesQuery.data?.items ?? [];
+    const byId = new Map(items.map((c) => [c.id, c]));
     const map = new Map<string, string>();
-    for (const cat of categoriesQuery.data?.items ?? []) {
-      map.set(cat.id, `${cat.fallbackEmoji} ${cat.name}`);
+    for (const cat of items) {
+      const parent = cat.parentId ? byId.get(cat.parentId) : null;
+      map.set(cat.id, parent ? `${parent.name} → ${cat.name}` : cat.name);
     }
     return map;
   }, [categoriesQuery.data]);
 
+  const productNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const prod of productsQuery.data?.items ?? []) {
+      map.set(prod.id, prod.name);
+    }
+    return map;
+  }, [productsQuery.data]);
+
   const refreshAll = () => {
     void queryClient.invalidateQueries({ queryKey: ['order-bots'] });
     void queryClient.invalidateQueries({ queryKey: ['fulfillment-groups'] });
+    void queryClient.invalidateQueries({ queryKey: ['catalog', 'products'] });
   };
 
   const testBotMutation = useMutation({
@@ -173,6 +192,7 @@ export default function FulfillmentGroupsPage() {
   const bots = botsQuery.data?.items ?? [];
   const groups = groupsQuery.data?.items ?? [];
   const categories = categoriesQuery.data?.items ?? [];
+  const products = productsQuery.data?.items ?? [];
 
   return (
     <div className="space-y-5">
@@ -389,11 +409,17 @@ export default function FulfillmentGroupsPage() {
                           Chat ID: {group.telegramChatId}
                           {group.messageThreadId !== null ? ` · Topic #${group.messageThreadId}` : ''}
                         </p>
-                        {group.assignedCategoryIds.length > 0 && (
+                        {(group.assignedCategoryIds.length > 0 ||
+                          (group.assignedProductIds?.length ?? 0) > 0) && (
                           <div className="flex flex-wrap gap-1.5 pt-1">
                             {group.assignedCategoryIds.map((catId) => (
-                              <Badge key={catId} variant="default">
+                              <Badge key={`cat-${catId}`} variant="default">
                                 {categoryNameMap.get(catId) ?? catId}
+                              </Badge>
+                            ))}
+                            {(group.assignedProductIds ?? []).map((prodId) => (
+                              <Badge key={`prod-${prodId}`} variant="info">
+                                Variant: {productNameMap.get(prodId) ?? prodId}
                               </Badge>
                             ))}
                           </div>
@@ -492,6 +518,7 @@ export default function FulfillmentGroupsPage() {
         onOpenChange={setGroupModalOpen}
         bots={bots}
         categories={categories}
+        products={products}
         editing={editingGroup}
         onSaved={(message) => {
           setNotice({ kind: 'ok', text: message });
