@@ -6,6 +6,7 @@ import { AuditModule } from '../../audit/audit.module';
 import { Category, CategorySchema } from '../../catalog/schemas/category.schema';
 import { Product, ProductSchema } from '../../catalog/schemas/product.schema';
 import { Order, OrderSchema } from '../../orders/schemas/order.schema';
+import { StaffUser, StaffUserSchema } from '../../staff/schemas/staff-user.schema';
 import { FulfillmentGroupsController } from './fulfillment-groups.controller';
 import { FulfillmentGroupsService } from './fulfillment-groups.service';
 import { OrderBotRegistryService } from './order-bot-registry.service';
@@ -27,6 +28,7 @@ import { OrderBot, OrderBotSchema } from './schemas/order-bot.schema';
       { name: Category.name, schema: CategorySchema },
       { name: Product.name, schema: ProductSchema },
       { name: Order.name, schema: OrderSchema },
+      { name: StaffUser.name, schema: StaffUserSchema },
     ]),
   ],
   controllers: [OrderBotsController, FulfillmentGroupsController, OrderBotsWebhookController],

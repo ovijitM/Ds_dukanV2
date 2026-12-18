@@ -11,6 +11,7 @@ import { Product, ProductSchema } from '../catalog/schemas/product.schema';
 import { Package, PackageSchema } from '../catalog/schemas/package.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { ManualFulfillmentService } from './manual-fulfillment.service';
+import { FulfillmentGroupsService } from '../bots/order-bots/fulfillment-groups.service';
 import { OrderBotRegistryService } from '../bots/order-bots/order-bot-registry.service';
 import { createOrderBotUpdateHandler } from '../bots/order-bots/order-bot.handlers';
 
@@ -33,9 +34,13 @@ import { createOrderBotUpdateHandler } from '../bots/order-bots/order-bot.handle
     ManualFulfillmentService,
     {
       provide: 'ORDER_BOT_UPDATE_HANDLER_REGISTRATION',
-      inject: [OrderBotRegistryService, ManualFulfillmentService],
-      useFactory: (registry: OrderBotRegistryService, manual: ManualFulfillmentService): true => {
-        registry.registerUpdateHandler(createOrderBotUpdateHandler(manual));
+      inject: [OrderBotRegistryService, ManualFulfillmentService, FulfillmentGroupsService],
+      useFactory: (
+        registry: OrderBotRegistryService,
+        manual: ManualFulfillmentService,
+        fulfillmentGroups: FulfillmentGroupsService,
+      ): true => {
+        registry.registerUpdateHandler(createOrderBotUpdateHandler(manual, fulfillmentGroups));
         return true;
       },
     },

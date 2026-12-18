@@ -1,11 +1,86 @@
 import { CustomerInfoPromptType } from '@dsdukan/shared';
 import { InlineKeyboard, MiddlewareFn } from 'grammy';
 import { ManualFulfillmentService } from '../../fulfillment/manual-fulfillment.service';
+import { FulfillmentGroupsService } from './fulfillment-groups.service';
 import { OrderBotContext } from './order-bot.types';
 
-export function createOrderBotUpdateHandler(manual: ManualFulfillmentService): MiddlewareFn<OrderBotContext> {
+export function createOrderBotUpdateHandler(
+  manual: ManualFulfillmentService,
+  fulfillmentGroups?: FulfillmentGroupsService,
+): MiddlewareFn<OrderBotContext> {
   return async (ctx, next) => {
+    // Auto-bind when an authorized Super Admin / Manager adds or promotes this Order Bot in a group
+    const myMember = ctx.myChatMember;
+    if (myMember && fulfillmentGroups && ctx.orderBotId) {
+      const chat = myMember.chat;
+      const isGroup = chat.type === 'group' || chat.type === 'supergroup';
+      const newStatus = myMember.new_chat_member.status;
+      const oldStatus = myMember.old_chat_member.status;
+      const joinedOrPromoted =
+        (newStatus === 'member' || newStatus === 'administrator') &&
+        (oldStatus === 'left' || oldStatus === 'kicked' || (oldStatus === 'member' && newStatus === 'administrator'));
+      if (isGroup && joinedOrPromoted && 'title' in chat) {
+        const res = await fulfillmentGroups.bindTelegramGroup({
+          orderBotId: ctx.orderBotId,
+          telegramChatId: String(chat.id),
+          messageThreadId: null,
+          chatTitle: chat.title,
+          actorTelegramId: String(myMember.from.id),
+          trigger: 'auto',
+        });
+        if (res.html) {
+          await ctx.api.sendMessage(chat.id, res.html, { parse_mode: 'HTML' }).catch(() => undefined);
+        }
+        return;
+      }
+    }
+
     const startText = ctx.message?.text;
+    const chat = ctx.chat;
+    const isGroupMessage = Boolean(chat && (chat.type === 'group' || chat.type === 'supergroup'));
+
+    if (isGroupMessage && startText && ctx.from && ctx.orderBotId && fulfillmentGroups) {
+      const bindMatch = startText.trim().match(/^\/bind(?:@[A-Za-z0-9_]+)?(?:\s+([a-z0-9-]+))?$/i);
+      if (bindMatch) {
+        const threadId = ctx.message?.is_topic_message ? (ctx.message.message_thread_id ?? null) : null;
+        const chatTitle = 'title' in chat! && typeof chat!.title === 'string' ? chat!.title : '';
+        const res = await fulfillmentGroups.bindTelegramGroup({
+          orderBotId: ctx.orderBotId,
+          telegramChatId: String(chat!.id),
+          messageThreadId: threadId,
+          chatTitle,
+          actorTelegramId: String(ctx.from.id),
+          explicitSlug: bindMatch[1] ?? null,
+          trigger: 'command',
+        });
+        if (res.html) {
+          await ctx.reply(res.html, {
+            parse_mode: 'HTML',
+            ...(threadId ? { message_thread_id: threadId } : {}),
+          });
+        }
+        return;
+      }
+
+      if (/^\/chatid(?:@[A-Za-z0-9_]+)?$/i.test(startText.trim())) {
+        const threadId = ctx.message?.is_topic_message ? (ctx.message.message_thread_id ?? null) : null;
+        const chatTitle = 'title' in chat! && typeof chat!.title === 'string' ? chat!.title : '';
+        const res = await fulfillmentGroups.describeTelegramGroup({
+          orderBotId: ctx.orderBotId,
+          telegramChatId: String(chat!.id),
+          messageThreadId: threadId,
+          chatTitle,
+          actorTelegramId: String(ctx.from.id),
+        });
+        if (res.html) {
+          await ctx.reply(res.html, {
+            parse_mode: 'HTML',
+            ...(threadId ? { message_thread_id: threadId } : {}),
+          });
+        }
+        return;
+      }
+    }
     const startMatch = startText?.match(/^\/start(?:\s+cred_([a-fA-F0-9]{24}))?$/);
     if (startMatch?.[1] && ctx.from) {
       const result = await manual.handleCredentialDeepLinkStart(ctx.orderBotId, ctx.from.id.toString(), startMatch[1]);

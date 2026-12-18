@@ -6,11 +6,18 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import {
+  CreateFulfillmentGroupDto,
+  StaffRole,
+  UpdateFulfillmentGroupDto,
+} from '@dsdukan/shared';
 import { AuditActorMeta, AuditService } from '../../audit/audit.service';
 import { Category, CategoryDocument } from '../../catalog/schemas/category.schema';
-import { Product } from '../../catalog/schemas/product.schema';
+import { Product, ProductDocument } from '../../catalog/schemas/product.schema';
+import { escapeHtml } from '../../notifications/telegram-html.util';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
-import { CreateFulfillmentGroupDto, UpdateFulfillmentGroupDto } from '@dsdukan/shared';
+import { StaffUser, StaffUserDocument } from '../../staff/schemas/staff-user.schema';
+import { matchGroupRoutingRule, normalizeGroupTitle } from './group-routing-rules';
 import { OrderBotRegistryService } from './order-bot-registry.service';
 import { FulfillmentGroup, FulfillmentGroupDocument } from './schemas/fulfillment-group.schema';
 import { OrderBot, OrderBotDocument } from './schemas/order-bot.schema';
@@ -35,7 +42,9 @@ export class FulfillmentGroupsService {
     private readonly groupModel: Model<FulfillmentGroupDocument>,
     @InjectModel(OrderBot.name) private readonly botModel: Model<OrderBotDocument>,
     @InjectModel(Category.name) private readonly categoryModel: Model<CategoryDocument>,
+    @InjectModel(Product.name) private readonly productModel: Model<ProductDocument>,
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
+    @InjectModel(StaffUser.name) private readonly staffModel: Model<StaffUserDocument>,
     private readonly registry: OrderBotRegistryService,
     private readonly auditService: AuditService,
   ) {}
@@ -141,6 +150,257 @@ export class FulfillmentGroupsService {
     const bot = await this.botModel.findOne({ _id: group.orderBotId, status: 'ACTIVE' }).exec();
     if (!bot) throw new BadRequestException('The assigned Order Bot is not active');
     return { group, bot };
+  }
+
+  /**
+   * Automatically registers/updates a Telegram fulfillment group for the receiving Order Bot
+   * (1 group = 1 Order Bot) and binds its matching Product or Category routing rule.
+   */
+  async bindTelegramGroup(params: {
+    orderBotId: string;
+    telegramChatId: string;
+    messageThreadId: number | null;
+    chatTitle: string;
+    actorTelegramId: string;
+    explicitSlug?: string | null;
+    trigger: 'auto' | 'command';
+  }): Promise<{ ok: boolean; html?: string }> {
+    const staff = await this.staffModel
+      .findOne({
+        telegramUserId: params.actorTelegramId,
+        isActive: true,
+        role: { $in: [StaffRole.SUPER_ADMIN, StaffRole.MANAGER] },
+      })
+      .lean()
+      .exec();
+
+    if (!staff) {
+      return params.trigger === 'command'
+        ? { ok: false, html: 'Only active Super Admin or Manager staff can bind fulfillment groups.' }
+        : { ok: false };
+    }
+
+    const bot = await this.botModel.findOne({ _id: params.orderBotId, status: 'ACTIVE' }).exec();
+    if (!bot) {
+      return params.trigger === 'command'
+        ? { ok: false, html: 'This Order Bot is not active in the system.' }
+        : { ok: false };
+    }
+
+    const resolved = await this.resolveBindingTarget(params.chatTitle, params.explicitSlug ?? null);
+    if (!resolved) {
+      const topicLine = params.messageThreadId ? `\nTopic ID: <code>${params.messageThreadId}</code>` : '';
+      return {
+        ok: false,
+        html: [
+          '<b>Group detected — target not matched</b>',
+          `Group: <b>${escapeHtml(params.chatTitle || 'Untitled')}</b>`,
+          `Chat ID: <code>${escapeHtml(params.telegramChatId)}</code>${topicLine}`,
+          '',
+          'Run <code>/bind &lt;category-or-product-slug&gt;</code> (for example: <code>/bind mobile-legends</code> or <code>/bind pubg-cn-web</code>) to bind this group.',
+        ].join('\n'),
+      };
+    }
+
+    const threadId = params.messageThreadId ?? null;
+    const displayName = resolved.displayName || params.chatTitle.trim() || resolved.targetName;
+
+    let group = await this.groupModel
+      .findOne({ telegramChatId: params.telegramChatId, messageThreadId: threadId })
+      .exec();
+
+    if (!group) {
+      group = await this.groupModel.create({
+        name: displayName,
+        orderBotId: bot._id,
+        telegramChatId: params.telegramChatId,
+        messageThreadId: threadId,
+        assignedCategoryIds: resolved.kind === 'category' ? [resolved.targetId] : [],
+        isActive: true,
+      });
+    } else {
+      group.name = displayName;
+      group.orderBotId = bot._id;
+      group.isActive = true;
+      if (
+        resolved.kind === 'category' &&
+        !group.assignedCategoryIds.some((id) => id.toString() === resolved.targetId.toString())
+      ) {
+        group.assignedCategoryIds.push(resolved.targetId);
+      }
+      await group.save();
+    }
+
+    if (resolved.kind === 'category') {
+      await this.categoryModel
+        .updateOne({ _id: resolved.targetId }, { $set: { defaultFulfillmentGroupId: group._id } })
+        .exec();
+    } else {
+      await this.productModel
+        .updateOne({ _id: resolved.targetId }, { $set: { fulfillmentGroupId: group._id } })
+        .exec();
+    }
+
+    await this.auditService.record({
+      staffId: staff._id.toString(),
+      staffEmail: staff.email,
+      action: 'FULFILLMENT_GROUP_AUTO_BOUND',
+      module: 'fulfillment_groups',
+      targetId: group.id,
+      afterSnapshot: {
+        groupId: group.id,
+        name: group.name,
+        orderBotId: bot.id,
+        botUsername: bot.botUsername,
+        telegramChatId: group.telegramChatId,
+        messageThreadId: group.messageThreadId,
+        targetKind: resolved.kind,
+        targetSlug: resolved.targetSlug,
+        trigger: params.trigger,
+      },
+    });
+
+    const topicLine = threadId ? `\nTopic ID: <code>${threadId}</code>` : '';
+    const targetLabel = resolved.kind === 'category' ? 'Category' : 'Product';
+    return {
+      ok: true,
+      html: [
+        '<b>Fulfillment Group Connected</b>',
+        `Group: <b>${escapeHtml(group.name)}</b>`,
+        `Chat ID: <code>${escapeHtml(group.telegramChatId)}</code>${topicLine}`,
+        `Order Bot: <b>@${escapeHtml(bot.botUsername)}</b>`,
+        `Routed ${targetLabel}: <b>${escapeHtml(resolved.targetName)}</b> (<code>${escapeHtml(resolved.targetSlug)}</code>)`,
+      ].join('\n'),
+    };
+  }
+
+  async describeTelegramGroup(params: {
+    orderBotId: string;
+    telegramChatId: string;
+    messageThreadId: number | null;
+    chatTitle: string;
+    actorTelegramId: string;
+  }): Promise<{ ok: boolean; html?: string }> {
+    const staff = await this.staffModel
+      .findOne({ telegramUserId: params.actorTelegramId, isActive: true })
+      .lean()
+      .exec();
+    if (!staff) return { ok: false };
+
+    const group = await this.groupModel
+      .findOne({ telegramChatId: params.telegramChatId, messageThreadId: params.messageThreadId ?? null })
+      .lean()
+      .exec();
+    const bot = await this.botModel.findById(params.orderBotId).select('botUsername').lean().exec();
+    const topicLine = params.messageThreadId ? `\nTopic ID: <code>${params.messageThreadId}</code>` : '';
+
+    if (!group) {
+      return {
+        ok: true,
+        html: [
+          '<b>Group Info (Not Bound Yet)</b>',
+          `Title: <b>${escapeHtml(params.chatTitle || 'Untitled')}</b>`,
+          `Chat ID: <code>${escapeHtml(params.telegramChatId)}</code>${topicLine}`,
+          `Bot: <b>@${escapeHtml(bot?.botUsername ?? 'order-bot')}</b>`,
+          'Send <code>/bind</code> to auto-bind this group.',
+        ].join('\n'),
+      };
+    }
+
+    const [boundProducts, boundCategories] = await Promise.all([
+      this.productModel.find({ fulfillmentGroupId: group._id }).select('name slug').lean().exec(),
+      this.categoryModel
+        .find({
+          $or: [{ defaultFulfillmentGroupId: group._id }, { _id: { $in: group.assignedCategoryIds } }],
+        })
+        .select('name slug')
+        .lean()
+        .exec(),
+    ]);
+
+    const routes: string[] = [
+      ...boundCategories.map((c) => `Category: ${escapeHtml(c.name)} (<code>${escapeHtml(c.slug)}</code>)`),
+      ...boundProducts.map((p) => `Product: ${escapeHtml(p.name)} (<code>${escapeHtml(p.slug)}</code>)`),
+    ];
+
+    return {
+      ok: true,
+      html: [
+        '<b>Fulfillment Group Status</b>',
+        `Name: <b>${escapeHtml(group.name)}</b> (${group.isActive ? 'ACTIVE' : 'INACTIVE'})`,
+        `Chat ID: <code>${escapeHtml(group.telegramChatId)}</code>${topicLine}`,
+        `Order Bot: <b>@${escapeHtml(bot?.botUsername ?? 'order-bot')}</b>`,
+        routes.length > 0 ? `Routes:\n- ${routes.join('\n- ')}` : 'Routes: <i>None linked yet</i>',
+      ].join('\n'),
+    };
+  }
+
+  private async resolveBindingTarget(
+    chatTitle: string,
+    explicitSlug: string | null,
+  ): Promise<{
+    kind: 'product' | 'category';
+    targetId: Types.ObjectId;
+    targetSlug: string;
+    targetName: string;
+    displayName?: string;
+  } | null> {
+    if (explicitSlug) {
+      const slug = explicitSlug.trim().toLowerCase();
+      const prod = await this.productModel.findOne({ slug }).select('_id slug name').lean().exec();
+      if (prod) return { kind: 'product', targetId: prod._id, targetSlug: prod.slug, targetName: prod.name };
+      const cat = await this.categoryModel.findOne({ slug }).select('_id slug name').lean().exec();
+      if (cat) return { kind: 'category', targetId: cat._id, targetSlug: cat.slug, targetName: cat.name };
+      return null;
+    }
+
+    const rule = matchGroupRoutingRule(chatTitle);
+    if (rule) {
+      if (rule.targetKind === 'product') {
+        const prod = await this.productModel.findOne({ slug: rule.targetSlug }).select('_id slug name').lean().exec();
+        if (prod) {
+          return {
+            kind: 'product',
+            targetId: prod._id,
+            targetSlug: prod.slug,
+            targetName: prod.name,
+            displayName: rule.displayName,
+          };
+        }
+      } else {
+        const cat = await this.categoryModel.findOne({ slug: rule.targetSlug }).select('_id slug name').lean().exec();
+        if (cat) {
+          return {
+            kind: 'category',
+            targetId: cat._id,
+            targetSlug: cat.slug,
+            targetName: cat.name,
+            displayName: rule.displayName,
+          };
+        }
+      }
+    }
+
+    const normalizedTitle = normalizeGroupTitle(chatTitle);
+    if (!normalizedTitle) return null;
+
+    const [categories, products] = await Promise.all([
+      this.categoryModel.find({ isActive: true }).select('_id slug name').lean().exec(),
+      this.productModel.find({ isActive: true }).select('_id slug name').lean().exec(),
+    ]);
+    const catMatch = categories.find(
+      (c) => normalizeGroupTitle(c.name) === normalizedTitle || normalizeGroupTitle(c.slug) === normalizedTitle,
+    );
+    if (catMatch) {
+      return { kind: 'category', targetId: catMatch._id, targetSlug: catMatch.slug, targetName: catMatch.name };
+    }
+    const prodMatch = products.find(
+      (p) => normalizeGroupTitle(p.name) === normalizedTitle || normalizeGroupTitle(p.slug) === normalizedTitle,
+    );
+    if (prodMatch) {
+      return { kind: 'product', targetId: prodMatch._id, targetSlug: prodMatch.slug, targetName: prodMatch.name };
+    }
+    return null;
   }
 
   private async validateBindings(botId: string, categoryIds: string[], isActive: boolean): Promise<void> {
