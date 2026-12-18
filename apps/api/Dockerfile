@@ -15,7 +15,7 @@ COPY packages/shared/package.json packages/shared/tsconfig.json ./packages/share
 COPY apps/api/package.json apps/api/tsconfig.json apps/api/tsconfig.build.json apps/api/nest-cli.json ./apps/api/
 
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm install --frozen-lockfile --filter @dsdukan/shared... --filter @dsdukan/api...
+    pnpm install --frozen-lockfile --prefer-offline --filter @dsdukan/shared... --filter @dsdukan/api...
 
 # Production-only node_modules — cached across ALL src/ changes unless package.json or pnpm-lock.yaml changes
 FROM base AS prod-deps
@@ -26,7 +26,7 @@ COPY packages/shared/package.json ./packages/shared/
 COPY apps/api/package.json ./apps/api/
 
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm install --prod --frozen-lockfile --filter @dsdukan/shared... --filter @dsdukan/api...
+    pnpm install --prod --frozen-lockfile --prefer-offline --filter @dsdukan/shared... --filter @dsdukan/api...
 
 FROM deps AS shared-builder
 COPY packages/shared/src ./packages/shared/src

@@ -14,7 +14,7 @@ COPY packages/shared/package.json packages/shared/tsconfig.json ./packages/share
 COPY apps/admin/package.json apps/admin/tsconfig.json apps/admin/next.config.ts apps/admin/postcss.config.mjs apps/admin/tailwind.config.ts ./apps/admin/
 
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm install --frozen-lockfile --filter @dsdukan/shared... --filter @dsdukan/admin...
+    pnpm install --frozen-lockfile --prefer-offline --filter @dsdukan/shared... --filter @dsdukan/admin...
 
 FROM deps AS shared-builder
 COPY packages/shared/src ./packages/shared/src
