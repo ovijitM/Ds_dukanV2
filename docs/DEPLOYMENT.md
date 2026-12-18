@@ -54,11 +54,23 @@ Required production values in `.env`:
 - `BSC_RPC_URL_PRIMARY` (+ `BSC_RPC_URL_FALLBACK`)
 - Optional `SENTRY_DSN` for scrubbed error tracking
 
-## 3. Build & Launch Production Stack
+## 3. Launch Production Stack
+
+Images are built by GitHub Actions (`.github/workflows/images.yml`) on every push to `main` and published to GHCR. The VPS never builds. Wait for the **Build images** run to turn green, then:
 
 ```bash
-docker compose up -d --build
+git pull && docker compose pull && docker compose up -d
 docker compose ps
+```
+
+New GHCR packages may start private. Either make `ds_dukanv2-api` and `ds_dukanv2-admin` public in their GitHub package settings, or run `docker login ghcr.io` on the VPS once with a token that has `read:packages`.
+
+To roll back, deploy an earlier commit's images using its full SHA:
+
+```bash
+export IMAGE_TAG=<full-commit-sha>
+docker compose pull && docker compose up -d
+unset IMAGE_TAG
 ```
 
 All services (`redis`, `api`, `worker`, `admin`) should report `Up (healthy)` / `Up`. Zero database or application ports are exposed publicly—all ingress terminates TLS at Traefik.

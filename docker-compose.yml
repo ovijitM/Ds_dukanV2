@@ -15,11 +15,7 @@ services:
       retries: 5
 
   api:
-    image: dsdukan-api:latest
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: api
+    image: ghcr.io/ovijitm/ds_dukanv2-api:${IMAGE_TAG:-latest}
     container_name: dsdukan-api
     restart: unless-stopped
     env_file:
@@ -56,8 +52,7 @@ services:
       - "traefik.http.services.dsdukan-api.loadbalancer.server.port=4000"
 
   worker:
-    image: dsdukan-api:latest
-    pull_policy: never
+    image: ghcr.io/ovijitm/ds_dukanv2-api:${IMAGE_TAG:-latest}
     container_name: dsdukan-worker
     restart: unless-stopped
     command: ["node", "dist/worker.js"]
@@ -75,11 +70,7 @@ services:
       - dsdukan-internal
 
   admin:
-    image: dsdukan-admin:latest
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: admin
+    image: ghcr.io/ovijitm/ds_dukanv2-admin:${IMAGE_TAG:-latest}
     container_name: dsdukan-admin
     restart: unless-stopped
     environment:
