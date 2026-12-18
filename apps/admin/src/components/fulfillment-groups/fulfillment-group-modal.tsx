@@ -3,6 +3,7 @@
 import {
   CreateFulfillmentGroupDto,
   createFulfillmentGroupSchema,
+  FulfillmentMode,
   UpdateFulfillmentGroupDto,
   updateFulfillmentGroupSchema,
 } from '@dsdukan/shared';
@@ -54,33 +55,6 @@ export function FulfillmentGroupModal({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const rootCategories = useMemo(
-    () => categories.filter((c) => !c.parentId),
-    [categories],
-  );
-
-  const subCategoriesByRoot = useMemo(() => {
-    const map = new Map<string, CategoryOption[]>();
-    for (const cat of categories) {
-      if (!cat.parentId) continue;
-      const list = map.get(cat.parentId) ?? [];
-      list.push(cat);
-      map.set(cat.parentId, list);
-    }
-    return map;
-  }, [categories]);
-
-  const productsByCategory = useMemo(() => {
-    const map = new Map<string, ProductOption[]>();
-    for (const prod of products) {
-      if (prod.isActive === false) continue;
-      const list = map.get(prod.categoryId) ?? [];
-      list.push(prod);
-      map.set(prod.categoryId, list);
-    }
-    return map;
-  }, [products]);
-
   const categoryById = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
     [categories],
@@ -90,6 +64,56 @@ export function FulfillmentGroupModal({
     () => new Map(products.map((p) => [p.id, p])),
     [products],
   );
+
+  // Only MANUAL_GROUP products route to Telegram Fulfillment Groups (exclude AUTO_STOCK & AUTO_API)
+  const manualProducts = useMemo(
+    () =>
+      products.filter(
+        (prod) => prod.isActive !== false && prod.fulfillmentMode === FulfillmentMode.MANUAL_GROUP,
+      ),
+    [products],
+  );
+
+  const eligibleCategories = useMemo(() => {
+    if (products.length === 0) return categories;
+    const allowedIds = new Set<string>(assignedCategoryIds);
+    for (const prod of manualProducts) {
+      allowedIds.add(prod.categoryId);
+      const cat = categoryById.get(prod.categoryId);
+      if (cat?.parentId) allowedIds.add(cat.parentId);
+    }
+    for (const catId of assignedCategoryIds) {
+      const cat = categoryById.get(catId);
+      if (cat?.parentId) allowedIds.add(cat.parentId);
+    }
+    return categories.filter((c) => allowedIds.has(c.id));
+  }, [assignedCategoryIds, categories, categoryById, manualProducts, products.length]);
+
+  const rootCategories = useMemo(
+    () => eligibleCategories.filter((c) => !c.parentId),
+    [eligibleCategories],
+  );
+
+  const subCategoriesByRoot = useMemo(() => {
+    const map = new Map<string, CategoryOption[]>();
+    for (const cat of eligibleCategories) {
+      if (!cat.parentId) continue;
+      const list = map.get(cat.parentId) ?? [];
+      list.push(cat);
+      map.set(cat.parentId, list);
+    }
+    return map;
+  }, [eligibleCategories]);
+
+  const productsByCategory = useMemo(() => {
+    const map = new Map<string, ProductOption[]>();
+    for (const prod of manualProducts) {
+      const list = map.get(prod.categoryId) ?? [];
+      list.push(prod);
+      map.set(prod.categoryId, list);
+    }
+    return map;
+  }, [manualProducts]);
 
   useEffect(() => {
     setError(null);
@@ -184,19 +208,18 @@ export function FulfillmentGroupModal({
   const trimmedQuery = searchQuery.trim().toLowerCase();
   const filteredCategories = useMemo(() => {
     if (!trimmedQuery) return [];
-    return categories.filter((cat) => {
+    return eligibleCategories.filter((cat) => {
       const parent = cat.parentId ? categoryById.get(cat.parentId) : null;
       return (
         cat.name.toLowerCase().includes(trimmedQuery) ||
         (parent ? parent.name.toLowerCase().includes(trimmedQuery) : false)
       );
     });
-  }, [categories, categoryById, trimmedQuery]);
+  }, [eligibleCategories, categoryById, trimmedQuery]);
 
   const filteredProducts = useMemo(() => {
     if (!trimmedQuery) return [];
-    return products.filter((prod) => {
-      if (prod.isActive === false) return false;
+    return manualProducts.filter((prod) => {
       const cat = categoryById.get(prod.categoryId);
       const parent = cat?.parentId ? categoryById.get(cat.parentId) : null;
       return (
@@ -205,7 +228,7 @@ export function FulfillmentGroupModal({
         (parent ? parent.name.toLowerCase().includes(trimmedQuery) : false)
       );
     });
-  }, [products, categoryById, trimmedQuery]);
+  }, [manualProducts, categoryById, trimmedQuery]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

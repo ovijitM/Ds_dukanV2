@@ -10,6 +10,8 @@ const GROUP_ID = '507f1f77bcf86cd799439082';
 const ROOT_CAT_ID = '507f1f77bcf86cd799439080';
 const CAT_ID = '507f1f77bcf86cd799439083';
 const PROD_ID = '507f1f77bcf86cd799439084';
+const AUTO_STOCK_CAT_ID = '507f1f77bcf86cd799439085';
+const AUTO_STOCK_PROD_ID = '507f1f77bcf86cd799439086';
 const VALID_TOKEN = '123456789:AAH_valid_bot_token_1234567890';
 const ROTATED_TOKEN = '987654321:BBH_rotated_token_9876543210';
 
@@ -155,6 +157,7 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
             items: [
               { id: ROOT_CAT_ID, parentId: null, name: 'Game Top-Up', fallbackEmoji: '🎮' },
               { id: CAT_ID, parentId: ROOT_CAT_ID, name: 'Core Top-ups', fallbackEmoji: '⚡' },
+              { id: AUTO_STOCK_CAT_ID, parentId: null, name: 'Gift Cards', fallbackEmoji: '🎁' },
             ],
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
@@ -171,6 +174,15 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
                 fallbackEmoji: '🇨🇳',
                 fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
                 fulfillmentGroupId: GROUP_ID,
+                isActive: true,
+              },
+              {
+                id: AUTO_STOCK_PROD_ID,
+                categoryId: AUTO_STOCK_CAT_ID,
+                name: 'Apple Gift Card',
+                fallbackEmoji: '🍎',
+                fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+                fulfillmentGroupId: null,
                 isActive: true,
               },
             ],
@@ -230,11 +242,13 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
     expect(screen.getByText(/Game Top-Up → Core Top-ups/i)).toBeInTheDocument();
     expect(screen.getByText(/Variant: PUBG CN Web \/ Razer/i)).toBeInTheDocument();
 
-    // Open Edit modal and verify 3-column Category -> Sub-Category -> Variants picker & search
+    // Open Edit modal and verify 3-column Category -> Sub-Category -> Variants picker excludes AUTO_STOCK
     fireEvent.click(screen.getByRole('button', { name: /^Edit$/i }));
     expect(await screen.findByText(/1\. Category/i)).toBeInTheDocument();
     expect(screen.getByText(/2\. Sub-Category/i)).toBeInTheDocument();
     expect(screen.getByText(/3\. Variants/i)).toBeInTheDocument();
+    expect(screen.queryByText('Gift Cards')).not.toBeInTheDocument();
+    expect(screen.queryByText('Apple Gift Card')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Search routing targets'), { target: { value: 'PUBG CN' } });
     expect(screen.getByText('Variants (1)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
