@@ -1,24 +1,31 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.7
 
 FROM node:22-alpine AS base
 ENV PNPM_HOME="/pnpm"
+ENV PNPM_STORE_DIR="/pnpm/store"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
 
-FROM base AS builder
+FROM base AS deps
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json turbo.json ./
 COPY packages/shared/package.json packages/shared/tsconfig.json ./packages/shared/
 COPY apps/admin/package.json apps/admin/tsconfig.json apps/admin/next.config.ts apps/admin/postcss.config.mjs apps/admin/tailwind.config.ts ./apps/admin/
 
-RUN pnpm install --frozen-lockfile --filter @dsdukan/shared... --filter @dsdukan/admin...
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    pnpm install --frozen-lockfile --filter @dsdukan/shared... --filter @dsdukan/admin...
 
+FROM deps AS shared-builder
 COPY packages/shared/src ./packages/shared/src
+RUN pnpm --filter @dsdukan/shared build
+
+FROM shared-builder AS builder
 COPY apps/admin/src ./apps/admin/src
 
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN pnpm --filter @dsdukan/shared build && pnpm --filter @dsdukan/admin build
+RUN --mount=type=cache,id=nextjs,target=/app/apps/admin/.next/cache \
+    pnpm --filter @dsdukan/admin build
 
 FROM node:22-alpine AS runner
 ENV NODE_ENV=production

@@ -10,11 +10,12 @@ services:
       - dsdukan-internal
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
       retries: 5
 
   api:
+    image: dsdukan-api:latest
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -33,10 +34,10 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:4000/api/v1/health || exit 1"]
-      interval: 15s
+      interval: 5s
       timeout: 5s
-      retries: 5
-      start_period: 20s
+      retries: 10
+      start_period: 10s
     networks:
       - dsdukan-internal
       - traefik
@@ -54,9 +55,7 @@ services:
       - "traefik.http.services.dsdukan-api.loadbalancer.server.port=4000"
 
   worker:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
+    image: dsdukan-api:latest
     container_name: dsdukan-worker
     restart: unless-stopped
     command: ["node", "dist/worker.js"]
@@ -68,10 +67,13 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      api:
+        condition: service_started
     networks:
       - dsdukan-internal
 
   admin:
+    image: dsdukan-admin:latest
     build:
       context: .
       dockerfile: apps/admin/Dockerfile
@@ -87,10 +89,10 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/login || exit 1"]
-      interval: 15s
+      interval: 5s
       timeout: 5s
-      retries: 5
-      start_period: 20s
+      retries: 10
+      start_period: 10s
     networks:
       - dsdukan-internal
       - traefik
