@@ -56,11 +56,18 @@ Required production values in `.env`:
 
 ## 3. Launch Production Stack
 
-Images are built by GitHub Actions (`.github/workflows/images.yml`) on every push to `main` and published to GHCR. The VPS never builds. Wait for the **Build images** run to turn green, then:
+Every push to `main` (except docs-only changes) runs `.github/workflows/images.yml`: it builds the images, publishes them to GHCR, then connects to the VPS over SSH and runs `infra/scripts/deploy.sh`. The VPS never builds. The run fails if a container does not become healthy.
+
+The workflow needs three GitHub secrets: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` and `DEPLOY_TARGET` (`user@host`). The matching public key in the VPS `~/.ssh/authorized_keys` must be restricted to the deploy command:
+
+```
+restrict,command="cd /root/Ds_dukanV2 && git pull --ff-only && exec ./infra/scripts/deploy.sh" ssh-ed25519 <public-key> github-actions-deploy
+```
+
+To deploy by hand:
 
 ```bash
-git pull && docker compose pull && docker compose up -d
-docker compose ps
+git pull --ff-only && ./infra/scripts/deploy.sh
 ```
 
 New GHCR packages may start private. Either make `ds_dukanv2-api` and `ds_dukanv2-admin` public in their GitHub package settings, or run `docker login ghcr.io` on the VPS once with a token that has `read:packages`.
@@ -72,6 +79,8 @@ export IMAGE_TAG=<full-commit-sha>
 docker compose pull && docker compose up -d
 unset IMAGE_TAG
 ```
+
+The next push to `main` deploys `latest` again, so revert the bad commit before pushing.
 
 All services (`redis`, `api`, `worker`, `admin`) should report `Up (healthy)` / `Up`. Zero database or application ports are exposed publicly—all ingress terminates TLS at Traefik.
 
