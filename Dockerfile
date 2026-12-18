@@ -13,6 +13,8 @@ RUN corepack enable
 
 # The only install. Copy just the package manifests here so it is
 # rerun only when dependencies change.
+# --trust-lockfile skips re-checking every lockfile entry against npm (~285 MB of
+# metadata per install). Local installs still run that check.
 FROM base AS deps
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -20,7 +22,7 @@ COPY packages/shared/package.json ./packages/shared/
 COPY apps/api/package.json ./apps/api/
 COPY apps/admin/package.json ./apps/admin/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm install --frozen-lockfile --prefer-offline
+    pnpm install --frozen-lockfile --prefer-offline --trust-lockfile
 
 FROM deps AS shared-builder
 COPY tsconfig.base.json ./
