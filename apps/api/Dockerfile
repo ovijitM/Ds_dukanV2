@@ -2,7 +2,9 @@
 
 FROM node:22-alpine AS base
 ENV PNPM_HOME="/pnpm"
-ENV PNPM_STORE_DIR="/pnpm/store"
+# Must be pnpm_config_store_dir: PNPM_STORE_DIR is ignored by pnpm, and storeDir in
+# pnpm-workspace.yaml would otherwise bypass the /pnpm/store cache mount.
+ENV pnpm_config_store_dir="/pnpm/store"
 ENV MONGOMS_DISABLE_POSTINSTALL=1
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
