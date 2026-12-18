@@ -193,19 +193,18 @@ describe('Phase 5 Verification Gate (e2e + deployment artifacts)', () => {
     expect(financeAudit.statusCode).toBe(403);
   });
 
-  it('verifies non-root Dockerfiles, Traefik-only prod compose (zero Caddy), and deployment runbook', () => {
+  it('verifies non-root Dockerfile, Traefik-only prod compose (zero Caddy), and deployment runbook', () => {
     const dockerignore = fs.readFileSync(path.join(REPO_ROOT, '.dockerignore'), 'utf8');
-    const apiDockerfile = fs.readFileSync(path.join(REPO_ROOT, 'apps/api/Dockerfile'), 'utf8');
-    const adminDockerfile = fs.readFileSync(path.join(REPO_ROOT, 'apps/admin/Dockerfile'), 'utf8');
+    const dockerfile = fs.readFileSync(path.join(REPO_ROOT, 'Dockerfile'), 'utf8');
     const nextConfig = fs.readFileSync(path.join(REPO_ROOT, 'apps/admin/next.config.ts'), 'utf8');
     const prodCompose = fs.readFileSync(path.join(REPO_ROOT, 'docker-compose.yml'), 'utf8');
     const runbook = fs.readFileSync(path.join(REPO_ROOT, 'docs/DEPLOYMENT.md'), 'utf8');
 
     expect(dockerignore).toContain('.env');
-    expect(apiDockerfile).toContain('USER node');
-    expect(apiDockerfile).toContain('dist/main.js');
-    expect(adminDockerfile).toContain('USER nextjs');
-    expect(adminDockerfile).toContain('.next/standalone');
+    expect(dockerfile).toContain('USER node');
+    expect(dockerfile).toContain('dist/main.js');
+    expect(dockerfile).toContain('USER nextjs');
+    expect(dockerfile).toContain('.next/standalone');
     expect(nextConfig).toContain("output: 'standalone'");
 
     expect(prodCompose).toContain('traefik.enable=true');
