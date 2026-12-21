@@ -38,8 +38,18 @@ export const reportQuerySchema = z
 
 export type ReportQueryDto = z.infer<typeof reportQuerySchema>;
 
+export const OVERVIEW_RANGES = ['today', '7d', '14d', '30d', 'all'] as const;
+export type OverviewRange = (typeof OVERVIEW_RANGES)[number];
+export const overviewRangeSchema = z.enum(OVERVIEW_RANGES);
+
 export const overviewMetricsQuerySchema = z.object({
-  days: z.coerce.number().int().refine((value) => value === 7 || value === 14 || value === 30).default(14),
+  days: z.coerce
+    .number()
+    .int()
+    .refine((value) => value === 7 || value === 14 || value === 30)
+    .optional(),
+  range: overviewRangeSchema.optional(),
+  lowStockThreshold: z.coerce.number().int().min(1).max(100).default(5),
 });
 
 export type OverviewMetricsQueryDto = z.infer<typeof overviewMetricsQuerySchema>;

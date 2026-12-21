@@ -127,11 +127,23 @@ describe('Phase 5 Reports API (e2e)', () => {
 
     const overview = await ctx.app.inject({ method: 'GET', url: '/api/v1/reports/overview?days=7', headers: { cookie: rootCookie } });
     expect(overview.statusCode).toBe(200);
-    const overviewBody = overview.json() as { days: number; kpis: { netMarginUsdt: string; totalDepositsUsdt: string }; dailySeries: unknown[] };
+    const overviewBody = overview.json() as {
+      days: number;
+      includeFinancials: boolean;
+      kpis: { netMarginUsdt: string; trueNetProfitUsdt: string; totalDepositsUsdt: string };
+      dailySeries: unknown[];
+      depositMethods: Array<{ method: string; amountUsdt: string }>;
+      stockHealth: { totalAutoStockPackages: number; outOfStockCount: number };
+    };
     expect(overviewBody.days).toBe(7);
+    expect(overviewBody.includeFinancials).toBe(true);
     expect(overviewBody.dailySeries).toHaveLength(7);
     expect(overviewBody.kpis.netMarginUsdt).toBe('3.7500');
+    expect(overviewBody.kpis.trueNetProfitUsdt).toBe('3.7500');
     expect(overviewBody.kpis.totalDepositsUsdt).toBe('4.7500');
+    expect(overviewBody.depositMethods.find((m) => m.method === DepositMethod.BINANCE_PAY_RO)?.amountUsdt).toBe('4.7500');
+    expect(overviewBody.stockHealth.totalAutoStockPackages).toBe(1);
+    expect(overviewBody.stockHealth.outOfStockCount).toBe(1);
 
     const csv = await ctx.app.inject({ method: 'GET', url: '/api/v1/reports/orders/export.csv', headers: { cookie: rootCookie } });
     expect(csv.statusCode).toBe(200);
@@ -144,7 +156,10 @@ describe('Phase 5 Reports API (e2e)', () => {
   it('enforces report RBAC and restricts audit reports to AUDIT_VIEW', async () => {
     for (const role of [StaffRole.OPERATOR, StaffRole.SUPPORT]) {
       const staffCookie = cookies.get(role)!;
-      expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/reports/overview', headers: { cookie: staffCookie } })).statusCode).toBe(200);
+      const opOverview = await ctx.app.inject({ method: 'GET', url: '/api/v1/reports/overview', headers: { cookie: staffCookie } });
+      expect(opOverview.statusCode).toBe(200);
+      expect((opOverview.json() as { includeFinancials: boolean; kpis: { trueNetProfitUsdt: string } }).includeFinancials).toBe(false);
+      expect((opOverview.json() as { kpis: { trueNetProfitUsdt: string } }).kpis.trueNetProfitUsdt).toBe('0.0000');
       expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/reports/orders', headers: { cookie: staffCookie } })).statusCode).toBe(403);
       expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/reports/orders/export.csv', headers: { cookie: staffCookie } })).statusCode).toBe(403);
     }

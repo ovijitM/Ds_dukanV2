@@ -8,6 +8,7 @@ import { Package, PackageSchema } from '../catalog/schemas/package.schema';
 import { Product, ProductSchema } from '../catalog/schemas/product.schema';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { Deposit, DepositSchema } from '../payments/schemas/deposit.schema';
+import { SupportTicket, SupportTicketSchema } from '../support/schemas/support-ticket.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { WalletTransaction, WalletTransactionSchema } from '../wallet/schemas/wallet-transaction.schema';
 import { ReportsController } from './reports.controller';
@@ -26,6 +27,7 @@ import { ReportsService } from './reports.service';
       { name: FulfillmentGroup.name, schema: FulfillmentGroupSchema },
       { name: OrderBot.name, schema: OrderBotSchema },
       { name: AdminAuditLog.name, schema: AdminAuditLogSchema },
+      { name: SupportTicket.name, schema: SupportTicketSchema },
     ]),
   ],
   controllers: [ReportsController],

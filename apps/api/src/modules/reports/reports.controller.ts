@@ -34,8 +34,14 @@ export class ReportsController {
   @RequirePermissions(Permission.DASHBOARD_VIEW)
   async getOverview(
     @Query(new ZodValidationPipe(overviewMetricsQuerySchema)) query: OverviewMetricsQueryDto,
+    @CurrentStaff() staff: AuthenticatedStaff,
   ): Promise<OverviewAnalyticsView> {
-    return this.reportsService.getOverviewAnalytics(query.days as 7 | 14 | 30);
+    return this.reportsService.getOverviewAnalytics({
+      days: query.days as 7 | 14 | 30 | undefined,
+      range: query.range,
+      lowStockThreshold: query.lowStockThreshold,
+      staffRole: staff.role,
+    });
   }
 
   @Get(':type/export.csv')
