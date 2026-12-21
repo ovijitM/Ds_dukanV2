@@ -292,14 +292,23 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     expect(pkg.price).toBe('12.9900');
     expect(pkg.costPrice).toBe('11.5000');
 
-    // Review Focus #5b: switching AUTO_STOCK product to MANUAL_GROUP while child package has maxQuantity > 1 fails
+    // Review Focus #5b: switching AUTO_STOCK product to AUTO_API while child package has maxQuantity > 1 fails
     const badSwitchRes = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/catalog/products/${stockProdId}`,
+      headers: { cookie: managerCookie },
+      payload: { fulfillmentMode: FulfillmentMode.AUTO_API },
+    });
+    expect(badSwitchRes.statusCode).toBe(400);
+
+    // Switching to MANUAL_GROUP with multi-quantity packages is allowed
+    const manualSwitchRes = await ctx.app.inject({
       method: 'PATCH',
       url: `/api/v1/catalog/products/${stockProdId}`,
       headers: { cookie: managerCookie },
       payload: { fulfillmentMode: FulfillmentMode.MANUAL_GROUP },
     });
-    expect(badSwitchRes.statusCode).toBe(400);
+    expect(manualSwitchRes.statusCode).toBe(200);
 
     // Product with packages cannot be deleted
     const delProdBlocked = await ctx.app.inject({

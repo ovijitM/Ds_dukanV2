@@ -48,7 +48,7 @@ export function PackageModal({
   editing,
   onSaved,
 }: PackageModalProps) {
-  const isSingleQtyOnly = fulfillmentMode !== FulfillmentMode.AUTO_STOCK;
+  const isSingleQtyOnly = fulfillmentMode === FulfillmentMode.AUTO_API;
 
   const [name, setName] = useState('');
   const [fallbackEmoji, setFallbackEmoji] = useState('💎');
@@ -82,10 +82,10 @@ export function PackageModal({
       setRegionLabel('');
       setApiPackageCode('');
       setMinQuantity(1);
-      setMaxQuantity(isSingleQtyOnly ? 1 : 10);
+      setMaxQuantity(fulfillmentMode === FulfillmentMode.AUTO_STOCK ? 10 : 1);
       setIsActive(true);
     }
-  }, [editing, isSingleQtyOnly, open]);
+  }, [editing, fulfillmentMode, isSingleQtyOnly, open]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

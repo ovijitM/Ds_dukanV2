@@ -277,7 +277,8 @@ export async function handleQuantitySelection(
   }
 
   const isAutoStock = product.fulfillmentMode === FulfillmentMode.AUTO_STOCK;
-  if (!isAutoStock && (pkg.minQuantity > 1 || pkg.maxQuantity < 1)) {
+  const isSingleQtyOnly = product.fulfillmentMode === FulfillmentMode.AUTO_API;
+  if (isSingleQtyOnly && (pkg.minQuantity > 1 || pkg.maxQuantity < 1)) {
     await renderScreen(
       ctx,
       '⚠️ This one-unit fulfillment product must allow quantity 1.',
@@ -293,10 +294,14 @@ export async function handleQuantitySelection(
     return;
   }
 
-  const maxAllowed = isAutoStock ? Math.min(pkg.maxQuantity, availableCount) : 1;
-  const quantity = isAutoStock
-    ? Math.max(pkg.minQuantity, Math.min(maxAllowed, requestedQuantity))
-    : 1;
+  const maxAllowed = isAutoStock
+    ? Math.min(pkg.maxQuantity, availableCount)
+    : isSingleQtyOnly
+      ? 1
+      : pkg.maxQuantity;
+  const quantity = isSingleQtyOnly
+    ? 1
+    : Math.max(pkg.minQuantity, Math.min(maxAllowed, requestedQuantity));
 
   const totalAmount = multiplyUsdt(pkg.price, quantity);
   if (compareUsdt(user.walletBalance, totalAmount) < 0) {

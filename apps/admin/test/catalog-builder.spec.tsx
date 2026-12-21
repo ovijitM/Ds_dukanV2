@@ -45,7 +45,24 @@ describe('Catalog InputSchemaBuilder & PackageModal', () => {
     expect(screen.getByText(/Does not match/i)).toBeInTheDocument();
   });
 
-  it('locks maxQuantity to 1 for non-AUTO_STOCK products and allows editing for AUTO_STOCK', () => {
+  it('locks maxQuantity to 1 for AUTO_API products and allows editing for MANUAL_GROUP and AUTO_STOCK', () => {
+    render(
+      <PackageModal
+        open={true}
+        onOpenChange={vi.fn()}
+        productId="507f1f77bcf86cd799439011"
+        fulfillmentMode={FulfillmentMode.AUTO_API}
+        editing={null}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    const lockedMaxQty = screen.getByLabelText(/Max quantity/i) as HTMLInputElement;
+    expect(lockedMaxQty.disabled).toBe(true);
+    expect(lockedMaxQty.value).toBe('1');
+
+    cleanup();
+
     render(
       <PackageModal
         open={true}
@@ -57,9 +74,8 @@ describe('Catalog InputSchemaBuilder & PackageModal', () => {
       />,
     );
 
-    const lockedMaxQty = screen.getByLabelText(/Max quantity/i) as HTMLInputElement;
-    expect(lockedMaxQty.disabled).toBe(true);
-    expect(lockedMaxQty.value).toBe('1');
+    const manualMaxQty = screen.getByLabelText(/Max quantity/i) as HTMLInputElement;
+    expect(manualMaxQty.disabled).toBe(false);
 
     cleanup();
 

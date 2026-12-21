@@ -496,9 +496,12 @@ export async function showPackageDetail(
   }
 
   const isAutoStock = product.fulfillmentMode === FulfillmentMode.AUTO_STOCK;
+  const isSingleQtyOnly = product.fulfillmentMode === FulfillmentMode.AUTO_API;
   const maxAllowed = isAutoStock
     ? Math.min(pkg.maxQuantity, pkg.stockCountCached)
-    : Math.min(pkg.maxQuantity, 1);
+    : isSingleQtyOnly
+      ? Math.min(pkg.maxQuantity, 1)
+      : pkg.maxQuantity;
 
   const detailHtml = CUSTOMER_COPY.packageDetail({
     emoji: renderCustomEmojiOnly(pkg.customEmojiId, pkg.fallbackEmoji),
@@ -506,21 +509,21 @@ export async function showPackageDetail(
     packageName: pkg.name,
     price: pkg.price,
     minQuantity: pkg.minQuantity,
-    maxQuantity: isAutoStock ? Math.max(pkg.minQuantity, maxAllowed) : 1,
+    maxQuantity: isSingleQtyOnly ? 1 : Math.max(pkg.minQuantity, maxAllowed),
     stockCount: isAutoStock ? pkg.stockCountCached : undefined,
     regionLabel: pkg.regionLabel,
   });
 
   const keyboard = new InlineKeyboard();
 
-  if (!isAutoStock) {
+  if (isSingleQtyOnly) {
     if (pkg.minQuantity <= 1 && pkg.maxQuantity >= 1) keyboard.text('1x', `qty:${pkg.id}:1`).row();
     keyboard.text('Back', `prod:${product.id}`).text('Home', 'nav:home');
     await renderScreen(ctx, `${detailHtml}\n\nSelect quantity:`, keyboard);
     return;
   }
 
-  if (pkg.stockCountCached < pkg.minQuantity) {
+  if (isAutoStock && pkg.stockCountCached < pkg.minQuantity) {
     keyboard.text('Back', `prod:${product.id}`).text('Home', 'nav:home');
     await renderScreen(ctx, `${detailHtml}\n\n❌ <b>Out of Stock</b>`, keyboard);
     return;

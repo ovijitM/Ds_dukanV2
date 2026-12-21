@@ -63,7 +63,7 @@ export class PackagesService {
     if (minQuantity > maxQuantity) {
       throw new BadRequestException('minQuantity cannot exceed maxQuantity');
     }
-    if (fulfillmentMode !== FulfillmentMode.AUTO_STOCK && maxQuantity > 1) {
+    if (fulfillmentMode === FulfillmentMode.AUTO_API && maxQuantity > 1) {
       throw new BadRequestException(
         `Products with fulfillmentMode ${fulfillmentMode} require maxQuantity === 1`,
       );

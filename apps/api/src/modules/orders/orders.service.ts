@@ -604,7 +604,9 @@ export class OrdersService {
     if (product.fulfillmentMode === FulfillmentMode.AUTO_STOCK) {
       return this.createAutoStockOrder(input);
     }
-    if (dto.quantity !== 1) throw new BadRequestException(`${product.fulfillmentMode} orders require quantity 1`);
+    if (product.fulfillmentMode === FulfillmentMode.AUTO_API && dto.quantity !== 1) {
+      throw new BadRequestException(`${product.fulfillmentMode} orders require quantity 1`);
+    }
 
     let routing: { groupId: string; botId: string } | undefined;
     if (product.fulfillmentMode === FulfillmentMode.MANUAL_GROUP) {
@@ -644,7 +646,7 @@ export class OrdersService {
         amount: totalAmount,
         referenceId: orderId.toString(),
         idempotencyKey: `ord_pay:${orderId.toString()}`,
-        note: `Order ${orderCode} (${product.name} - ${pkg.name})`,
+        note: `Order ${orderCode} (${product.name} - ${pkg.name}${dto.quantity > 1 ? ` x${dto.quantity}` : ''})`,
       }, session);
       const [document] = await this.orderModel.create([{
         _id: orderId,
@@ -655,7 +657,7 @@ export class OrdersService {
         userId: new Types.ObjectId(input.userId),
         productId: product._id,
         packageId: pkg._id,
-        quantity: 1,
+        quantity: dto.quantity,
         unitPrice: toDecimal128(unitPrice),
         unitCostPrice: pkg.costPrice,
         totalAmount: toDecimal128(totalAmount),

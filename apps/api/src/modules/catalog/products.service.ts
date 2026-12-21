@@ -169,7 +169,7 @@ export class ProductsService {
 
     if (
       dto.fulfillmentMode !== undefined &&
-      dto.fulfillmentMode !== FulfillmentMode.AUTO_STOCK
+      dto.fulfillmentMode === FulfillmentMode.AUTO_API
     ) {
       const multiQtyPackages = await this.packageModel.countDocuments({
         productId: new Types.ObjectId(id),
