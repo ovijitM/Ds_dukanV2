@@ -1,8 +1,9 @@
 'use client';
 
-import { LogOut, ShieldCheck } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { BrandMark } from '@/components/layout/brand-mark';
 import { useAuth, usePermissions } from '@/lib/auth-context';
 import { cn } from '@/lib/cn';
 import { NAV_ITEMS } from '@/lib/nav-items';
@@ -50,9 +51,7 @@ export function Sidebar({ statusSummary, onLogout }: SidebarProps = {}) {
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-rail text-slate-200">
       <div className="flex h-16 items-center gap-3 border-b border-border px-4">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 text-white shadow-[0_0_20px_-6px_rgba(34,211,238,0.65)]">
-          <ShieldCheck className="h-5 w-5" />
-        </span>
+        <BrandMark className="h-9 w-9 rounded-xl shadow-[0_0_20px_-6px_rgba(34,211,238,0.65)]" />
         <div className="min-w-0 leading-tight">
           <div className="flex items-center gap-1.5">
             <p className="truncate text-sm font-semibold tracking-tight text-ink">DSDukan Pro</p>

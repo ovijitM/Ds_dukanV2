@@ -2,10 +2,10 @@
 
 import { LoginDto, loginSchema, VerifyTotpDto, verifyTotpSchema } from '@dsdukan/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { BrandMark } from '@/components/layout/brand-mark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -69,9 +69,7 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-canvas bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.14),_transparent_55%)] px-4">
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 text-white shadow-[0_0_24px_-6px_rgba(34,211,238,0.65)]">
-            <ShieldCheck className="h-5 w-5" />
-          </span>
+          <BrandMark className="h-11 w-11 rounded-xl shadow-[0_0_24px_-6px_rgba(34,211,238,0.65)]" />
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-semibold tracking-tight text-ink">DSDukan Pro</h1>
