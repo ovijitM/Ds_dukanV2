@@ -132,7 +132,7 @@ export default function PaymentsPage() {
         </div>
       </div>
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Card>
           <CardContent className="p-4">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Pending</p>

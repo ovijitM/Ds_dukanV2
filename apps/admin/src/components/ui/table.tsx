@@ -3,7 +3,7 @@ import { cn } from '@/lib/cn';
 
 export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="w-full overflow-x-auto">
+    <div className="admin-table-scroll w-full overflow-x-auto">
       <table className={cn('w-full border-collapse text-left text-sm', className)} {...props} />
     </div>
   );
@@ -36,9 +36,9 @@ export function TableRow({ className, ...props }: React.HTMLAttributes<HTMLTable
 }
 
 export function TableHead({ className, ...props }: React.ThHTMLAttributes<HTMLTableCellElement>) {
-  return <th className={cn('px-4 py-2.5 font-medium', className)} {...props} />;
+  return <th className={cn('whitespace-nowrap px-3 py-2 font-medium sm:px-4 sm:py-2.5', className)} {...props} />;
 }
 
 export function TableCell({ className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn('px-4 py-3 align-middle text-slate-200', className)} {...props} />;
+  return <td className={cn('px-3 py-2.5 align-middle text-slate-200 sm:px-4 sm:py-3', className)} {...props} />;
 }

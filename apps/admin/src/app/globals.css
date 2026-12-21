@@ -38,3 +38,42 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #334155;
 }
+
+/* Responsive shell & media-query helpers for mobile, tablet, and desktop */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.admin-table-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+@media (max-width: 639px) {
+  .admin-main-shell {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .admin-dialog-panel {
+    max-height: 92dvh;
+    border-radius: 1rem;
+  }
+
+  .admin-table-scroll table {
+    font-size: 0.8125rem;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .admin-main-shell {
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (min-width: 1024px) {
+  .admin-sidebar-rail {
+    height: 100dvh;
+  }
+}

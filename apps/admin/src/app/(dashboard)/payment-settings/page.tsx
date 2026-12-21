@@ -244,7 +244,7 @@ export default function PaymentSettingsPage() {
             <CardHeader>
               <CardTitle>Deposit thresholds &amp; verification windows</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-3">
+            <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div>
                 <label htmlFor="min-deposit" className="mb-1 block text-xs font-medium text-ink">
                   Minimum deposit (USDT)

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut, RefreshCw, Shield } from 'lucide-react';
+import { LogOut, Menu, RefreshCw, Shield } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Sidebar } from '@/components/layout/sidebar';
@@ -119,6 +119,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const queryClient = useQueryClient();
   const { staff, isLoading, logout } = useAuth();
   const [totpOpen, setTotpOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
 
   const healthQuery = useQuery({
     queryKey: ['health'],
@@ -171,41 +176,63 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex min-h-screen bg-canvas text-ink">
-      <Sidebar statusSummary={statusSummary} onLogout={() => void handleLogout()} />
+      <Sidebar
+        statusSummary={statusSummary}
+        onLogout={() => void handleLogout()}
+        mobileOpen={mobileNavOpen}
+        onMobileClose={() => setMobileNavOpen(false)}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-border bg-[#0B101D]/95 px-6 backdrop-blur">
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-ink">{headerInfo.title}</h2>
-            <p className="hidden truncate text-xs text-muted md:block">{headerInfo.subtitle}</p>
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-[#0B101D]/95 px-3 backdrop-blur sm:h-16 sm:gap-4 sm:px-5 lg:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              aria-label="Open navigation menu"
+              aria-expanded={mobileNavOpen}
+              onClick={() => setMobileNavOpen(true)}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-[#0A0F1B] text-slate-200 transition-colors hover:bg-slate-800 hover:text-ink lg:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-semibold text-ink">{headerInfo.title}</h2>
+              <p className="hidden truncate text-xs text-muted md:block">{headerInfo.subtitle}</p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <Button
               variant="outline"
               size="sm"
+              aria-label="Real-time Sync"
               onClick={handleSync}
               disabled={healthQuery.isFetching}
+              className="px-2 sm:px-3"
             >
               <RefreshCw
                 className={cn('h-3.5 w-3.5 text-cyan-400', healthQuery.isFetching && 'animate-spin')}
               />
-              <span className="hidden sm:inline">Real-time Sync</span>
+              <span className="hidden md:inline">Real-time Sync</span>
             </Button>
 
             <Button
               variant="outline"
               size="sm"
+              aria-label={staff.isTotpEnabled ? '2FA Active' : 'Setup 2FA'}
               className={cn(
+                'px-2 sm:px-3',
                 staff.isTotpEnabled &&
                   'border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20',
               )}
               onClick={() => setTotpOpen(true)}
             >
               <Shield className="h-3.5 w-3.5" />
-              {staff.isTotpEnabled ? '2FA Active' : 'Setup 2FA'}
+              <span className="hidden sm:inline">
+                {staff.isTotpEnabled ? '2FA Active' : 'Setup 2FA'}
+              </span>
             </Button>
 
-            <div className="hidden items-center gap-2 rounded-xl border border-border bg-[#0A0F1B] px-2.5 py-1 lg:flex">
+            <div className="hidden items-center gap-2 rounded-xl border border-border bg-[#0A0F1B] px-2.5 py-1 xl:flex">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 text-[10px] font-bold text-slate-950">
                 {getInitials(staff.name)}
               </span>
@@ -213,14 +240,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Badge variant="info">{staff.role}</Badge>
             </div>
 
-            <Button variant="ghost" size="sm" onClick={() => void handleLogout()}>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Sign out"
+              onClick={() => void handleLogout()}
+              className="px-2 sm:px-3"
+            >
               <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Sign out</span>
             </Button>
           </div>
         </header>
 
-        <main className="flex-1 p-6">{children}</main>
+        <main className="admin-main-shell flex-1 p-3 sm:p-5 lg:p-6">{children}</main>
       </div>
 
       <TotpSetupDialog open={totpOpen} onOpenChange={setTotpOpen} />

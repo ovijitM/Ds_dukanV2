@@ -1,6 +1,6 @@
 import { getEffectivePermissions, StaffRole } from '@dsdukan/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import OverviewPage from '../src/app/(dashboard)/overview/page';
 import { Sidebar } from '../src/components/layout/sidebar';
@@ -120,6 +120,46 @@ describe('RBAC Sidebar Navigation', () => {
     expect(screen.getByRole('link', { name: /^Staff$/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Audit Logs/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /System Settings/i })).toBeInTheDocument();
+  });
+
+  it('supports mobile/tablet slide-over sidebar drawer closing via close button, backdrop, nav link, and Escape', () => {
+    const onMobileClose = vi.fn();
+    const staff: StaffSession = {
+      id: '507f1f77bcf86cd799439011',
+      email: 'admin@dsdukan.local',
+      name: 'Admin',
+      role: StaffRole.SUPER_ADMIN,
+      telegramUserId: null,
+      operatorAutoRefundCap: null,
+      customPermissions: [],
+      permissions: getEffectivePermissions(StaffRole.SUPER_ADMIN),
+      isTotpEnabled: false,
+      isActive: true,
+      lastLoginAt: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    render(
+      <AuthContext.Provider
+        value={{
+          staff,
+          isLoading: false,
+          refreshMe: vi.fn(),
+          setStaffSession: vi.fn(),
+          logout: vi.fn(),
+        }}
+      >
+        <Sidebar mobileOpen={true} onMobileClose={onMobileClose} />
+      </AuthContext.Provider>,
+    );
+
+    expect(screen.getByTestId('sidebar-backdrop')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Close navigation menu/i }));
+    fireEvent.click(screen.getByTestId('sidebar-backdrop'));
+    fireEvent.click(screen.getByRole('link', { name: /Overview/i }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onMobileClose).toHaveBeenCalledTimes(4);
   });
 
   it('gates Overview quick actions by RBAC permissions for /orders, /payments, /stock, and /users', () => {

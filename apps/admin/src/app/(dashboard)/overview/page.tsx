@@ -275,7 +275,7 @@ export default function OverviewPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-[#0E2521] via-[#101829] to-[#1B1433] p-6 shadow-[0_12px_40px_-20px_rgba(16,185,129,0.35)]">
+      <section className="rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-[#0E2521] via-[#101829] to-[#1B1433] p-4 shadow-[0_12px_40px_-20px_rgba(16,185,129,0.35)] sm:p-6">
         <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
           <div className="max-w-2xl space-y-2.5">
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1">
@@ -326,7 +326,7 @@ export default function OverviewPage() {
         </div>
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <Card className="border-emerald-500/35 bg-gradient-to-b from-emerald-500/10 to-surface">
           <CardContent className="p-5">
             <div className="flex items-start justify-between gap-3">
