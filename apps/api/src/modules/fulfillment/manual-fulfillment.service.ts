@@ -625,6 +625,15 @@ export class ManualFulfillmentService {
     return { ok: true, alert: 'Order released.' };
   }
 
+  /** Refreshes an order's Telegram group card in-place when updated from Admin Panel or OrdersService. */
+  async syncGroupCardByOrderId(orderId: string, note?: string): Promise<void> {
+    const order = await this.orderModel.findById(orderId).exec();
+    if (!order || !order.groupMessageId || !order.assignedGroupId || !order.assignedOrderBotId) {
+      return;
+    }
+    await this.refreshGroupCard(order, note);
+  }
+
   async handleCompleteCallback(botId: string, staffTgId: string, orderId: string): Promise<ManualActionResult> {
     const auth = await this.authorizeClaimer(botId, staffTgId, orderId);
     if (!auth.ok || !auth.order || !auth.staff) return auth;
@@ -635,7 +644,6 @@ export class ManualFulfillmentService {
       'Completed by Order Bot operator',
       this.toActor(auth.staff),
     );
-    await this.refreshGroupCard(auth.order, 'Status: COMPLETED');
     return { ok: true, alert: 'Order marked completed.' };
   }
 
@@ -658,8 +666,6 @@ export class ManualFulfillmentService {
         { mode: 'FULL', restockItems: false, reason },
         this.toActor(auth.staff),
       );
-      const updated = await this.orderModel.findById(orderId).exec();
-      if (updated) await this.refreshGroupCard(updated, `Failed & refunded — Reason: ${reason}`);
       return { ok: true, alert: `Order failed and refunded (${reason}).` };
     }
     order.status = OrderStatus.FAILED_PENDING_REFUND;
@@ -700,8 +706,6 @@ export class ManualFulfillmentService {
       'Reassigned from fulfillment group',
       this.toActor(actor),
     );
-    const updated = await this.orderModel.findById(orderId).exec();
-    if (updated) await this.refreshGroupCard(updated, 'Order reassigned by a manager.');
     return { ok: true, alert: 'Order reassigned.' };
   }
 
@@ -923,6 +927,8 @@ export class ManualFulfillmentService {
   private statusBanner(order: OrderDocument): string {
     if (order.status === OrderStatus.QUEUED_MANUAL) return 'NEW ORDER';
     if (order.status === OrderStatus.COMPLETED) return 'ORDER COMPLETED';
+    if (order.status === OrderStatus.REJECTED_NO_REFUND) return 'ORDER REJECTED';
+    if (order.status === OrderStatus.PARTIALLY_REFUNDED) return 'ORDER PARTIALLY REFUNDED';
     if (
       order.status === OrderStatus.REFUNDED ||
       order.status === OrderStatus.FAILED_PENDING_REFUND

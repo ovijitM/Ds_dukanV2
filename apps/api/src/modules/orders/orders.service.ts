@@ -259,6 +259,7 @@ function mapTimeline(entries: OrderTimelineEntry[] | undefined): OrderTimelineVi
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
+  private groupCardSyncHandler?: (orderId: string, note?: string) => Promise<void>;
 
   constructor(
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
@@ -278,6 +279,23 @@ export class OrdersService {
     @Optional() private readonly topupProviders?: TopupProviderRegistryService,
     @Optional() private readonly fulfillmentQueue?: FulfillmentQueueService,
   ) {}
+
+  /** Registers a callback to keep Telegram Order Bot group cards synced when orders change via Admin API. */
+  registerGroupCardSyncHandler(handler: (orderId: string, note?: string) => Promise<void>): void {
+    this.groupCardSyncHandler = handler;
+  }
+
+  private async syncOrderGroupCard(orderId: string, note?: string): Promise<void> {
+    if (!this.groupCardSyncHandler) {
+      return;
+    }
+    try {
+      await this.groupCardSyncHandler(orderId, note);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Order Bot group card sync failed (order=${orderId}): ${message}`);
+    }
+  }
 
   async listAssignableStaff(): Promise<Array<{ id: string; name: string; role: StaffRole }>> {
     const staff = await this.staffService.findAll();
@@ -1279,6 +1297,11 @@ export class OrdersService {
       });
     }
 
+    await this.syncOrderGroupCard(
+      txResult.updated._id.toString(),
+      `Failed & refunded — Reason: ${validatedDto.reason}`,
+    );
+
     return this.toDetailView(txResult.updated);
   }
 
@@ -1383,7 +1406,14 @@ export class OrdersService {
       throw new ForbiddenException('Only the claiming operator may complete this order');
     }
     const deliveryData = deliveredNote?.trim() ? [deliveredNote.trim()] : undefined;
-    return this.completeOrderAtomically({ orderId, actor: `staff:${actor.staffId}`, deliveryData, note });
+    const completed = await this.completeOrderAtomically({
+      orderId,
+      actor: `staff:${actor.staffId}`,
+      deliveryData,
+      note,
+    });
+    await this.syncOrderGroupCard(orderId, `Status: COMPLETED (by ${staff.name})`);
+    return completed;
   }
 
   async forceReassignOrder(orderId: string, targetStaffId: string, reason: string, actor: AuditActorMeta): Promise<OrderDetailView> {
@@ -1410,6 +1440,7 @@ export class OrdersService {
     order.statusTimeline.push({ status: OrderStatus.IN_PROGRESS_MANUAL, actor: `staff:${actor.staffId}`, note: `Reassigned to ${target.name}: ${reason}`, at: new Date() } as OrderTimelineEntry);
     await order.save();
     await this.auditService.record({ ...actor, action: 'ORDER_FORCE_REASSIGNED', module: 'orders', targetId: order.id, beforeSnapshot: before, afterSnapshot: { claimedByStaffId: targetStaffId, claimedByOperatorTelegramId: target.telegramUserId, reason } });
+    await this.syncOrderGroupCard(order.id, `Order reassigned to ${target.name}.`);
     return this.toDetailView(order);
   }
 
@@ -1582,6 +1613,11 @@ export class OrdersService {
         }
       });
     }
+
+    await this.syncOrderGroupCard(
+      updatedOrder._id.toString(),
+      `Order rejected (no refund) — Reason: ${reason}`,
+    );
 
     return this.toDetailView(updatedOrder);
   }

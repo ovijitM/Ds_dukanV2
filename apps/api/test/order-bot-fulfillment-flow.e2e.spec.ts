@@ -636,4 +636,81 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
     expect(qrGroupUpdates.every((r) => r.action === 'editMessageText')).toBe(true);
     expect(qrGroupUpdates.every((r) => r.messageId === qrDoc!.groupMessageId)).toBe(true);
   });
+
+  it('syncs Admin Panel actions (reassign, complete, refund) back to the Telegram Order Bot group card in-place', async () => {
+    const adminStaff = await staffService.create(
+      {
+        email: 'super-sync@dsdukan.local',
+        name: 'Super Sync Admin',
+        password: 'AdminPassword123!',
+        role: StaffRole.SUPER_ADMIN,
+        telegramUserId: '770999',
+        customPermissions: [],
+        isActive: true,
+      },
+      ADMIN_ACTOR,
+    );
+    const worker2 = (await staffService.findAll()).find((s) => s.telegramUserId === OP2_TG)!;
+    const syncActor = { staffId: adminStaff.id, staffEmail: adminStaff.email };
+
+    // Order A: Reassign -> Complete from Admin Panel
+    const orderA = await ordersService.createOrder({
+      userId: customerUserId,
+      dto: {
+        packageId: mlbbPkgId,
+        quantity: 1,
+        customerInputs: { uid: '44556677', server_id: '1122' },
+        idempotencyKey: 'admin-sync-order-a',
+      },
+    });
+    await manualFulfillment.dispatchManualOrder(orderA.order.id);
+    const docA = await orderModel.findById(orderA.order.id).exec();
+    expect(docA!.groupMessageId).toBeTypeOf('number');
+
+    await ordersService.forceReassignOrder(orderA.order.id, worker2.id, 'Admin panel reassign', syncActor);
+    const reassignSync = notificationTransport.records
+      .filter((r) => r.metadata?.kind === 'ORDER_GROUP_CARD_UPDATE' && r.metadata?.orderId === orderA.order.id)
+      .at(-1);
+    expect(reassignSync).toBeDefined();
+    expect(reassignSync!.action).toBe('editMessageText');
+    expect(reassignSync!.messageId).toBe(docA!.groupMessageId);
+    expect(reassignSync!.html).toContain('ORDER PROCESSING : <code>By worker2</code>');
+
+    await ordersService.manualCompleteOrder(orderA.order.id, 'Delivered from Admin', 'Admin complete', syncActor);
+    const completeSync = notificationTransport.records
+      .filter((r) => r.metadata?.kind === 'ORDER_GROUP_CARD_UPDATE' && r.metadata?.orderId === orderA.order.id)
+      .at(-1);
+    expect(completeSync!.action).toBe('editMessageText');
+    expect(completeSync!.messageId).toBe(docA!.groupMessageId);
+    expect(completeSync!.html).toContain('ORDER COMPLETED');
+    expect(completeSync!.html).toContain('Super Sync Admin');
+    expect(JSON.stringify(completeSync!.extra?.reply_markup ?? {})).not.toContain('mord:');
+
+    // Order B: Refund from Admin Panel -> updates Telegram group card & clears buttons
+    const orderB = await ordersService.createOrder({
+      userId: customerUserId,
+      dto: {
+        packageId: mlbbPkgId,
+        quantity: 1,
+        customerInputs: { uid: '88776655', server_id: '3344' },
+        idempotencyKey: 'admin-sync-order-b',
+      },
+    });
+    await manualFulfillment.dispatchManualOrder(orderB.order.id);
+    const docB = await orderModel.findById(orderB.order.id).exec();
+
+    await ordersService.refundOrder(
+      orderB.order.id,
+      { mode: 'FULL', restockItems: false, reason: 'Refunded from Admin Panel' },
+      syncActor,
+    );
+    const refundSync = notificationTransport.records
+      .filter((r) => r.metadata?.kind === 'ORDER_GROUP_CARD_UPDATE' && r.metadata?.orderId === orderB.order.id)
+      .at(-1);
+    expect(refundSync!.action).toBe('editMessageText');
+    expect(refundSync!.messageId).toBe(docB!.groupMessageId);
+    expect(refundSync!.html).toContain('ORDER FAILED');
+    expect(refundSync!.html).toContain('Refunded from Admin Panel');
+    expect(JSON.stringify(refundSync!.extra?.reply_markup ?? {})).not.toContain('mord:');
+  });
 });

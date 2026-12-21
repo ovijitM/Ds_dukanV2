@@ -83,6 +83,7 @@ export default function OrdersPage() {
   const ordersQuery = useQuery({
     queryKey: ['orders', search, statusFilter, modeFilter, assignedBotFilter, page],
     enabled: allowed,
+    refetchInterval: 10_000,
     queryFn: () => apiFetch<OrdersPageResponse>(`/orders?${queryParams.toString()}`),
   });
 

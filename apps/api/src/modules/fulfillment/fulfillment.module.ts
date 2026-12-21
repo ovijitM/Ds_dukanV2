@@ -14,6 +14,7 @@ import { ManualFulfillmentService } from './manual-fulfillment.service';
 import { FulfillmentGroupsService } from '../bots/order-bots/fulfillment-groups.service';
 import { OrderBotRegistryService } from '../bots/order-bots/order-bot-registry.service';
 import { createOrderBotUpdateHandler } from '../bots/order-bots/order-bot.handlers';
+import { OrdersService } from '../orders/orders.service';
 
 @Module({
   imports: [
@@ -34,13 +35,17 @@ import { createOrderBotUpdateHandler } from '../bots/order-bots/order-bot.handle
     ManualFulfillmentService,
     {
       provide: 'ORDER_BOT_UPDATE_HANDLER_REGISTRATION',
-      inject: [OrderBotRegistryService, ManualFulfillmentService, FulfillmentGroupsService],
+      inject: [OrderBotRegistryService, ManualFulfillmentService, FulfillmentGroupsService, OrdersService],
       useFactory: (
         registry: OrderBotRegistryService,
         manual: ManualFulfillmentService,
         fulfillmentGroups: FulfillmentGroupsService,
+        ordersService: OrdersService,
       ): true => {
         registry.registerUpdateHandler(createOrderBotUpdateHandler(manual, fulfillmentGroups));
+        ordersService.registerGroupCardSyncHandler((orderId, note) =>
+          manual.syncGroupCardByOrderId(orderId, note),
+        );
         return true;
       },
     },
