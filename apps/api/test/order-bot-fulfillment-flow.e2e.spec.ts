@@ -627,5 +627,13 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
     });
     const finalOrder = await orderModel.findById(qrOrderRes.order.id).exec();
     expect(finalOrder!.status).toBe(OrderStatus.COMPLETED);
+
+    // Verify every status transition updated the SAME group messageId via editMessageText (zero extra group cards)
+    const qrGroupUpdates = notificationTransport.records.filter(
+      (r) => r.metadata?.orderId === qrOrderRes.order.id && r.chatId === '-100777888999',
+    );
+    expect(qrGroupUpdates.length).toBeGreaterThanOrEqual(5);
+    expect(qrGroupUpdates.every((r) => r.action === 'editMessageText')).toBe(true);
+    expect(qrGroupUpdates.every((r) => r.messageId === qrDoc!.groupMessageId)).toBe(true);
   });
 });

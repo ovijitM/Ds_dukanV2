@@ -89,6 +89,16 @@ export function createOrderBotUpdateHandler(
       return;
     }
 
+    const cleanupTemporaryGroupMessages = async (promptMessageId?: number | null): Promise<void> => {
+      if (!isGroupMessage || !chat) return;
+      const msgIds = [ctx.message?.message_id, promptMessageId].filter(
+        (id): id is number => typeof id === 'number',
+      );
+      for (const id of msgIds) {
+        await ctx.api.deleteMessage(chat.id, id).catch(() => undefined);
+      }
+    };
+
     const photoSizes = ctx.message?.photo;
     if (photoSizes && photoSizes.length > 0 && ctx.from && ctx.orderBotId) {
       const largestPhoto = photoSizes[photoSizes.length - 1];
@@ -99,7 +109,10 @@ export function createOrderBotUpdateHandler(
           largestPhoto.file_id,
         );
         if (qrResult) {
-          await ctx.reply(qrResult.alert ?? 'QR code processed.');
+          await cleanupTemporaryGroupMessages(qrResult.promptMessageId);
+          if (!isGroupMessage || !qrResult.ok) {
+            await ctx.reply(qrResult.alert ?? 'QR code processed.');
+          }
           return;
         }
       }
@@ -112,7 +125,10 @@ export function createOrderBotUpdateHandler(
         startText,
       );
       if (failReasonResult) {
-        await ctx.reply(failReasonResult.alert ?? 'Order failure processed.');
+        await cleanupTemporaryGroupMessages(failReasonResult.promptMessageId);
+        if (!isGroupMessage || !failReasonResult.ok) {
+          await ctx.reply(failReasonResult.alert ?? 'Order failure processed.');
+        }
         return;
       }
 
@@ -122,7 +138,10 @@ export function createOrderBotUpdateHandler(
         startText,
       );
       if (customResult) {
-        await ctx.reply(customResult.alert ?? 'Customer prompt processed.');
+        await cleanupTemporaryGroupMessages(customResult.promptMessageId);
+        if (!isGroupMessage || !customResult.ok) {
+          await ctx.reply(customResult.alert ?? 'Customer prompt processed.');
+        }
         return;
       }
     }
@@ -164,13 +183,16 @@ export function createOrderBotUpdateHandler(
         if (!started.ok) {
           result = started;
         } else {
-          await ctx.reply(
+          const sentPrompt = await ctx.reply(
             `Send the QR code image now for order <b>${started.orderLabel ?? orderId}</b> (reply to this message with a photo):`,
             {
               parse_mode: 'HTML',
               reply_markup: { force_reply: true, selective: true },
             },
           );
+          if (typeof sentPrompt?.message_id === 'number') {
+            await manual.setQrUploadPromptMessageId(botId, staffTgId, sentPrompt.message_id);
+          }
           result = { ok: true, alert: 'Upload the QR screenshot in reply to the bot message.' };
         }
         break;
@@ -184,13 +206,16 @@ export function createOrderBotUpdateHandler(
           if (!started.ok) {
             result = started;
           } else {
-            await ctx.reply(
+            const sentPrompt = await ctx.reply(
               `Reply to this message with your custom question for order <b>${started.orderCode ?? orderId}</b>:`,
               {
                 parse_mode: 'HTML',
                 reply_markup: { force_reply: true, selective: true },
               },
             );
+            if (typeof sentPrompt?.message_id === 'number') {
+              await manual.setCustomPromptMessageId(botId, staffTgId, sentPrompt.message_id);
+            }
             result = { ok: true, alert: 'Type your custom prompt in reply to the bot message.' };
           }
         } else {
@@ -248,13 +273,16 @@ export function createOrderBotUpdateHandler(
         if (!started.ok) {
           result = started;
         } else {
-          await ctx.reply(
+          const sentPrompt = await ctx.reply(
             `Reply to this message with the failure reason for order <b>${started.orderLabel ?? orderId}</b>:`,
             {
               parse_mode: 'HTML',
               reply_markup: { force_reply: true, selective: true },
             },
           );
+          if (typeof sentPrompt?.message_id === 'number') {
+            await manual.setFailReasonPromptMessageId(botId, staffTgId, sentPrompt.message_id);
+          }
           result = { ok: true, alert: 'Type the failure reason in reply to the bot message.' };
         }
         break;

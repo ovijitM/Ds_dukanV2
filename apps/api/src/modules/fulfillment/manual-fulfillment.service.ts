@@ -285,62 +285,95 @@ export class ManualFulfillmentService {
     botId: string,
     staffTgId: string,
     orderId: string,
+    promptMessageId?: number,
   ): Promise<ManualActionResult & { orderCode?: string }> {
     const auth = await this.authorizeClaimer(botId, staffTgId, orderId);
     if (!auth.ok || !auth.order) return auth;
     await this.clearPendingStaffInputKeys(botId, staffTgId);
-    await this.redis.set(this.customPromptKey(botId, staffTgId), orderId, 'EX', 600);
+    await this.redis.set(
+      this.customPromptKey(botId, staffTgId),
+      JSON.stringify({ orderId, promptMessageId: promptMessageId ?? null }),
+      'EX',
+      600,
+    );
     return { ok: true, orderCode: auth.order.orderCode };
+  }
+
+  async setCustomPromptMessageId(botId: string, staffTgId: string, promptMessageId: number): Promise<void> {
+    const key = this.customPromptKey(botId, staffTgId);
+    const parsed = this.parsePendingPrompt(await this.redis.get(key));
+    if (!parsed) return;
+    await this.redis.set(key, JSON.stringify({ ...parsed, promptMessageId }), 'EX', 600);
   }
 
   async handleCustomPromptText(
     botId: string,
     staffTgId: string,
     text: string,
-  ): Promise<ManualActionResult | null> {
+  ): Promise<(ManualActionResult & { promptMessageId?: number | null }) | null> {
     const key = this.customPromptKey(botId, staffTgId);
-    const orderId = await this.redis.get(key);
-    if (!orderId) return null;
+    const parsed = this.parsePendingPrompt(await this.redis.get(key));
+    if (!parsed) return null;
     await this.redis.del(key);
     const cleaned = text.trim();
     if (!cleaned) {
-      return { ok: false, alert: 'Custom prompt cannot be empty.' };
+      return { ok: false, alert: 'Custom prompt cannot be empty.', promptMessageId: parsed.promptMessageId };
     }
-    return this.handleRequestInfoPreset(
+    const res = await this.handleRequestInfoPreset(
       botId,
       staffTgId,
-      orderId,
+      parsed.orderId,
       CustomerInfoPromptType.CUSTOM,
       cleaned,
     );
+    return { ...res, promptMessageId: parsed.promptMessageId };
   }
 
   async beginFailReasonPrompt(
     botId: string,
     staffTgId: string,
     orderId: string,
+    promptMessageId?: number,
   ): Promise<ManualActionResult & { orderLabel?: string }> {
     const auth = await this.authorizeClaimer(botId, staffTgId, orderId);
     if (!auth.ok || !auth.order) return auth;
     await this.clearPendingStaffInputKeys(botId, staffTgId);
-    await this.redis.set(this.failReasonKey(botId, staffTgId), orderId, 'EX', 600);
+    await this.redis.set(
+      this.failReasonKey(botId, staffTgId),
+      JSON.stringify({ orderId, promptMessageId: promptMessageId ?? null }),
+      'EX',
+      600,
+    );
     return { ok: true, orderLabel: this.orderDisplayNumber(auth.order) };
+  }
+
+  async setFailReasonPromptMessageId(botId: string, staffTgId: string, promptMessageId: number): Promise<void> {
+    const key = this.failReasonKey(botId, staffTgId);
+    const parsed = this.parsePendingPrompt(await this.redis.get(key));
+    if (!parsed) return;
+    await this.redis.set(key, JSON.stringify({ ...parsed, promptMessageId }), 'EX', 600);
   }
 
   async handleFailReasonText(
     botId: string,
     staffTgId: string,
     text: string,
-  ): Promise<ManualActionResult | null> {
+  ): Promise<(ManualActionResult & { promptMessageId?: number | null }) | null> {
     const key = this.failReasonKey(botId, staffTgId);
-    const orderId = await this.redis.get(key);
-    if (!orderId) return null;
+    const parsed = this.parsePendingPrompt(await this.redis.get(key));
+    if (!parsed) return null;
     await this.redis.del(key);
     const cleaned = text.trim();
     if (!cleaned) {
-      return { ok: false, alert: 'Failure reason cannot be empty.' };
+      return { ok: false, alert: 'Failure reason cannot be empty.', promptMessageId: parsed.promptMessageId };
     }
-    return this.handleFailAndRefundCallback(botId, staffTgId, orderId, cleaned.slice(0, 300));
+    const res = await this.handleFailAndRefundCallback(
+      botId,
+      staffTgId,
+      parsed.orderId,
+      cleaned.slice(0, 300),
+    );
+    return { ...res, promptMessageId: parsed.promptMessageId };
   }
 
   /** Starts the multi-step QR login flow so the claiming staff can upload a QR image. */
@@ -348,20 +381,34 @@ export class ManualFulfillmentService {
     botId: string,
     staffTgId: string,
     orderId: string,
+    promptMessageId?: number,
   ): Promise<ManualActionResult & { orderLabel?: string }> {
     const auth = await this.authorizeClaimer(botId, staffTgId, orderId);
     if (!auth.ok || !auth.order) return auth;
     const order = auth.order;
     await this.clearPendingStaffInputKeys(botId, staffTgId);
-    await this.redis.set(this.qrUploadKey(botId, staffTgId), orderId, 'EX', 600);
+    await this.redis.set(
+      this.qrUploadKey(botId, staffTgId),
+      JSON.stringify({ orderId, promptMessageId: promptMessageId ?? null }),
+      'EX',
+      600,
+    );
     order.qrStatus = 'AWAITING_QR';
     await order.save();
     return { ok: true, orderLabel: this.orderDisplayNumber(order) };
   }
 
+  async setQrUploadPromptMessageId(botId: string, staffTgId: string, promptMessageId: number): Promise<void> {
+    const key = this.qrUploadKey(botId, staffTgId);
+    const parsed = this.parsePendingPrompt(await this.redis.get(key));
+    if (!parsed) return;
+    await this.redis.set(key, JSON.stringify({ ...parsed, promptMessageId }), 'EX', 600);
+  }
+
   /** Returns the pending QR orderId if this operator is currently expected to upload a QR photo. */
   async getPendingQrUploadOrderId(botId: string, staffTgId: string): Promise<string | null> {
-    return this.redis.get(this.qrUploadKey(botId, staffTgId));
+    const parsed = this.parsePendingPrompt(await this.redis.get(this.qrUploadKey(botId, staffTgId)));
+    return parsed?.orderId ?? null;
   }
 
   /** Downloads a QR photo by Telegram file_id from the Order Bot and relays it to the customer. */
@@ -369,15 +416,16 @@ export class ManualFulfillmentService {
     botId: string,
     staffTgId: string,
     fileId: string,
-  ): Promise<ManualActionResult | null> {
-    const orderId = await this.getPendingQrUploadOrderId(botId, staffTgId);
-    if (!orderId) return null;
+  ): Promise<(ManualActionResult & { promptMessageId?: number | null }) | null> {
+    const parsed = this.parsePendingPrompt(await this.redis.get(this.qrUploadKey(botId, staffTgId)));
+    if (!parsed) return null;
     try {
       const photoBase64 = await this.registry.downloadBotFileBase64(botId, fileId);
-      return await this.submitOperatorQrPhoto(botId, staffTgId, photoBase64, orderId);
+      const res = await this.submitOperatorQrPhoto(botId, staffTgId, photoBase64, parsed.orderId);
+      return { ...res, promptMessageId: parsed.promptMessageId };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to download QR image';
-      return { ok: false, alert: `Failed to forward QR image: ${message}` };
+      return { ok: false, alert: `Failed to forward QR image: ${message}`, promptMessageId: parsed.promptMessageId };
     }
   }
 
@@ -389,7 +437,8 @@ export class ManualFulfillmentService {
     explicitOrderId?: string,
   ): Promise<ManualActionResult> {
     const key = this.qrUploadKey(botId, staffTgId);
-    const orderId = explicitOrderId || (await this.redis.get(key));
+    const pending = this.parsePendingPrompt(await this.redis.get(key));
+    const orderId = explicitOrderId || pending?.orderId;
     if (!orderId) return { ok: false, alert: 'No pending QR upload for this operator.' };
     const auth = await this.authorizeClaimer(botId, staffTgId, orderId);
     if (!auth.ok || !auth.order || !auth.staff) return auth;
@@ -472,9 +521,9 @@ export class ManualFulfillmentService {
     await order.save();
 
     const orderLabel = this.orderDisplayNumber(order);
-    await this.notifyGroupAndOperator(
+    await this.notifyAssignedOperatorDm(
       order,
-      `<b>QR Scan Done — Order ${escapeHtml(orderLabel)}</b>\nCustomer confirmed scanning the QR code (${escapeHtml(order.claimedByActorLabel ?? 'assigned staff')}). Please complete the top-up and tap <b>COMPLETED</b>.`,
+      `<b>QR Scan Done — Order ${escapeHtml(orderLabel)}</b>\nCustomer confirmed scanning the QR code. Please complete the top-up and tap <b>COMPLETED</b> on the group order card.`,
       'ORDER_QR_SCAN_DONE',
     );
     await this.refreshGroupCard(order, 'Customer clicked Scan Done. Complete top-up now.');
@@ -510,9 +559,9 @@ export class ManualFulfillmentService {
     await order.save();
 
     const orderLabel = this.orderDisplayNumber(order);
-    await this.notifyGroupAndOperator(
+    await this.notifyAssignedOperatorDm(
       order,
-      `<b>QR Expired — Order ${escapeHtml(orderLabel)}</b>\nCustomer requested a new QR code (${escapeHtml(order.claimedByActorLabel ?? 'assigned staff')}). Tap <b>Send New QR</b> on the order card.`,
+      `<b>QR Expired — Order ${escapeHtml(orderLabel)}</b>\nCustomer requested a new QR code. Tap <b>Send New QR</b> on the group order card.`,
       'ORDER_QR_EXPIRED_REQUEST',
     );
     await this.refreshGroupCard(order, 'Customer requested a new QR code (previous QR expired).');
@@ -766,39 +815,40 @@ export class ManualFulfillmentService {
     }
   }
 
-  private async notifyGroupAndOperator(
+  /** Pings only the claiming operator in DM so the fulfillment group keeps a single in-place order card. */
+  private async notifyAssignedOperatorDm(
     order: OrderDocument,
     html: string,
     kind: string,
   ): Promise<void> {
-    if (!order.assignedOrderBotId) return;
+    if (!order.assignedOrderBotId || !order.claimedByOperatorTelegramId) return;
     const botId = order.assignedOrderBotId.toString();
     const stamp = Date.now();
-    if (order.assignedGroupId) {
-      const group = await this.groups.getGroupById(order.assignedGroupId.toString()).catch(() => null);
-      if (group?.telegramChatId) {
-        await this.notifications.enqueueBotMessage({
-          botId,
-          chatId: group.telegramChatId,
-          html,
-          extra: {
-            ...(group.messageThreadId ? { message_thread_id: group.messageThreadId } : {}),
-            ...(order.groupMessageId ? { reply_to_message_id: order.groupMessageId } : {}),
-          },
-          jobId: `${kind.toLowerCase()}_grp_${order.id}_${stamp}`,
-          metadata: { kind, orderId: order.id },
-        });
+    await this.notifications.enqueueBotMessage({
+      botId,
+      chatId: order.claimedByOperatorTelegramId,
+      html,
+      jobId: `${kind.toLowerCase()}_op_${order.id}_${stamp}`,
+      metadata: { kind, orderId: order.id },
+    });
+  }
+
+  private parsePendingPrompt(
+    raw: string | null,
+  ): { orderId: string; promptMessageId: number | null } | null {
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as { orderId?: unknown; promptMessageId?: unknown };
+      if (typeof parsed.orderId === 'string' && parsed.orderId.trim()) {
+        return {
+          orderId: parsed.orderId.trim(),
+          promptMessageId: typeof parsed.promptMessageId === 'number' ? parsed.promptMessageId : null,
+        };
       }
+    } catch {
+      return { orderId: raw.trim(), promptMessageId: null };
     }
-    if (order.claimedByOperatorTelegramId) {
-      await this.notifications.enqueueBotMessage({
-        botId,
-        chatId: order.claimedByOperatorTelegramId,
-        html,
-        jobId: `${kind.toLowerCase()}_op_${order.id}_${stamp}`,
-        metadata: { kind, orderId: order.id },
-      });
-    }
+    return null;
   }
 
   private getSensitiveInputs(order: OrderDocument): Record<string, string> | null {

@@ -335,14 +335,14 @@ export function registerAccountCallbacks(
     }
     try {
       const res = await deps.manualFulfillmentService.handleCustomerQrScanDone(user.id, ctx.match[1]!);
-      await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }).catch(() => undefined);
-      await ctx.reply(
-        `<b>Scan confirmed — Order ${escapeHtml(res.orderLabel)}</b>\n\nWe notified our team that you scanned the QR code. Your top-up is now being completed.`,
-        {
-          parse_mode: 'HTML',
-          reply_markup: new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
-        },
-      );
+      const caption = `<b>Scan confirmed — Order ${escapeHtml(res.orderLabel)}</b>\n\nWe notified our team that you scanned the QR code. Your top-up is now being completed.`;
+      const kb = new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home');
+      await ctx
+        .editMessageCaption({ caption, parse_mode: 'HTML', reply_markup: kb })
+        .catch(async () => {
+          await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }).catch(() => undefined);
+          await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: kb });
+        });
     } catch {
       await ctx.reply('This order is no longer active for QR scan confirmation.');
     }
@@ -358,14 +358,14 @@ export function registerAccountCallbacks(
     }
     try {
       const res = await deps.manualFulfillmentService.handleCustomerQrExpired(user.id, ctx.match[1]!);
-      await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }).catch(() => undefined);
-      await ctx.reply(
-        `<b>New QR Requested — Order ${escapeHtml(res.orderLabel)}</b>\n\nOur team has been notified that the QR code expired. Please wait a moment for a fresh QR image.`,
-        {
-          parse_mode: 'HTML',
-          reply_markup: new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
-        },
-      );
+      const caption = `<b>New QR Requested — Order ${escapeHtml(res.orderLabel)}</b>\n\nOur team has been notified that the QR code expired. Please wait a moment for a fresh QR image.`;
+      const kb = new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home');
+      await ctx
+        .editMessageCaption({ caption, parse_mode: 'HTML', reply_markup: kb })
+        .catch(async () => {
+          await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }).catch(() => undefined);
+          await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: kb });
+        });
     } catch {
       await ctx.reply('This order is no longer active for a new QR request.');
     }
