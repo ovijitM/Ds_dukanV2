@@ -127,20 +127,30 @@ interface IntegrationStatusGridProps {
   snapshot: IntegrationsStatusSnapshot;
   isRefreshing: boolean;
   onRefresh: () => void;
+  categories?: IntegrationCategory[];
+  title?: string;
+  description?: string;
 }
 
 export function IntegrationStatusGrid({
   snapshot,
   isRefreshing,
   onRefresh,
+  categories,
+  title = 'Integrations & service status',
+  description = 'Live connectivity for MongoDB, Redis, Telegram bots, on-chain RPC, and third-party APIs.',
 }: IntegrationStatusGridProps) {
-  const healthyCount = snapshot.items.filter(
+  const visibleItems = categories
+    ? snapshot.items.filter((item) => categories.includes(item.category))
+    : snapshot.items;
+
+  const healthyCount = visibleItems.filter(
     (item) => item.status === 'CONNECTED' || item.status === 'CONFIGURED',
   ).length;
-  const attentionCount = snapshot.items.filter(
+  const attentionCount = visibleItems.filter(
     (item) => item.status === 'DEGRADED' || item.status === 'ERROR',
   ).length;
-  const unconfiguredCount = snapshot.items.filter(
+  const unconfiguredCount = visibleItems.filter(
     (item) => item.status === 'NOT_CONFIGURED',
   ).length;
 
@@ -150,11 +160,10 @@ export function IntegrationStatusGrid({
         <div>
           <CardTitle className="flex items-center gap-2">
             <Activity className="h-4 w-4 text-emerald-400" />
-            Integrations & service status
+            {title}
           </CardTitle>
           <p className="mt-1 text-xs text-muted">
-            Live connectivity for MongoDB, Redis, Telegram bots, on-chain RPC, and third-party APIs.
-            Checked {new Date(snapshot.checkedAt).toLocaleTimeString()}.
+            {description} Checked {new Date(snapshot.checkedAt).toLocaleTimeString()}.
           </p>
         </div>
 
@@ -177,7 +186,7 @@ export function IntegrationStatusGrid({
 
       <CardContent>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {snapshot.items.map((item) => {
+          {visibleItems.map((item) => {
             const Icon = iconForIntegration(item.id);
             return (
               <div

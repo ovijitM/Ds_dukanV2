@@ -8,7 +8,8 @@ import {
   Permission,
 } from '@dsdukan/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ExternalLink, Eye, Search } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Eye, Search, Wallet } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import {
   buildBscScanTxUrl,
@@ -48,6 +49,7 @@ export default function PaymentsPage() {
   const { can } = usePermissions();
   const allowed = can(Permission.PAYMENTS_VIEW);
   const canReconcile = can(Permission.PAYMENTS_RECONCILE);
+  const canManagePaymentSettings = can(Permission.SETTINGS_MANAGE);
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
@@ -103,6 +105,14 @@ export default function PaymentsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canManagePaymentSettings && (
+            <Link href="/payment-settings">
+              <Button type="button" variant="outline" size="sm">
+                <Wallet className="h-3.5 w-3.5" />
+                Payment Settings
+              </Button>
+            </Link>
+          )}
           <Button
             type="button"
             variant={exceptionsOnlyActive ? 'danger' : 'outline'}

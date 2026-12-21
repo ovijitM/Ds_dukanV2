@@ -1,10 +1,13 @@
 'use client';
 
-import { Permission, UpdateSettingsDto, updateSettingsSchema } from '@dsdukan/shared';
+import { Permission, updateSettingsSchema } from '@dsdukan/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Wallet } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
+import { z } from 'zod';
 import {
   IntegrationStatusGrid,
   IntegrationsStatusSnapshot,
@@ -18,16 +21,23 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError, apiFetch } from '@/lib/api-client';
 import { usePermissions } from '@/lib/auth-context';
 
+const systemOnlySettingsSchema = updateSettingsSchema.pick({
+  maintenanceMode: true,
+  maintenanceMessage: true,
+  manualSlaMinutes: true,
+  customerOtpReminderMinutes: true,
+  customerOtpTimeoutMinutes: true,
+  maxOpenTicketsPerUser: true,
+  staffSupportGroupChatId: true,
+  opsAlertChatId: true,
+});
+
+type SystemOnlySettingsFormValues = z.infer<typeof systemOnlySettingsSchema>;
+
 interface SystemSettingsResponse {
   key: string;
   maintenanceMode: boolean;
   maintenanceMessage: string;
-  minDepositUsdt: string;
-  binanceNoteGraceMinutes: number;
-  depositLookbackHours: number;
-  binancePayId: string;
-  bybitUid: string;
-  bep20ReceivingAddress: string;
   manualSlaMinutes: number;
   customerOtpReminderMinutes: number;
   customerOtpTimeoutMinutes: number;
@@ -58,17 +68,11 @@ export default function SettingsPage() {
     },
   });
 
-  const form = useForm<UpdateSettingsDto>({
-    resolver: zodResolver(updateSettingsSchema),
+  const form = useForm<SystemOnlySettingsFormValues>({
+    resolver: zodResolver(systemOnlySettingsSchema),
     defaultValues: {
       maintenanceMode: false,
       maintenanceMessage: '',
-      minDepositUsdt: '1.0000',
-      binanceNoteGraceMinutes: 120,
-      depositLookbackHours: 24,
-      binancePayId: '',
-      bybitUid: '',
-      bep20ReceivingAddress: '',
       manualSlaMinutes: 20,
       customerOtpReminderMinutes: 10,
       customerOtpTimeoutMinutes: 30,
@@ -83,12 +87,6 @@ export default function SettingsPage() {
     form.reset({
       maintenanceMode: settingsQuery.data.maintenanceMode,
       maintenanceMessage: settingsQuery.data.maintenanceMessage,
-      minDepositUsdt: settingsQuery.data.minDepositUsdt,
-      binanceNoteGraceMinutes: settingsQuery.data.binanceNoteGraceMinutes,
-      depositLookbackHours: settingsQuery.data.depositLookbackHours,
-      binancePayId: settingsQuery.data.binancePayId,
-      bybitUid: settingsQuery.data.bybitUid,
-      bep20ReceivingAddress: settingsQuery.data.bep20ReceivingAddress,
       manualSlaMinutes: settingsQuery.data.manualSlaMinutes,
       customerOtpReminderMinutes: settingsQuery.data.customerOtpReminderMinutes,
       customerOtpTimeoutMinutes: settingsQuery.data.customerOtpTimeoutMinutes,
@@ -99,7 +97,7 @@ export default function SettingsPage() {
   }, [settingsQuery.data, form]);
 
   const mutation = useMutation({
-    mutationFn: (payload: UpdateSettingsDto) =>
+    mutationFn: (payload: SystemOnlySettingsFormValues) =>
       apiFetch<SystemSettingsResponse>('/settings', {
         method: 'PATCH',
         body: JSON.stringify({
@@ -130,17 +128,28 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">System settings</h1>
-        <p className="mt-1 text-sm text-muted">
-          Live operational parameters. Exchange API keys and encryption secrets remain strictly in
-          server environment variables.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-ink">System settings</h1>
+          <p className="mt-1 text-sm text-muted">
+            Storefront availability, fulfillment SLA timers, support routing, and core platform
+            integrations.
+          </p>
+        </div>
+
+        <Link href="/payment-settings">
+          <Button type="button" variant="outline" size="sm">
+            <Wallet className="h-3.5 w-3.5" />
+            Payment Settings
+          </Button>
+        </Link>
       </div>
 
       {integrationsSnapshot && (
         <IntegrationStatusGrid
           snapshot={integrationsSnapshot}
+          categories={['infrastructure', 'bots', 'apis']}
+          description="Live connectivity for MongoDB, Redis, Telegram bots, top-up providers, and alerts."
           isRefreshing={refreshIntegrationsMutation.isPending}
           onRefresh={() => refreshIntegrationsMutation.mutate()}
         />
@@ -201,86 +210,9 @@ export default function SettingsPage() {
                   Maintenance message
                 </label>
                 <Textarea id="maintenance-msg" {...form.register('maintenanceMessage')} />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Deposit thresholds & receiving endpoints</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="min-deposit" className="mb-1 block text-xs font-medium text-ink">
-                  Minimum deposit (USDT)
-                </label>
-                <Input
-                  id="min-deposit"
-                  className="font-mono tabular-nums"
-                  {...form.register('minDepositUsdt')}
-                />
-                {form.formState.errors.minDepositUsdt && (
+                {form.formState.errors.maintenanceMessage && (
                   <p className="mt-1 text-xs text-rose-400">
-                    {form.formState.errors.minDepositUsdt.message}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="binance-grace" className="mb-1 block text-xs font-medium text-ink">
-                  Binance note grace window (minutes)
-                </label>
-                <Input
-                  id="binance-grace"
-                  type="number"
-                  className="font-mono tabular-nums"
-                  {...form.register('binanceNoteGraceMinutes', { valueAsNumber: true })}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="lookback-hours" className="mb-1 block text-xs font-medium text-ink">
-                  TxHash / TxID lookback window (hours)
-                </label>
-                <Input
-                  id="lookback-hours"
-                  type="number"
-                  className="font-mono tabular-nums"
-                  {...form.register('depositLookbackHours', { valueAsNumber: true })}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="binance-pay-id" className="mb-1 block text-xs font-medium text-ink">
-                  Platform Binance Pay ID
-                </label>
-                <Input
-                  id="binance-pay-id"
-                  className="font-mono"
-                  {...form.register('binancePayId')}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="bybit-uid" className="mb-1 block text-xs font-medium text-ink">
-                  Platform Bybit UID
-                </label>
-                <Input id="bybit-uid" className="font-mono" {...form.register('bybitUid')} />
-              </div>
-
-              <div>
-                <label htmlFor="bep20-addr" className="mb-1 block text-xs font-medium text-ink">
-                  BEP-20 receiving address (BSC)
-                </label>
-                <Input
-                  id="bep20-addr"
-                  placeholder="0x..."
-                  className="font-mono text-xs"
-                  {...form.register('bep20ReceivingAddress')}
-                />
-                {form.formState.errors.bep20ReceivingAddress && (
-                  <p className="mt-1 text-xs text-rose-400">
-                    {form.formState.errors.bep20ReceivingAddress.message}
+                    {form.formState.errors.maintenanceMessage.message}
                   </p>
                 )}
               </div>
@@ -302,6 +234,11 @@ export default function SettingsPage() {
                   className="font-mono tabular-nums"
                   {...form.register('manualSlaMinutes', { valueAsNumber: true })}
                 />
+                {form.formState.errors.manualSlaMinutes && (
+                  <p className="mt-1 text-xs text-rose-400">
+                    {form.formState.errors.manualSlaMinutes.message}
+                  </p>
+                )}
               </div>
 
               <div>

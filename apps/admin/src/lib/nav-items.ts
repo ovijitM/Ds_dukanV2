@@ -13,6 +13,7 @@ import {
   ShoppingBag,
   UserCheck,
   Users,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -60,6 +61,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/payments',
     permission: Permission.PAYMENTS_VIEW,
     icon: CreditCard,
+  },
+  {
+    label: 'Payment Settings',
+    href: '/payment-settings',
+    permission: Permission.SETTINGS_MANAGE,
+    icon: Wallet,
   },
   {
     label: 'Catalog',

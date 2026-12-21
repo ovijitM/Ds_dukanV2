@@ -87,7 +87,7 @@ describe('Staff & System Settings pages', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('validates updateSettingsSchema on /settings and submits valid PATCH payload as SUPER_ADMIN', async () => {
+  it('validates non-payment system settings on /settings and submits valid PATCH payload as SUPER_ADMIN', async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       if (init?.method === 'PATCH') {
         const body = JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -105,20 +105,22 @@ describe('Staff & System Settings pages', () => {
 
     renderPage(<SettingsPage />, StaffRole.SUPER_ADMIN);
 
-    const minDepositInput = await screen.findByLabelText(/Minimum deposit/i);
-    expect((minDepositInput as HTMLInputElement).value).toBe('1.0000');
+    const manualSlaInput = await screen.findByLabelText(/Manual claim SLA warning/i);
+    expect((manualSlaInput as HTMLInputElement).value).toBe('20');
+    expect(screen.queryByLabelText(/Minimum deposit/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Platform Binance Pay ID/i)).not.toBeInTheDocument();
 
-    // Invalid negative value should be blocked by Zod
-    fireEvent.change(minDepositInput, { target: { value: '-1' } });
+    // Below minimum (5 minutes) should be blocked by Zod
+    fireEvent.change(manualSlaInput, { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/non-negative USDT string/i)).toBeInTheDocument();
+      expect(screen.getByText(/greater than or equal to 5/i)).toBeInTheDocument();
     });
     expect(fetchMock).toHaveBeenCalledTimes(1); // Only initial GET
 
-    // Valid value submits PATCH
-    fireEvent.change(minDepositInput, { target: { value: '2.5000' } });
+    // Valid value submits PATCH without payment fields
+    fireEvent.change(manualSlaInput, { target: { value: '35' } });
     fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
 
     await waitFor(() => {
@@ -126,7 +128,10 @@ describe('Staff & System Settings pages', () => {
     });
     const [, patchInit] = fetchMock.mock.calls[1];
     expect(patchInit?.method).toBe('PATCH');
-    expect(JSON.parse(String(patchInit?.body)).minDepositUsdt).toBe('2.5000');
+    const submitted = JSON.parse(String(patchInit?.body)) as Record<string, unknown>;
+    expect(submitted.manualSlaMinutes).toBe(35);
+    expect(submitted.minDepositUsdt).toBeUndefined();
+    expect(submitted.binancePayId).toBeUndefined();
     expect(await screen.findByText(/Settings saved/i)).toBeInTheDocument();
   });
 
@@ -206,7 +211,16 @@ describe('Staff & System Settings pages', () => {
     const refreshedIntegrations = {
       checkedAt: '2026-12-06T15:31:00.000Z',
       items: [
-        ...initialIntegrations.items.slice(0, 2),
+        {
+          id: 'mongodb',
+          name: 'MongoDB Replica Set',
+          category: 'infrastructure',
+          status: 'CONNECTED',
+          summary: 'Replica set "rs0" healthy',
+          details: ['Database: dsdukanpro', 'Role: Primary (writable)'],
+          latencyMs: 9,
+        },
+        initialIntegrations.items[1],
         {
           id: 'bsc_rpc',
           name: 'BSC / BEP-20 On-Chain RPC',
@@ -242,11 +256,13 @@ describe('Staff & System Settings pages', () => {
     expect(screen.getByText('Replica set "rs0" online')).toBeInTheDocument();
     expect(screen.getByText('14ms')).toBeInTheDocument();
     expect(screen.getByText('Online (@dsdukan_bot)')).toBeInTheDocument();
-    expect(screen.getByText('Receiving wallet address missing')).toBeInTheDocument();
+    // Payment & blockchain cards belong to /payment-settings, not /settings
+    expect(screen.queryByText('BSC / BEP-20 On-Chain RPC')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Refresh status/i }));
 
-    expect(await screen.findByText('Block #45,000,123 synced')).toBeInTheDocument();
-    expect(screen.getByText('92ms')).toBeInTheDocument();
+    expect(await screen.findByText('Replica set "rs0" healthy')).toBeInTheDocument();
+    expect(screen.getByText('9ms')).toBeInTheDocument();
+    expect(screen.queryByText('Block #45,000,123 synced')).not.toBeInTheDocument();
   });
 });

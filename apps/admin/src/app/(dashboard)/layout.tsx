@@ -40,9 +40,19 @@ const ROUTE_HEADERS: Array<{ prefix: string; title: string; subtitle: string }> 
     subtitle: 'Immutable administrative ledger with before/after snapshots',
   },
   {
+    prefix: '/payments',
+    title: 'Payments & Deposits',
+    subtitle: 'Live Binance Pay, Bybit Pay, and BEP-20 deposits and reconciliation exceptions',
+  },
+  {
+    prefix: '/payment-settings',
+    title: 'Payment Settings',
+    subtitle: 'Receiving addresses, USDT deposit thresholds, verification windows, and payment gateways',
+  },
+  {
     prefix: '/settings',
     title: 'System Settings',
-    subtitle: 'Maintenance mode, USDT thresholds, payment IDs, and SLA timers',
+    subtitle: 'Maintenance mode, fulfillment SLAs, support controls, and system integrations',
   },
   {
     prefix: '/users',

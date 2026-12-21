@@ -20,6 +20,7 @@ import {
   TrendingUp,
   UserCheck,
   Users,
+  Wallet,
   Workflow,
   LifeBuoy,
 } from 'lucide-react';
@@ -257,8 +258,15 @@ export default function OverviewPage() {
       allowed: can(Permission.AUDIT_VIEW),
     },
     {
+      label: 'Payment Settings',
+      description: 'Receiving IDs, BEP-20 wallet & deposit limits',
+      href: '/payment-settings',
+      icon: Wallet,
+      allowed: can(Permission.SETTINGS_MANAGE),
+    },
+    {
       label: 'System Settings',
-      description: 'Maintenance mode, USDT limits & SLAs',
+      description: 'Maintenance mode, fulfillment SLAs & alerts',
       href: '/settings',
       icon: Settings,
       allowed: can(Permission.SETTINGS_MANAGE),
