@@ -16,6 +16,8 @@ export interface TelegramSendExtra {
   reply_markup?: TelegramReplyMarkup;
   link_preview_options?: LinkPreviewOptions;
   entities?: MessageEntity[];
+  message_thread_id?: number;
+  reply_to_message_id?: number;
 }
 
 export interface TelegramEditExtra {

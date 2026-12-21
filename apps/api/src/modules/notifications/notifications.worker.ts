@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Worker } from 'bullmq';
-import { Api } from 'grammy';
+import { Api, InputFile } from 'grammy';
 import { BullMqNotificationTransport } from './notifications.service';
 import {
   CUSTOMER_BOT_ID,
@@ -104,11 +104,32 @@ export class NotificationsWorker implements OnModuleInit, OnModuleDestroy {
     job: { id?: string; data: TelegramNotificationJobData },
     apiOverride?: TelegramHtmlApi,
   ): Promise<void> {
-    const { botId, chatId, html, action, messageId, extra } = job.data;
+    const { botId, chatId, html, action, photoBase64, photoFilename, messageId, extra } = job.data;
     const api = apiOverride ?? this.resolveApiForBot(botId);
 
     try {
-      if (action === 'editMessageText' && typeof messageId === 'number') {
+      if (action === 'sendPhoto' && photoBase64) {
+        const photoApi = api as unknown as {
+          sendPhoto?: (
+            targetChatId: string | number,
+            photo: InputFile,
+            other?: Record<string, unknown>,
+          ) => Promise<unknown>;
+        };
+        if (typeof photoApi.sendPhoto === 'function') {
+          const file = new InputFile(
+            Buffer.from(photoBase64, 'base64'),
+            photoFilename || 'qr-login.jpg',
+          );
+          await photoApi.sendPhoto(chatId, file, {
+            caption: html,
+            parse_mode: 'HTML',
+            ...(extra ?? {}),
+          });
+        } else {
+          await sendHtmlWithEmojiFallback(api, chatId, html, extra);
+        }
+      } else if (action === 'editMessageText' && typeof messageId === 'number') {
         await editHtmlWithEmojiFallback(api, chatId, messageId, html, extra);
       } else {
         await sendHtmlWithEmojiFallback(api, chatId, html, extra);

@@ -17,7 +17,9 @@ export interface TelegramNotificationJobData {
   botId: string;
   chatId: string;
   html: string;
-  action?: 'sendMessage' | 'editMessageText';
+  action?: 'sendMessage' | 'editMessageText' | 'sendPhoto';
+  photoBase64?: string;
+  photoFilename?: string;
   messageId?: number;
   extra?: TelegramSendExtra;
   metadata?: NotificationMetadata;
@@ -26,7 +28,9 @@ export interface TelegramNotificationJobData {
 export interface EnqueueCustomerMessageInput {
   chatId: string | number;
   html: string;
-  action?: 'sendMessage' | 'editMessageText';
+  action?: 'sendMessage' | 'editMessageText' | 'sendPhoto';
+  photoBase64?: string;
+  photoFilename?: string;
   messageId?: number;
   extra?: TelegramSendExtra;
   jobId?: string;

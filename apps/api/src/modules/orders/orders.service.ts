@@ -524,6 +524,30 @@ export class OrdersService {
     return { plain, encrypted };
   }
 
+  private async allocateOrderNumbers(
+    productId: string,
+    now: Date,
+  ): Promise<{ globalOrderNumber: number; productDailyOrderNumber: number }> {
+    const counters = this.orderModel.db.collection<{ _id: string; seq: number }>('order_counters');
+    const dateKey = now.toISOString().slice(0, 10);
+    const [globalRes, productRes] = await Promise.all([
+      counters.findOneAndUpdate(
+        { _id: 'global_order_number' },
+        { $inc: { seq: 1 } },
+        { upsert: true, returnDocument: 'after' },
+      ),
+      counters.findOneAndUpdate(
+        { _id: `product_daily:${productId}:${dateKey}` },
+        { $inc: { seq: 1 } },
+        { upsert: true, returnDocument: 'after' },
+      ),
+    ]);
+    return {
+      globalOrderNumber: typeof globalRes?.seq === 'number' ? globalRes.seq : 1,
+      productDailyOrderNumber: typeof productRes?.seq === 'number' ? productRes.seq : 1,
+    };
+  }
+
   private assertMatchingIdempotentOrder(
     existing: OrderDocument,
     userId: string,
@@ -605,6 +629,7 @@ export class OrdersService {
       ? OrderStatus.PROCESSING_API
       : OrderStatus.QUEUED_MANUAL;
     const now = new Date();
+    const orderNumbers = await this.allocateOrderNumbers(product._id.toString(), now);
 
     const created = await this.executeTransactionWithRetry(async (session) => {
       const duplicate = await this.orderModel.findOne({ idempotencyKey: dto.idempotencyKey }).session(session).exec();
@@ -624,6 +649,8 @@ export class OrdersService {
       const [document] = await this.orderModel.create([{
         _id: orderId,
         orderCode,
+        globalOrderNumber: orderNumbers.globalOrderNumber,
+        productDailyOrderNumber: orderNumbers.productDailyOrderNumber,
         idempotencyKey: dto.idempotencyKey,
         userId: new Types.ObjectId(input.userId),
         productId: product._id,
@@ -751,6 +778,7 @@ export class OrdersService {
     const unitPriceStr = fromDecimal128(pkg.price);
     const totalAmountStr = multiplyUsdt(unitPriceStr, dto.quantity);
     const names = { productName: product.name, packageName: pkg.name };
+    const orderNumbers = await this.allocateOrderNumbers(product._id.toString(), new Date());
 
     try {
       const txResult = await this.executeTransactionWithRetry(async (session) => {
@@ -819,6 +847,8 @@ export class OrdersService {
             {
               _id: orderId,
               orderCode,
+              globalOrderNumber: orderNumbers.globalOrderNumber,
+              productDailyOrderNumber: orderNumbers.productDailyOrderNumber,
               idempotencyKey: dto.idempotencyKey,
               userId: new Types.ObjectId(input.userId),
               productId: product._id,
@@ -1368,6 +1398,7 @@ export class OrdersService {
     order.status = OrderStatus.IN_PROGRESS_MANUAL;
     order.claimedByStaffId = targetStaffId;
     order.claimedByOperatorTelegramId = target.telegramUserId;
+    order.claimedByActorLabel = target.name;
     order.claimedAt = new Date();
     order.awaitingCustomerInfo = false;
     order.customerInfoRequestedAt = null;

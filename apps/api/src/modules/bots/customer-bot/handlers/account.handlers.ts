@@ -320,9 +320,55 @@ export function registerAccountCallbacks(
     };
     await renderScreen(
       ctx,
-      `📨 <b>Reply for ${escapeHtml(order.orderCode)}</b>\n\nSend the requested information in a private message.`,
+      `<b>Reply for ${escapeHtml(order.orderCode)}</b>\n\nSend the requested information in a private message.`,
       new InlineKeyboard().text('Cancel', 'buy:cancel'),
     );
+  });
+
+  bot.callbackQuery(/^ord:qr_done:([a-fA-F0-9]{24})$/, async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    if (!deps.manualFulfillmentService) {
+      await ctx.reply('QR confirmation is currently unavailable. Please contact Support.');
+      return;
+    }
+    try {
+      const res = await deps.manualFulfillmentService.handleCustomerQrScanDone(user.id, ctx.match[1]!);
+      await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }).catch(() => undefined);
+      await ctx.reply(
+        `<b>Scan confirmed — Order ${escapeHtml(res.orderLabel)}</b>\n\nWe notified our team that you scanned the QR code. Your top-up is now being completed.`,
+        {
+          parse_mode: 'HTML',
+          reply_markup: new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
+        },
+      );
+    } catch {
+      await ctx.reply('This order is no longer active for QR scan confirmation.');
+    }
+  });
+
+  bot.callbackQuery(/^ord:qr_expired:([a-fA-F0-9]{24})$/, async (ctx) => {
+    await safeAnswerCallback(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) return;
+    if (!deps.manualFulfillmentService) {
+      await ctx.reply('QR re-request is currently unavailable. Please contact Support.');
+      return;
+    }
+    try {
+      const res = await deps.manualFulfillmentService.handleCustomerQrExpired(user.id, ctx.match[1]!);
+      await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }).catch(() => undefined);
+      await ctx.reply(
+        `<b>New QR Requested — Order ${escapeHtml(res.orderLabel)}</b>\n\nOur team has been notified that the QR code expired. Please wait a moment for a fresh QR image.`,
+        {
+          parse_mode: 'HTML',
+          reply_markup: new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
+        },
+      );
+    } catch {
+      await ctx.reply('This order is no longer active for a new QR request.');
+    }
   });
 
   bot.callbackQuery('wallet:home', async (ctx) => {

@@ -148,6 +148,8 @@ export class NotificationsService {
       chatId,
       html: input.html,
       action: input.action,
+      photoBase64: input.photoBase64,
+      photoFilename: input.photoFilename,
       messageId: input.messageId,
       extra: input.extra,
       metadata: input.metadata,

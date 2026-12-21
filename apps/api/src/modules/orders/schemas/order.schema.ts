@@ -25,6 +25,12 @@ export class Order {
   @Prop({ type: String, required: true, trim: true })
   orderCode!: string;
 
+  @Prop({ type: Number, required: false })
+  globalOrderNumber?: number;
+
+  @Prop({ type: Number, required: false })
+  productDailyOrderNumber?: number;
+
   @Prop({ type: String, required: true, trim: true })
   idempotencyKey!: string;
 
@@ -85,8 +91,18 @@ export class Order {
   @Prop({ type: String, default: null })
   claimedByStaffId!: string | null;
 
+  @Prop({ type: String, default: null })
+  claimedByActorLabel!: string | null;
+
   @Prop({ type: Date, default: null })
   claimedAt!: Date | null;
+
+  @Prop({
+    type: String,
+    enum: ['NONE', 'AWAITING_QR', 'QR_SENT', 'SCAN_DONE', 'QR_EXPIRED'],
+    default: 'NONE',
+  })
+  qrStatus!: 'NONE' | 'AWAITING_QR' | 'QR_SENT' | 'SCAN_DONE' | 'QR_EXPIRED';
 
   @Prop({ type: Boolean, default: false })
   awaitingCustomerInfo!: boolean;

@@ -197,6 +197,28 @@ export class OrderBotRegistryService implements OnModuleInit, OnModuleDestroy {
     return this.runtime.get(botId) ?? null;
   }
 
+  /** Downloads a Telegram file uploaded to an Order Bot and returns its bytes as base64. */
+  async downloadBotFileBase64(botId: string, fileId: string): Promise<string> {
+    const runtime = this.runtime.get(botId);
+    const token = this.runtimeTokens.get(botId);
+    if (!runtime || !token) {
+      throw new Error('Order Bot runtime or token is unavailable');
+    }
+    const file = await runtime.bot.api.getFile(fileId);
+    if (!file.file_path) {
+      throw new Error('Telegram file_path was not returned');
+    }
+    const timeoutMs = Number(this.configService.get<string>('TELEGRAM_API_TIMEOUT_MS', '8000')) || 8000;
+    const response = await fetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to download Telegram file (HTTP ${response.status})`);
+    }
+    const arrayBuffer = await response.arrayBuffer();
+    return Buffer.from(arrayBuffer).toString('base64');
+  }
+
   async sendTestMessage(botId: string, chatId: string, html: string, threadId?: number | null): Promise<void> {
     const doc = await this.requireBot(botId);
     if (doc.status !== OrderBotStatus.ACTIVE) throw new BadRequestException('Order Bot is not active');

@@ -89,7 +89,33 @@ export function createOrderBotUpdateHandler(
       return;
     }
 
+    const photoSizes = ctx.message?.photo;
+    if (photoSizes && photoSizes.length > 0 && ctx.from && ctx.orderBotId) {
+      const largestPhoto = photoSizes[photoSizes.length - 1];
+      if (largestPhoto?.file_id) {
+        const qrResult = await manual.handleOperatorQrPhotoFileId(
+          ctx.orderBotId,
+          ctx.from.id.toString(),
+          largestPhoto.file_id,
+        );
+        if (qrResult) {
+          await ctx.reply(qrResult.alert ?? 'QR code processed.');
+          return;
+        }
+      }
+    }
+
     if (startText && !startText.startsWith('/') && ctx.from && ctx.orderBotId) {
+      const failReasonResult = await manual.handleFailReasonText(
+        ctx.orderBotId,
+        ctx.from.id.toString(),
+        startText,
+      );
+      if (failReasonResult) {
+        await ctx.reply(failReasonResult.alert ?? 'Order failure processed.');
+        return;
+      }
+
       const customResult = await manual.handleCustomPromptText(
         ctx.orderBotId,
         ctx.from.id.toString(),
@@ -127,9 +153,25 @@ export function createOrderBotUpdateHandler(
               .text('Request OTP', `mord:otp_req:${orderId}:OTP`)
               .text('Request Credentials', `mord:otp_req:${orderId}:CREDENTIALS`).row()
               .text('Request Custom Info', `mord:otp_req:${orderId}:CUSTOM`)
-              .text('⬅️ Back', `mord:card_back:${orderId}`),
+              .text('Back', `mord:card_back:${orderId}`),
           });
           result = { ok: true, alert: 'Choose the information to request.' };
+        }
+        break;
+      }
+      case 'qr_send': {
+        const started = await manual.beginQrPhotoUpload(botId, staffTgId, orderId);
+        if (!started.ok) {
+          result = started;
+        } else {
+          await ctx.reply(
+            `Send the QR code image now for order <b>${started.orderLabel ?? orderId}</b> (reply to this message with a photo):`,
+            {
+              parse_mode: 'HTML',
+              reply_markup: { force_reply: true, selective: true },
+            },
+          );
+          result = { ok: true, alert: 'Upload the QR screenshot in reply to the bot message.' };
         }
         break;
       }
@@ -143,7 +185,7 @@ export function createOrderBotUpdateHandler(
             result = started;
           } else {
             await ctx.reply(
-              `✍️ Reply to this message with your custom question for order <b>${started.orderCode ?? orderId}</b>:`,
+              `Reply to this message with your custom question for order <b>${started.orderCode ?? orderId}</b>:`,
               {
                 parse_mode: 'HTML',
                 reply_markup: { force_reply: true, selective: true },
@@ -167,7 +209,7 @@ export function createOrderBotUpdateHandler(
           for (const staff of listed.candidates.slice(0, 12)) {
             kb.text(`${staff.name} (${staff.role})`, `mord:reassign_to:${orderId}:${staff.id}`).row();
           }
-          kb.text('⬅️ Back', `mord:card_back:${orderId}`);
+          kb.text('Back', `mord:card_back:${orderId}`);
           await ctx.editMessageReplyMarkup({ reply_markup: kb });
           result = { ok: true, alert: 'Select a staff member to reassign this order.' };
         }
@@ -185,6 +227,38 @@ export function createOrderBotUpdateHandler(
       case 'done':
         result = await manual.handleCompleteCallback(botId, staffTgId, orderId);
         break;
+      case 'fail_wrong_uid':
+        result = await manual.handleFailAndRefundCallback(
+          botId,
+          staffTgId,
+          orderId,
+          'Wrong UID / Account ID',
+        );
+        break;
+      case 'fail_error':
+        result = await manual.handleFailAndRefundCallback(
+          botId,
+          staffTgId,
+          orderId,
+          'Order processing error',
+        );
+        break;
+      case 'fail_other': {
+        const started = await manual.beginFailReasonPrompt(botId, staffTgId, orderId);
+        if (!started.ok) {
+          result = started;
+        } else {
+          await ctx.reply(
+            `Reply to this message with the failure reason for order <b>${started.orderLabel ?? orderId}</b>:`,
+            {
+              parse_mode: 'HTML',
+              reply_markup: { force_reply: true, selective: true },
+            },
+          );
+          result = { ok: true, alert: 'Type the failure reason in reply to the bot message.' };
+        }
+        break;
+      }
       case 'fail':
         result = await manual.handleFailAndRefundCallback(botId, staffTgId, orderId);
         break;
