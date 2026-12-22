@@ -21,6 +21,13 @@ export const txHashSchema = z
   .toLowerCase()
   .regex(/^0x[a-f0-9]{64}$/, 'Must be a valid 0x-prefixed 64-hex transaction hash');
 
+/** Trims, lowercases, and validates an EVM 0x-prefixed 40-hex BSC wallet address. */
+export const evmAddressSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^0x[a-f0-9]{40}$/, 'Must be a valid 0x-prefixed 40-hex BSC wallet address');
+
 /** Validation schema for creating a customer deposit intent. */
 export const createDepositIntentSchema = z.object({
   method: z.nativeEnum(DepositMethod),
@@ -41,10 +48,11 @@ export const verifyBybitDepositSchema = z.object({
   senderBybitUid: z.string().trim().min(1).max(128),
 });
 
-/** Validation schema for submitting a BEP-20 USDT transaction hash against a deposit intent. */
+/** Validation schema for submitting a BEP-20 USDT transaction hash and sender wallet address against a deposit intent. */
 export const submitBep20TxHashSchema = z.object({
   depositId: z.string().regex(objectIdRegex, 'Invalid depositId'),
   txHash: txHashSchema,
+  senderAddress: evmAddressSchema,
 });
 
 /** Validation schema for Finance manual deposit reconciliation (`CREDIT` or `MARK_EXPIRED`). */
