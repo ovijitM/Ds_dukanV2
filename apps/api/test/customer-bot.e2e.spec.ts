@@ -560,7 +560,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     await sendWebhook(makeCallbackUpdate(userATgId, 'cat:root'));
     let last = getLastMessageCall()!;
     expect(last.payload.parse_mode).toBe('HTML');
-    expect(String(last.payload.text)).toContain('<tg-emoji emoji-id="5368324170671202286">🎮</tg-emoji>');
+    expect(String(last.payload.text)).toContain('Discover Products');
     expect(String(last.payload.text)).not.toContain('Hidden Category');
     for (const label of flattenKeyboardTexts(last.payload.reply_markup as InlineKeyboardMarkup)) {
       expect(label).not.toContain('<tg-emoji');
@@ -627,7 +627,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(String(last.payload.text)).toContain('<tg-emoji emoji-id="5368324170671202999">💎</tg-emoji>');
     const prodBtns = flattenKeyboardButtons(last.payload.reply_markup as InlineKeyboardMarkup);
     expect(prodBtns.find((b) => b.callback_data === `pkg:${cheapPkgId}`)).toEqual({
-      text: 'Starter Key — 1.5000 USDT',
+      text: 'Starter Key — 1.50 USDT (4)',
       callback_data: `pkg:${cheapPkgId}`,
       icon_custom_emoji_id: '5368324170671202888',
     });
@@ -644,7 +644,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       prodEditCalls[1]!.payload.reply_markup as InlineKeyboardMarkup,
     );
     expect(prodRetryBtns.find((b) => b.callback_data === `pkg:${cheapPkgId}`)).toEqual({
-      text: '🗝️ Starter Key — 1.5000 USDT',
+      text: '🗝️ Starter Key — 1.50 USDT (4)',
       callback_data: `pkg:${cheapPkgId}`,
       icon_custom_emoji_id: undefined,
     });

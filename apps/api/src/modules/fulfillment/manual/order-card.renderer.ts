@@ -84,18 +84,23 @@ export function renderOrderCardHtml(
 ): string {
   const productOrderNum = String(order.productDailyOrderNumber ?? 1).padStart(2, '0');
   const totalOrderNum = orderDisplayNumber(order);
+  const isTerminal =
+    order.status === OrderStatus.COMPLETED ||
+    order.status === OrderStatus.REFUNDED ||
+    order.status === OrderStatus.PARTIALLY_REFUNDED ||
+    order.status === OrderStatus.REJECTED_NO_REFUND;
   const processingBy = order.claimedByActorLabel
     ? `By ${order.claimedByActorLabel}`
     : order.claimedByOperatorTelegramId
       ? `By ${order.claimedByOperatorTelegramId}`
-      : 'Waiting to claim';
+      : isTerminal
+        ? 'By Admin'
+        : 'Waiting to claim';
 
   const lines: string[] = [
     `<b>${escapeHtml(ctx.groupName.toUpperCase())}</b>`,
-    '',
     `<b>${escapeHtml(statusBanner(order))}</b>`,
     DIVIDER,
-    '',
     `PRODUCT ORDER NUMBER : <code>${escapeHtml(productOrderNum)}</code>`,
     `ALL TOTAL ORDER NUMBER : <code>${escapeHtml(totalOrderNum)}</code>`,
     `ORDER FROM : <code>${escapeHtml(ctx.customerLabel)}</code>`,
@@ -131,7 +136,7 @@ export function renderOrderCardHtml(
   lines.push('', `<b>Game: ${escapeHtml(ctx.gameLabel)}</b>`, DIVIDER);
 
   if (note) {
-    lines.push('', escapeHtml(note));
+    lines.push(escapeHtml(note));
   }
   return lines.join('\n');
 }

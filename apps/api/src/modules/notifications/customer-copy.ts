@@ -1,5 +1,7 @@
-import { DepositExceptionCode, DepositMethod } from '@dsdukan/shared';
+import { DepositExceptionCode, DepositMethod, FulfillmentMode } from '@dsdukan/shared';
 import { escapeHtml } from './telegram-html.util';
+
+const DIVIDER = '━━━━━━━━━━━━━━';
 
 function formatDeliveredItem(item: string): string {
   const escaped = escapeHtml(item);
@@ -19,6 +21,26 @@ function formatDepositMethodLabel(method: DepositMethod | string): string {
   }
 }
 
+function formatFulfillmentLabel(mode: string): string {
+  switch (mode) {
+    case FulfillmentMode.AUTO_STOCK:
+      return 'Instant Delivery';
+    case FulfillmentMode.AUTO_API:
+      return 'Auto Top-Up';
+    case FulfillmentMode.MANUAL_GROUP:
+      return 'Fast Delivery';
+    default:
+      return mode;
+  }
+}
+
+export function formatDisplayUsdt(raw: string): string {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return raw;
+  const fixed4 = num.toFixed(4);
+  return fixed4.endsWith('00') ? num.toFixed(2) : fixed4.replace(/0+$/, '');
+}
+
 export const CUSTOMER_COPY = {
   welcome(params: {
     firstName?: string | null;
@@ -28,15 +50,15 @@ export const CUSTOMER_COPY = {
   }): string {
     const name = params.firstName?.trim() ? escapeHtml(params.firstName.trim()) : 'there';
     const lines = [
-      `👋 <b>Welcome to DSDukan Pro, ${name}!</b>`,
-      '',
-      `💳 <b>Wallet Balance:</b> <code>${escapeHtml(params.balance)} USDT</code>`,
-      `🎁 <b>Your Referral Code:</b> <code>${escapeHtml(params.referralCode)}</code>`,
+      `<b>Welcome to DS Dukan Pro, ${name}</b>`,
+      DIVIDER,
+      `<b>Balance:</b> <code>${escapeHtml(params.balance)} USDT</code>`,
+      `<b>Referral Code:</b> <code>${escapeHtml(params.referralCode)}</code>`,
     ];
     if (params.referredByApplied) {
-      lines.push('✅ Referral code linked to your account.');
+      lines.push('Referral code linked to your account.');
     }
-    lines.push('', 'Use the menu below to browse products, top up your wallet, or view orders.');
+    lines.push('', 'Select an option below:');
     return lines.join('\n');
   },
 
@@ -44,12 +66,12 @@ export const CUSTOMER_COPY = {
     const text = message?.trim()
       ? escapeHtml(message.trim())
       : 'Store is temporarily under maintenance. Please check back shortly.';
-    return `🛠 <b>Maintenance Notice</b>\n\n${text}`;
+    return `<b>Maintenance Notice</b>\n\n${text}`;
   },
 
   restricted(reason?: string | null): string {
     const base =
-      '⛔ <b>Account Restricted</b>\n\nYour account is currently unable to place orders or deposits.';
+      '<b>Account Restricted</b>\n\nYour account is currently unable to place orders or deposits.';
     if (reason?.trim()) {
       return `${base}\n<b>Reason:</b> ${escapeHtml(reason.trim())}`;
     }
@@ -58,8 +80,8 @@ export const CUSTOMER_COPY = {
 
   catalogRoot(balance: string): string {
     return [
-      '🛍 <b>Discover Products</b>',
-      `💳 <b>Balance:</b> <code>${escapeHtml(balance)} USDT</code>`,
+      '<b>Discover Products</b>',
+      `<b>Balance:</b> <code>${escapeHtml(balance)} USDT</code>`,
       '',
       'Select a category below:',
     ].join('\n');
@@ -83,11 +105,11 @@ export const CUSTOMER_COPY = {
         : params.hasChildren
           ? 'Select a subcategory or product:'
           : 'Select a product:';
-    return [title, '', prompt].join('\n');
+    return `${title}\n\n${prompt}`;
   },
 
   catalogEmpty(): string {
-    return '📭 <b>No items available in this section right now.</b>';
+    return '<b>No items available in this section right now.</b>';
   },
 
   productDetail(params: {
@@ -103,9 +125,13 @@ export const CUSTOMER_COPY = {
       : `${emojiPrefix}<b>${escapeHtml(params.name)}</b>`;
     const lines = [title];
     if (params.description?.trim()) {
-      lines.push('', escapeHtml(params.description.trim()));
+      lines.push(escapeHtml(params.description.trim()));
     }
-    lines.push('', `⚡ <b>Delivery:</b> ${escapeHtml(params.fulfillmentMode)}`, 'Select a package:');
+    lines.push(
+      `<i>${escapeHtml(formatFulfillmentLabel(params.fulfillmentMode))}</i>`,
+      '',
+      'Select a package:',
+    );
     return lines.join('\n');
   },
 
@@ -122,14 +148,15 @@ export const CUSTOMER_COPY = {
     const emojiPrefix = params.emoji ? `${params.emoji} ` : '';
     const lines = [
       `${emojiPrefix}<b>${escapeHtml(params.productName)} — ${escapeHtml(params.packageName)}</b>`,
-      `💵 <b>Unit Price:</b> <code>${escapeHtml(params.price)} USDT</code>`,
-      `📦 <b>Allowed Qty:</b> ${params.minQuantity} – ${params.maxQuantity}`,
+      DIVIDER,
+      `<b>Price:</b> <code>${escapeHtml(formatDisplayUsdt(params.price))} USDT</code>`,
+      `<b>Qty Range:</b> ${params.minQuantity}–${params.maxQuantity}`,
     ];
     if (params.regionLabel?.trim()) {
-      lines.push(`🌍 <b>Region:</b> ${escapeHtml(params.regionLabel.trim())}`);
+      lines.push(`<b>Region:</b> ${escapeHtml(params.regionLabel.trim())}`);
     }
     if (typeof params.stockCount === 'number') {
-      lines.push(`🏷 <b>In Stock:</b> ${params.stockCount}`);
+      lines.push(`<b>In Stock:</b> ${params.stockCount}`);
     }
     return lines.join('\n');
   },
@@ -140,13 +167,13 @@ export const CUSTOMER_COPY = {
     shortfallAmount: string;
   }): string {
     return [
-      '⚠️ <b>Insufficient Wallet Balance</b>',
+      '<b>Insufficient Wallet Balance</b>',
+      DIVIDER,
+      `<b>Required:</b> <code>${escapeHtml(params.requiredAmount)} USDT</code>`,
+      `<b>Balance:</b> <code>${escapeHtml(params.currentBalance)} USDT</code>`,
+      `<b>Shortfall:</b> <code>${escapeHtml(params.shortfallAmount)} USDT</code>`,
       '',
-      `💰 <b>Required:</b> <code>${escapeHtml(params.requiredAmount)} USDT</code>`,
-      `💳 <b>Your Balance:</b> <code>${escapeHtml(params.currentBalance)} USDT</code>`,
-      `📉 <b>Shortfall:</b> <code>${escapeHtml(params.shortfallAmount)} USDT</code>`,
-      '',
-      'Please deposit funds to continue.',
+      'Top up your wallet to continue.',
     ].join('\n');
   },
 
@@ -160,21 +187,23 @@ export const CUSTOMER_COPY = {
     balanceAfter: string;
     customerInputs?: Record<string, string>;
   }): string {
+    const pkgText =
+      params.quantity > 1
+        ? `${escapeHtml(params.packageName)} (x${params.quantity})`
+        : escapeHtml(params.packageName);
     const lines = [
-      '🧾 <b>Confirm Order</b>',
-      '',
-      `📦 <b>Product:</b> ${escapeHtml(params.productName)}`,
-      `🏷 <b>Package:</b> ${escapeHtml(params.packageName)}`,
-      `🔢 <b>Quantity:</b> ${params.quantity}`,
-      `💵 <b>Unit Price:</b> <code>${escapeHtml(params.unitPrice)} USDT</code>`,
-      `💰 <b>Total:</b> <code>${escapeHtml(params.totalAmount)} USDT</code>`,
-      `💳 <b>Balance After:</b> <code>${escapeHtml(params.balanceAfter)} USDT</code> (was <code>${escapeHtml(params.balanceBefore)} USDT</code>)`,
+      '<b>Confirm Order</b>',
+      DIVIDER,
+      `<b>Product:</b> ${escapeHtml(params.productName)}`,
+      `<b>Package:</b> ${pkgText}`,
+      `<b>Total:</b> <code>${escapeHtml(params.totalAmount)} USDT</code>`,
+      `<b>Balance After:</b> <code>${escapeHtml(params.balanceAfter)} USDT</code>`,
     ];
     const entries = Object.entries(params.customerInputs ?? {});
     if (entries.length > 0) {
-      lines.push('', '<b>Details:</b>');
+      lines.push('');
       for (const [key, val] of entries) {
-        lines.push(`• ${escapeHtml(key)}: <code>${escapeHtml(val)}</code>`);
+        lines.push(`<b>${escapeHtml(key)}:</b> <code>${escapeHtml(val)}</code>`);
       }
     }
     return lines.join('\n');
@@ -188,20 +217,20 @@ export const CUSTOMER_COPY = {
     totalAmount: string;
     deliveredItems: string[];
   }): string {
+    const pkgText =
+      params.quantity > 1
+        ? `${escapeHtml(params.packageName)} (x${params.quantity})`
+        : escapeHtml(params.packageName);
     const lines = [
-      '✅ <b>Order Delivered</b>',
-      '',
-      `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
-      `📦 <b>Product:</b> ${escapeHtml(params.productName)}`,
-      `🏷 <b>Package:</b> ${escapeHtml(params.packageName)}`,
-      `🔢 <b>Quantity:</b> ${params.quantity}`,
-      `💰 <b>Total Paid:</b> <code>${escapeHtml(params.totalAmount)} USDT</code>`,
-      '',
-      '<b>Delivered Items:</b>',
+      '<b>Order Delivered</b>',
+      DIVIDER,
+      `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `<b>Product:</b> ${escapeHtml(params.productName)}`,
+      `<b>Package:</b> ${pkgText}`,
+      `<b>Total Paid:</b> <code>${escapeHtml(params.totalAmount)} USDT</code>`,
     ];
-    if (params.deliveredItems.length === 0) {
-      lines.push('<i>No items attached</i>');
-    } else {
+    if (params.deliveredItems.length > 0) {
+      lines.push('', '<b>Delivered Items:</b>');
       for (let i = 0; i < params.deliveredItems.length; i += 1) {
         lines.push(`${i + 1}. ${formatDeliveredItem(params.deliveredItems[i]!)}`);
       }
@@ -211,61 +240,65 @@ export const CUSTOMER_COPY = {
 
   orderProcessing(params: { orderCode: string; productName: string; packageName: string }): string {
     return [
-      '⏳ <b>Order Processing</b>',
+      '<b>Order Processing</b>',
+      DIVIDER,
+      `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `<b>Product:</b> ${escapeHtml(params.productName)}`,
+      `<b>Package:</b> ${escapeHtml(params.packageName)}`,
       '',
-      `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
-      `📦 <b>Product:</b> ${escapeHtml(params.productName)}`,
-      `🏷 <b>Package:</b> ${escapeHtml(params.packageName)}`,
-      '',
-      'Your payment was received. The top-up is being processed.',
+      'Payment received. Processing your top-up now.',
     ].join('\n');
   },
 
   orderQueuedManual(params: { orderCode: string; productName: string; packageName: string }): string {
     return [
-      '📦 <b>Order Queued for Fulfillment</b>',
+      '<b>Order Queued</b>',
+      DIVIDER,
+      `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `<b>Product:</b> ${escapeHtml(params.productName)}`,
+      `<b>Package:</b> ${escapeHtml(params.packageName)}`,
       '',
-      `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
-      `📦 <b>Product:</b> ${escapeHtml(params.productName)}`,
-      `🏷 <b>Package:</b> ${escapeHtml(params.packageName)}`,
-      '',
-      'An operator will process your order and contact you if more information is needed.',
+      'Your order is in queue and will be processed shortly.',
     ].join('\n');
   },
 
   orderApiFailedRefunded(params: { orderCode: string; reason: string }): string {
     return [
-      '↩️ <b>Top-up Failed — Refunded</b>',
+      '<b>Order Failed — Refunded</b>',
+      DIVIDER,
+      `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `<b>Reason:</b> ${escapeHtml(params.reason)}`,
       '',
-      `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
-      `📝 <b>Reason:</b> ${escapeHtml(params.reason)}`,
-      '',
-      'The payment has been returned to your wallet.',
+      'Amount returned to your wallet.',
     ].join('\n');
   },
 
   orderOtpRequested(params: { orderCode: string; prompt: string }): string {
-    return `🔐 <b>Information needed for order ${escapeHtml(params.orderCode)}</b>\n\n${escapeHtml(params.prompt)}`;
+    return [
+      `<b>Action Required — ${escapeHtml(params.orderCode)}</b>`,
+      DIVIDER,
+      escapeHtml(params.prompt),
+    ].join('\n');
   },
 
   orderOtpReminder(params: { orderCode: string }): string {
-    return `⏰ We are still waiting for the requested information for order <code>${escapeHtml(params.orderCode)}</code>.`;
+    return `<b>Reminder — ${escapeHtml(params.orderCode)}</b>\n\nStill waiting for your requested information.`;
   },
 
   orderOtpTimedOut(params: { orderCode: string }): string {
-    return `⌛ The request for more information for order <code>${escapeHtml(params.orderCode)}</code> has expired. Please contact support if you still need help.`;
+    return `<b>Request Expired — ${escapeHtml(params.orderCode)}</b>\n\nPlease contact support if you still need help.`;
   },
 
   supportTicketCreated(params: { ticketCode: string }): string {
-    return `✅ Support ticket <code>${escapeHtml(params.ticketCode)}</code> was created. You can reply here to add more details.`;
+    return `<b>Ticket Created:</b> <code>${escapeHtml(params.ticketCode)}</code>\n\nReply here anytime to add more details.`;
   },
 
   supportStaffReplied(params: { ticketCode: string; message: string }): string {
-    return `💬 <b>Support replied to ${escapeHtml(params.ticketCode)}</b>\n\n${escapeHtml(params.message)}`;
+    return `<b>Support Reply — ${escapeHtml(params.ticketCode)}</b>\n${DIVIDER}\n${escapeHtml(params.message)}`;
   },
 
   supportStatusUpdated(params: { ticketCode: string; status: string }): string {
-    return `ℹ️ Ticket <code>${escapeHtml(params.ticketCode)}</code> is now ${escapeHtml(params.status)}.`;
+    return `<b>Ticket Update:</b> <code>${escapeHtml(params.ticketCode)}</code> is now <b>${escapeHtml(params.status)}</b>.`;
   },
 
   orderRefunded(params: {
@@ -276,24 +309,24 @@ export const CUSTOMER_COPY = {
     isPartial?: boolean;
   }): string {
     const title = params.isPartial
-      ? '↩️ <b>Order Partially Refunded</b>'
-      : '↩️ <b>Order Refunded</b>';
+      ? '<b>Order Partially Refunded</b>'
+      : '<b>Order Refunded</b>';
     return [
       title,
-      '',
-      `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
-      `💵 <b>Refunded:</b> <code>${escapeHtml(params.refundAmount)} USDT</code>`,
-      `💳 <b>New Balance:</b> <code>${escapeHtml(params.newBalance)} USDT</code>`,
-      `📝 <b>Reason:</b> ${escapeHtml(params.reason)}`,
+      DIVIDER,
+      `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `<b>Refunded:</b> <code>${escapeHtml(params.refundAmount)} USDT</code>`,
+      `<b>New Balance:</b> <code>${escapeHtml(params.newBalance)} USDT</code>`,
+      `<b>Reason:</b> ${escapeHtml(params.reason)}`,
     ].join('\n');
   },
 
   orderRejectedNoRefund(params: { orderCode: string; reason: string }): string {
     return [
-      '❌ <b>Order Rejected (No Refund)</b>',
-      '',
-      `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
-      `📝 <b>Reason:</b> ${escapeHtml(params.reason)}`,
+      '<b>Order Rejected (No Refund)</b>',
+      DIVIDER,
+      `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `<b>Reason:</b> ${escapeHtml(params.reason)}`,
     ].join('\n');
   },
 
@@ -311,13 +344,13 @@ export const CUSTOMER_COPY = {
           : `${params.ratePct}%`
         : 'Tiered';
     const lines = [
-      `🎉 <b>Referral Commission Earned (${rateLabel})</b>`,
-      '',
-      `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
-      `💵 <b>Commission:</b> <code>+${escapeHtml(params.commissionAmount)} USDT</code>`,
+      `<b>Referral Reward (${rateLabel})</b>`,
+      DIVIDER,
+      `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `<b>Commission:</b> <code>+${escapeHtml(params.commissionAmount)} USDT</code>`,
     ];
     if (params.newBalance) {
-      lines.push(`💳 <b>New Balance:</b> <code>${escapeHtml(params.newBalance)} USDT</code>`);
+      lines.push(`<b>New Balance:</b> <code>${escapeHtml(params.newBalance)} USDT</code>`);
     }
     return lines.join('\n');
   },
@@ -328,13 +361,13 @@ export const CUSTOMER_COPY = {
     newBalance?: string | null;
   }): string {
     const lines = [
-      '↩️ <b>Referral Commission Reversed</b>',
-      '',
-      `🧾 <b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
-      `💵 <b>Reversed:</b> <code>-${escapeHtml(params.clawbackAmount)} USDT</code>`,
+      '<b>Referral Reward Reversed</b>',
+      DIVIDER,
+      `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `<b>Reversed:</b> <code>-${escapeHtml(params.clawbackAmount)} USDT</code>`,
     ];
     if (params.newBalance) {
-      lines.push(`💳 <b>New Balance:</b> <code>${escapeHtml(params.newBalance)} USDT</code>`);
+      lines.push(`<b>New Balance:</b> <code>${escapeHtml(params.newBalance)} USDT</code>`);
     }
     return lines.join('\n');
   },
@@ -347,19 +380,17 @@ export const CUSTOMER_COPY = {
     txCode?: string;
   }): string {
     const isCredit = params.direction === 'CREDIT';
-    const title = isCredit
-      ? '💰 <b>Wallet Credited by Admin</b>'
-      : '💸 <b>Wallet Debited by Admin</b>';
+    const title = isCredit ? '<b>Wallet Credited</b>' : '<b>Wallet Debited</b>';
     const sign = isCredit ? '+' : '-';
     const lines = [
       title,
-      '',
-      `💵 <b>Amount:</b> <code>${sign}${escapeHtml(params.amount)} USDT</code>`,
-      `💳 <b>Balance After:</b> <code>${escapeHtml(params.balanceAfter)} USDT</code>`,
-      `📝 <b>Note:</b> ${escapeHtml(params.note)}`,
+      DIVIDER,
+      `<b>Amount:</b> <code>${sign}${escapeHtml(params.amount)} USDT</code>`,
+      `<b>Balance:</b> <code>${escapeHtml(params.balanceAfter)} USDT</code>`,
+      `<b>Note:</b> ${escapeHtml(params.note)}`,
     ];
     if (params.txCode) {
-      lines.push(`🔖 <b>Ref:</b> <code>${escapeHtml(params.txCode)}</code>`);
+      lines.push(`<b>Ref:</b> <code>${escapeHtml(params.txCode)}</code>`);
     }
     return lines.join('\n');
   },
@@ -372,15 +403,15 @@ export const CUSTOMER_COPY = {
     txRef?: string | null;
   }): string {
     const lines = [
-      '✅ <b>Wallet Deposit Credited</b>',
-      '',
-      `🔖 <b>Deposit:</b> <code>${escapeHtml(params.depositCode)}</code>`,
-      `💳 <b>Method:</b> ${escapeHtml(formatDepositMethodLabel(params.method))}`,
-      `💵 <b>Credited:</b> <code>+${escapeHtml(params.creditedAmount)} USDT</code>`,
-      `💰 <b>New Balance:</b> <code>${escapeHtml(params.newBalance)} USDT</code>`,
+      '<b>Deposit Credited</b>',
+      DIVIDER,
+      `<b>Deposit:</b> <code>${escapeHtml(params.depositCode)}</code>`,
+      `<b>Method:</b> ${escapeHtml(formatDepositMethodLabel(params.method))}`,
+      `<b>Credited:</b> <code>+${escapeHtml(params.creditedAmount)} USDT</code>`,
+      `<b>New Balance:</b> <code>${escapeHtml(params.newBalance)} USDT</code>`,
     ];
     if (params.txRef?.trim()) {
-      lines.push(`🧾 <b>Reference:</b> <code>${escapeHtml(params.txRef.trim())}</code>`);
+      lines.push(`<b>Ref:</b> <code>${escapeHtml(params.txRef.trim())}</code>`);
     }
     return lines.join('\n');
   },
@@ -393,21 +424,19 @@ export const CUSTOMER_COPY = {
     reason: string;
   }): string {
     const lines = [
-      '⚠️ <b>Deposit Needs Manual Review</b>',
-      '',
-      `🔖 <b>Deposit:</b> <code>${escapeHtml(params.depositCode)}</code>`,
-      `💳 <b>Method:</b> ${escapeHtml(formatDepositMethodLabel(params.method))}`,
-      `🏷 <b>Code:</b> <code>${escapeHtml(params.exceptionCode)}</code>`,
+      '<b>Deposit Needs Manual Review</b>',
+      DIVIDER,
+      `<b>Deposit:</b> <code>${escapeHtml(params.depositCode)}</code>`,
+      `<b>Method:</b> ${escapeHtml(formatDepositMethodLabel(params.method))}`,
+      `<b>Code:</b> <code>${escapeHtml(params.exceptionCode)}</code>`,
     ];
     if (params.observedAmount?.trim()) {
-      lines.push(
-        `💵 <b>Observed Amount:</b> <code>${escapeHtml(params.observedAmount.trim())} USDT</code>`,
-      );
+      lines.push(`<b>Observed:</b> <code>${escapeHtml(params.observedAmount.trim())} USDT</code>`);
     }
     lines.push(
-      `📝 <b>Details:</b> ${escapeHtml(params.reason)}`,
+      `<b>Details:</b> ${escapeHtml(params.reason)}`,
       '',
-      'Our Finance team will review this deposit shortly.',
+      'Our team will review this deposit shortly.',
     );
     return lines.join('\n');
   },
@@ -418,11 +447,11 @@ export const CUSTOMER_COPY = {
     reason: string;
   }): string {
     return [
-      '❌ <b>Deposit Closed / Not Credited</b>',
-      '',
-      `🔖 <b>Deposit:</b> <code>${escapeHtml(params.depositCode)}</code>`,
-      `💳 <b>Method:</b> ${escapeHtml(formatDepositMethodLabel(params.method))}`,
-      `📝 <b>Reason:</b> ${escapeHtml(params.reason)}`,
+      '<b>Deposit Closed</b>',
+      DIVIDER,
+      `<b>Deposit:</b> <code>${escapeHtml(params.depositCode)}</code>`,
+      `<b>Method:</b> ${escapeHtml(formatDepositMethodLabel(params.method))}`,
+      `<b>Reason:</b> ${escapeHtml(params.reason)}`,
     ].join('\n');
   },
 } as const;

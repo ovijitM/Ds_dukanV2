@@ -2,7 +2,7 @@ import { FulfillmentMode } from '@dsdukan/shared';
 import { Bot, InlineKeyboard } from 'grammy';
 import { CategoryView } from '../../../catalog/categories.service';
 import { ProductView } from '../../../catalog/products.service';
-import { CUSTOMER_COPY } from '../../../notifications/customer-copy';
+import { CUSTOMER_COPY, formatDisplayUsdt } from '../../../notifications/customer-copy';
 import { escapeHtml } from '../../../notifications/telegram-html.util';
 import { UserView } from '../../../users/users.service';
 import { CustomerBotContext } from '../customer-bot.context';
@@ -39,17 +39,6 @@ export async function showCatalogRoot(
     return;
   }
 
-  const lines = [
-    CUSTOMER_COPY.catalogRoot(user.walletBalance),
-    '',
-    ...rootCategories.map((c) =>
-      formatCatalogListLine(
-        renderCustomEmojiOnly(c.customEmojiId, c.fallbackEmoji),
-        `<b>${escapeHtml(c.name)}</b>`,
-      ),
-    ),
-  ];
-
   const keyboard = new InlineKeyboard().text('Search Games', 'cat:search').row();
   for (const cat of rootCategories) {
     keyboard
@@ -65,7 +54,7 @@ export async function showCatalogRoot(
   }
   keyboard.text('Home', 'nav:home');
 
-  await renderScreen(ctx, lines.join('\n'), keyboard);
+  await renderScreen(ctx, CUSTOMER_COPY.catalogRoot(user.walletBalance), keyboard);
 }
 
 export async function showCategoryPage(
@@ -148,21 +137,8 @@ export async function showCategoryPage(
     safePage * CATALOG_PAGE_SIZE,
   );
 
-  const itemLines = pageEntries.map((entry) => {
-    const tag = renderCustomEmojiOnly(entry.item.customEmojiId, entry.item.fallbackEmoji);
-    if (entry.kind === 'category') {
-      const variantCount = activeProductCountByCategory.get(entry.item.id) ?? 0;
-      const suffix =
-        variantCount > 0 ? ` <i>(${variantCount} variant${variantCount === 1 ? '' : 's'})</i>` : '';
-      return formatCatalogListLine(tag, `<b>${escapeHtml(entry.item.name)}</b>${suffix}`);
-    }
-    const pkgCount = activePackageCountByProduct.get(entry.item.id) ?? 0;
-    const countSuffix = pkgCount > 0 ? ` <i>(${pkgCount} pkg${pkgCount === 1 ? '' : 's'})</i>` : '';
-    return formatCatalogListLine(tag, `<b>${escapeHtml(entry.item.name)}</b>${countSuffix}`);
-  });
-
-  const footer = totalPages > 1 ? `\n\n<i>Page ${safePage}/${totalPages}</i>` : '';
-  const html = `${header}\n\n${itemLines.join('\n')}${footer}`;
+  const footer = totalPages > 1 ? `\n<i>Page ${safePage}/${totalPages}</i>` : '';
+  const html = `${header}${footer}`;
 
   const keyboard = new InlineKeyboard().text('Search Games', 'cat:search').row();
   for (const entry of pageEntries) {
@@ -435,27 +411,16 @@ export async function showProductDetail(
     fulfillmentMode: product.fulfillmentMode,
   });
 
-  const pkgLines =
-    activePackages.length > 0
-      ? activePackages.map((pkg) => {
-          const tag = renderCustomEmojiOnly(pkg.customEmojiId, pkg.fallbackEmoji);
-          const stockInfo =
-            product.fulfillmentMode === FulfillmentMode.AUTO_STOCK
-              ? ` (Stock: ${pkg.stockCountCached})`
-              : '';
-          return formatCatalogListLine(
-            tag,
-            `<b>${escapeHtml(pkg.name)}</b> — <code>${escapeHtml(pkg.price)} USDT</code>${stockInfo}`,
-          );
-        })
-      : ['<i>No packages available right now.</i>'];
-
   const keyboard = new InlineKeyboard();
   for (const pkg of activePackages) {
+    const stockTag =
+      product.fulfillmentMode === FulfillmentMode.AUTO_STOCK
+        ? ` (${pkg.stockCountCached})`
+        : '';
     keyboard
       .add(
         buildCatalogButton({
-          text: `${pkg.name} — ${pkg.price} USDT`,
+          text: `${pkg.name} — ${formatDisplayUsdt(pkg.price)} USDT${stockTag}`,
           callbackData: `pkg:${pkg.id}`,
           customEmojiId: pkg.customEmojiId,
           fallbackEmoji: pkg.fallbackEmoji,
@@ -465,7 +430,12 @@ export async function showProductDetail(
   }
   keyboard.text('Back', `cat:${product.categoryId}:1`).text('Home', 'nav:home');
 
-  await renderScreen(ctx, `${header}\n\n${pkgLines.join('\n')}`, keyboard);
+  const html =
+    activePackages.length > 0
+      ? header
+      : `${header}\n\n<i>No packages available right now.</i>`;
+
+  await renderScreen(ctx, html, keyboard);
 }
 
 export async function showPackageDetail(

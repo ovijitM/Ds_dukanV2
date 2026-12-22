@@ -1461,7 +1461,7 @@ export class OrdersService {
       deliveryData,
       note,
     });
-    await this.syncOrderGroupCard(orderId, `Status: COMPLETED (by ${staff.name})`);
+    await this.syncOrderGroupCard(orderId, `Completed by ${staff.name}`);
     return completed;
   }
 

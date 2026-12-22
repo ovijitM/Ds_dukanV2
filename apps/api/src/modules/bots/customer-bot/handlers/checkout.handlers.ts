@@ -102,17 +102,18 @@ function buildInputPromptView(params: {
   errorNote?: string;
 }): { html: string; keyboard: InlineKeyboard } {
   const { product, pkg, quantity, field, stepIndex, totalSteps, errorNote } = params;
+  const qtyLabel = quantity > 1 ? ` (x${quantity})` : '';
   const lines = [
-    `📝 <b>Order Details (${stepIndex + 1}/${totalSteps})</b>`,
-    `📦 <b>${escapeHtml(product.name)} — ${escapeHtml(pkg.name)}</b> (x${quantity})`,
+    `<b>Order Details (${stepIndex + 1}/${totalSteps})</b>`,
+    `${escapeHtml(product.name)} — ${escapeHtml(pkg.name)}${qtyLabel}`,
     '',
   ];
   if (errorNote) {
-    lines.push(`⚠️ ${escapeHtml(errorNote)}`, '');
+    lines.push(`<i>${escapeHtml(errorNote)}</i>`, '');
   }
-  lines.push(`Please enter <b>${escapeHtml(field.label)}</b>:`);
+  lines.push(`Enter <b>${escapeHtml(field.label)}</b>:`);
   if (field.placeholder?.trim()) {
-    lines.push(`<i>Hint: ${escapeHtml(field.placeholder.trim())}</i>`);
+    lines.push(`<i>Example: ${escapeHtml(field.placeholder.trim())}</i>`);
   }
 
   const keyboard = new InlineKeyboard();

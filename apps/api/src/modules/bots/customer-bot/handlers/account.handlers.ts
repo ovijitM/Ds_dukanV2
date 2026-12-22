@@ -26,16 +26,16 @@ function formatTxSign(amount: string): string {
 
 function formatWalletHomeHtml(user: UserView, recent: WalletTxView[], total: number): string {
   const lines = [
-    '💳 <b>My Wallet</b>',
-    '',
-    `💰 <b>Available Balance:</b> <code>${escapeHtml(user.walletBalance)} USDT</code>`,
-    `📜 <b>Total Ledger Entries:</b> ${total}`,
+    '<b>My Wallet</b>',
+    '━━━━━━━━━━━━━━',
+    `<b>Balance:</b> <code>${escapeHtml(user.walletBalance)} USDT</code>`,
+    `<b>Transactions:</b> ${total}`,
   ];
   if (recent.length > 0) {
-    lines.push('', '<b>Recent Activity:</b>');
+    lines.push('', '<b>Recent:</b>');
     for (const tx of recent) {
       lines.push(
-        `• <code>${escapeHtml(tx.txCode)}</code> | ${escapeHtml(tx.type)} | <code>${escapeHtml(formatTxSign(tx.amount))} USDT</code>`,
+        `• <code>${escapeHtml(formatTxSign(tx.amount))} USDT</code> · ${escapeHtml(tx.type)}`,
       );
     }
   }
@@ -49,9 +49,9 @@ function formatWalletLedgerHtml(
   totalPages: number,
 ): string {
   const lines = [
-    `📜 <b>Wallet Ledger</b> (Page ${page}/${totalPages})`,
-    `💳 <b>Balance:</b> <code>${escapeHtml(balance)} USDT</code>`,
-    '',
+    `<b>Wallet Ledger</b> (${page}/${totalPages})`,
+    `<b>Balance:</b> <code>${escapeHtml(balance)} USDT</code>`,
+    '━━━━━━━━━━━━━━',
   ];
   if (items.length === 0) {
     lines.push('<i>No wallet transactions yet.</i>');
@@ -60,9 +60,8 @@ function formatWalletLedgerHtml(
 
   for (const tx of items) {
     lines.push(
-      `• <code>${escapeHtml(tx.txCode)}</code> — <b>${escapeHtml(tx.type)}</b>`,
-      `  Amount: <code>${escapeHtml(formatTxSign(tx.amount))} USDT</code> | After: <code>${escapeHtml(tx.balanceAfter)} USDT</code>`,
-      `  <i>${escapeHtml(tx.note)}</i>`,
+      `• <b>${escapeHtml(tx.type)}</b> · <code>${escapeHtml(formatTxSign(tx.amount))} USDT</code>`,
+      `  After: <code>${escapeHtml(tx.balanceAfter)} USDT</code> · <i>${escapeHtml(tx.note)}</i>`,
     );
   }
   return lines.join('\n');
@@ -74,46 +73,42 @@ function formatOrdersListHtml(
   totalPages: number,
   total: number,
 ): string {
-  const lines = [`📦 <b>My Orders</b> (Page ${page}/${totalPages} • Total: ${total})`, ''];
+  const lines = [`<b>My Orders</b> (${page}/${totalPages} · Total: ${total})`, ''];
   if (items.length === 0) {
     lines.push('<i>You have not placed any orders yet.</i>');
     return lines.join('\n');
   }
-  for (let i = 0; i < items.length; i += 1) {
-    const ord = items[i]!;
-    const label = `${ord.productName ?? 'Product'} — ${ord.packageName ?? 'Package'}`;
-    lines.push(
-      `${i + 1}. <code>${escapeHtml(ord.orderCode)}</code> — ${escapeHtml(label)} (x${ord.quantity})`,
-      `   Status: <b>${escapeHtml(ord.status)}</b> | Total: <code>${escapeHtml(ord.totalAmount)} USDT</code>`,
-    );
-  }
+  lines.push('Select an order below:');
   return lines.join('\n');
 }
 
 function formatOrderDetailHtml(ord: CustomerOrderView): string {
+  const pkgText =
+    ord.quantity > 1
+      ? `${escapeHtml(ord.packageName ?? 'Package')} (x${ord.quantity})`
+      : escapeHtml(ord.packageName ?? 'Package');
   const lines = [
-    '🧾 <b>Order Details</b>',
-    '',
-    `🔖 <b>Order:</b> <code>${escapeHtml(ord.orderCode)}</code>`,
-    `📌 <b>Status:</b> <b>${escapeHtml(ord.status)}</b>`,
-    `📦 <b>Product:</b> ${escapeHtml(ord.productName ?? 'Product')}`,
-    `🏷 <b>Package:</b> ${escapeHtml(ord.packageName ?? 'Package')}`,
-    `🔢 <b>Quantity:</b> ${ord.quantity}`,
-    `💰 <b>Total Paid:</b> <code>${escapeHtml(ord.totalAmount)} USDT</code>`,
+    '<b>Order Details</b>',
+    '━━━━━━━━━━━━━━',
+    `<b>Order:</b> <code>${escapeHtml(ord.orderCode)}</code>`,
+    `<b>Status:</b> <b>${escapeHtml(ord.status)}</b>`,
+    `<b>Product:</b> ${escapeHtml(ord.productName ?? 'Product')}`,
+    `<b>Package:</b> ${pkgText}`,
+    `<b>Total Paid:</b> <code>${escapeHtml(ord.totalAmount)} USDT</code>`,
   ];
 
   if (compareUsdt(ord.refundedAmount, '0.0000') > 0) {
-    lines.push(`↩️ <b>Refunded:</b> <code>${escapeHtml(ord.refundedAmount)} USDT</code>`);
+    lines.push(`<b>Refunded:</b> <code>${escapeHtml(ord.refundedAmount)} USDT</code>`);
   }
   if (ord.failureReason) {
-    lines.push(`📝 <b>Note:</b> ${escapeHtml(ord.failureReason)}`);
+    lines.push(`<b>Note:</b> ${escapeHtml(ord.failureReason)}`);
   }
 
   const inputEntries = Object.entries(ord.customerInputsPlain ?? {});
   if (inputEntries.length > 0) {
-    lines.push('', '<b>Submitted Inputs:</b>');
+    lines.push('');
     for (const [key, val] of inputEntries) {
-      lines.push(`• ${escapeHtml(key)}: <code>${escapeHtml(val)}</code>`);
+      lines.push(`<b>${escapeHtml(key)}:</b> <code>${escapeHtml(val)}</code>`);
     }
   }
 
