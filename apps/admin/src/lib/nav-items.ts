@@ -11,6 +11,7 @@ import {
   Workflow,
   Settings,
   ShoppingBag,
+  Trophy,
   UserCheck,
   Users,
   Wallet,
@@ -79,6 +80,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/stock',
     permission: Permission.STOCK_UPLOAD,
     icon: KeyRound,
+  },
+  {
+    label: 'Leaderboard',
+    href: '/leaderboard',
+    anyPermissions: [Permission.USERS_VIEW, Permission.WALLET_ADJUST_BALANCE],
+    icon: Trophy,
   },
   {
     label: 'Users',

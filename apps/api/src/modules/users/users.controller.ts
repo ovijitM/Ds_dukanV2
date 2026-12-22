@@ -22,7 +22,13 @@ import {
   RequirePermissions,
 } from '../../common/auth/require-permissions.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
-import { UserDetailView, UsersPageResult, UsersService, UserView } from './users.service';
+import {
+  MonthlyLeaderboardResult,
+  UserDetailView,
+  UsersPageResult,
+  UsersService,
+  UserView,
+} from './users.service';
 
 @Controller('users')
 @UseGuards(JwtCookieAuthGuard, PermissionsGuard)
@@ -76,10 +82,34 @@ export class UsersController {
     });
   }
 
+  @Get('leaderboard')
+  @RequireAnyPermission(Permission.USERS_VIEW, Permission.WALLET_ADJUST_BALANCE)
+  async getMonthlyLeaderboard(@Query('month') month?: string): Promise<MonthlyLeaderboardResult> {
+    return this.usersService.getMonthlyLeaderboard(month);
+  }
+
   @Get(':id')
   @RequireAnyPermission(Permission.USERS_VIEW, Permission.WALLET_ADJUST_BALANCE)
   async findById(@Param('id') id: string): Promise<UserDetailView> {
     return this.usersService.findById(id);
+  }
+
+  @Patch(':id/vip')
+  @RequireAnyPermission(Permission.USERS_RESTRICT, Permission.WALLET_ADJUST_BALANCE)
+  async updateVipStatus(
+    @CurrentStaff() staff: AuthenticatedStaff,
+    @Param('id') id: string,
+    @Body() body: { isVip?: unknown },
+  ): Promise<UserView> {
+    if (typeof body?.isVip !== 'boolean') {
+      throw new BadRequestException('isVip must be a boolean');
+    }
+    return this.usersService.updateVipStatus(id, body.isVip, {
+      staffId: staff.staffId,
+      staffEmail: staff.email,
+      ipAddress: staff.ipAddress,
+      userAgent: staff.userAgent,
+    });
   }
 
   @Patch(':id/status')

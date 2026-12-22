@@ -55,6 +55,11 @@ const ROUTE_HEADERS: Array<{ prefix: string; title: string; subtitle: string }> 
     subtitle: 'Maintenance mode, fulfillment SLAs, support controls, and system integrations',
   },
   {
+    prefix: '/leaderboard',
+    title: 'Customer Leaderboard & Loyalty',
+    subtitle: 'Monthly rankings by spend, orders, profit, and VIP status',
+  },
+  {
     prefix: '/users',
     title: 'Customer Directory',
     subtitle: 'Telegram user profiles, USDT wallets, and account controls',

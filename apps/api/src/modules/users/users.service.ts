@@ -38,6 +38,7 @@ export interface UserView {
   referredBy: string | null;
   referralStats: UserReferralStatsView;
   status: UserStatus;
+  isVip: boolean;
   restrictionReason: string | null;
   lastActiveAt: Date;
   createdAt: Date;
@@ -66,6 +67,41 @@ export interface UserDetailView extends UserView {
   referrer: UserRefSummary | null;
   referredUsers: UserRefSummary[];
   orderStats: UserOrderStatsView;
+}
+
+export interface MonthlyLeaderboardSummary {
+  month: string;
+  totalCustomers: number;
+  vipCustomers: number;
+  totalRevenueUsdt: string;
+  totalProfitUsdt: string;
+  fulfilledOrders: number;
+  monthlyAvgUsdt: string;
+}
+
+export interface MonthlyLeaderboardEntry {
+  rank: number;
+  userId: string;
+  telegramId: string;
+  username: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  status: UserStatus;
+  isVip: boolean;
+  totalSpentUsdt: string;
+  netProfitUsdt: string;
+  totalOrders: number;
+  completedOrders: number;
+  accountUids: string[];
+  latestUid: string | null;
+  lastOrderAt: Date;
+}
+
+export interface MonthlyLeaderboardResult {
+  month: string;
+  summary: MonthlyLeaderboardSummary;
+  topThree: MonthlyLeaderboardEntry[];
+  items: MonthlyLeaderboardEntry[];
 }
 
 export interface UsersPageResult {
@@ -141,6 +177,7 @@ export class UsersService {
         totalEarned: fromDecimal128(doc.referralStats?.totalEarned),
       },
       status: doc.status,
+      isVip: Boolean(doc.isVip),
       restrictionReason: doc.restrictionReason ?? null,
       lastActiveAt: doc.lastActiveAt,
       createdAt: doc.createdAt,
@@ -564,5 +601,301 @@ export class UsersService {
     });
 
     return afterSnapshot;
+  }
+
+  /** Toggles a customer's VIP loyalty tier and records an audit entry. */
+  async updateVipStatus(id: string, isVip: boolean, actor: AuditActorMeta): Promise<UserView> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid user id');
+    }
+    const existing = await this.userModel.findById(id).exec();
+    if (!existing) {
+      throw new NotFoundException('User not found');
+    }
+
+    const beforeSnapshot = this.toView(existing);
+    const updated = await this.userModel
+      .findByIdAndUpdate(id, { $set: { isVip: Boolean(isVip) } }, { new: true })
+      .exec();
+    if (!updated) {
+      throw new NotFoundException('User not found');
+    }
+
+    const afterSnapshot = this.toView(updated);
+    await this.auditService.record({
+      ...actor,
+      action: 'USER_VIP_UPDATED',
+      module: 'users',
+      targetId: afterSnapshot.id,
+      beforeSnapshot: { isVip: beforeSnapshot.isVip },
+      afterSnapshot: { isVip: afterSnapshot.isVip },
+    });
+
+    return afterSnapshot;
+  }
+
+  /** Computes monthly customer rankings by completed spend, order count, profit, and recent UIDs. */
+  async getMonthlyLeaderboard(monthParam?: string): Promise<MonthlyLeaderboardResult> {
+    const now = new Date();
+    const defaultMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    const month = monthParam?.trim() || defaultMonth;
+    const match = month.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+    if (!match) {
+      throw new BadRequestException('Invalid month format. Expected YYYY-MM');
+    }
+
+    const year = Number(match[1]);
+    const monthIndex = Number(match[2]) - 1;
+    const startUtc = new Date(Date.UTC(year, monthIndex, 1, 0, 0, 0, 0));
+    const endUtc = new Date(Date.UTC(year, monthIndex + 1, 1, 0, 0, 0, 0));
+
+    const orders = await this.connection
+      .collection<{
+        userId?: Types.ObjectId;
+        packageId?: Types.ObjectId;
+        status?: OrderStatus;
+        quantity?: number;
+        refundedQuantity?: number;
+        totalAmount?: unknown;
+        refundedAmount?: unknown;
+        unitCostPrice?: unknown;
+        referralCommissionPaid?: boolean;
+        referralCommissionClawedBack?: boolean;
+        referralCommissionAmount?: unknown;
+        customerInputsPlain?: Record<string, string>;
+        createdAt?: Date;
+      }>('orders')
+      .find(
+        { createdAt: { $gte: startUtc, $lt: endUtc } },
+        {
+          projection: {
+            userId: 1,
+            packageId: 1,
+            status: 1,
+            quantity: 1,
+            refundedQuantity: 1,
+            totalAmount: 1,
+            refundedAmount: 1,
+            unitCostPrice: 1,
+            referralCommissionPaid: 1,
+            referralCommissionClawedBack: 1,
+            referralCommissionAmount: 1,
+            customerInputsPlain: 1,
+            createdAt: 1,
+          },
+        },
+      )
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    if (orders.length === 0) {
+      return {
+        month,
+        summary: {
+          month,
+          totalCustomers: 0,
+          vipCustomers: 0,
+          totalRevenueUsdt: '0.0000',
+          totalProfitUsdt: '0.0000',
+          fulfilledOrders: 0,
+          monthlyAvgUsdt: '0.0000',
+        },
+        topThree: [],
+        items: [],
+      };
+    }
+
+    const missingCostPackageIds = Array.from(
+      new Set(
+        orders
+          .filter(
+            (o) =>
+              (o.status === OrderStatus.COMPLETED || o.status === OrderStatus.PARTIALLY_REFUNDED) &&
+              !o.unitCostPrice &&
+              o.packageId,
+          )
+          .map((o) => o.packageId!.toString()),
+      ),
+    ).map((id) => new Types.ObjectId(id));
+
+    const pkgCostMap = new Map<string, string>();
+    if (missingCostPackageIds.length > 0) {
+      const pkgs = await this.connection
+        .collection<{ _id: Types.ObjectId; costPrice?: unknown }>('packages')
+        .find({ _id: { $in: missingCostPackageIds } }, { projection: { costPrice: 1 } })
+        .toArray();
+      for (const pkg of pkgs) {
+        pkgCostMap.set(pkg._id.toString(), fromDecimal128(pkg.costPrice as never));
+      }
+    }
+
+    const userIds = Array.from(
+      new Set(orders.filter((o) => o.userId).map((o) => o.userId!.toString())),
+    ).map((id) => new Types.ObjectId(id));
+    const userDocs = await this.userModel
+      .find({ _id: { $in: userIds } })
+      .select('telegramId username firstName lastName status isVip')
+      .lean()
+      .exec();
+    const userMap = new Map(userDocs.map((u) => [u._id.toString(), u]));
+
+    const revenueStatuses = new Set<OrderStatus>([
+      OrderStatus.COMPLETED,
+      OrderStatus.PARTIALLY_REFUNDED,
+      OrderStatus.REFUNDED,
+    ]);
+
+    const aggMap = new Map<
+      string,
+      {
+        userId: string;
+        totalSpentUsdt: string;
+        netProfitUsdt: string;
+        totalOrders: number;
+        completedOrders: number;
+        uidSet: Set<string>;
+        accountUids: string[];
+        lastOrderAt: Date;
+      }
+    >();
+
+    for (const order of orders) {
+      if (!order.userId) continue;
+      const uidStr = order.userId.toString();
+      const createdAt = order.createdAt ? new Date(order.createdAt) : startUtc;
+      let acc = aggMap.get(uidStr);
+      if (!acc) {
+        acc = {
+          userId: uidStr,
+          totalSpentUsdt: '0.0000',
+          netProfitUsdt: '0.0000',
+          totalOrders: 0,
+          completedOrders: 0,
+          uidSet: new Set<string>(),
+          accountUids: [],
+          lastOrderAt: createdAt,
+        };
+        aggMap.set(uidStr, acc);
+      }
+
+      acc.totalOrders += 1;
+      if (createdAt > acc.lastOrderAt) {
+        acc.lastOrderAt = createdAt;
+      }
+
+      const plainInputs = order.customerInputsPlain ?? {};
+      const preferredEntry =
+        Object.entries(plainInputs).find(([k, v]) =>
+          /uid|player|account|game_id|character|user_id|id/i.test(k) &&
+          typeof v === 'string' &&
+          v.trim().length > 0,
+        ) ??
+        Object.entries(plainInputs).find(
+          ([, v]) => typeof v === 'string' && v.trim().length > 0,
+        );
+      if (preferredEntry) {
+        const cleanedUid = preferredEntry[1].trim();
+        if (cleanedUid && !acc.uidSet.has(cleanedUid)) {
+          acc.uidSet.add(cleanedUid);
+          acc.accountUids.push(cleanedUid);
+        }
+      }
+
+      const status = order.status;
+      if (status === OrderStatus.COMPLETED || status === OrderStatus.PARTIALLY_REFUNDED) {
+        acc.completedOrders += 1;
+      }
+      if (!status || !revenueStatuses.has(status)) {
+        continue;
+      }
+
+      const totalStr = fromDecimal128(order.totalAmount as never);
+      const refundedStr = fromDecimal128(order.refundedAmount as never);
+      const netSaleStr = subUsdt(totalStr, refundedStr);
+      acc.totalSpentUsdt = addUsdt(acc.totalSpentUsdt, netSaleStr);
+
+      let orderCogsStr = '0.0000';
+      if (status === OrderStatus.COMPLETED || status === OrderStatus.PARTIALLY_REFUNDED) {
+        const netQty = Math.max(0, (order.quantity ?? 1) - (order.refundedQuantity ?? 0));
+        const unitCost = order.unitCostPrice
+          ? fromDecimal128(order.unitCostPrice as never)
+          : (order.packageId ? pkgCostMap.get(order.packageId.toString()) : undefined) ?? '0.0000';
+        orderCogsStr = multiplyUsdt(unitCost, netQty);
+      }
+
+      const orderRefStr =
+        order.referralCommissionPaid &&
+        !order.referralCommissionClawedBack &&
+        order.referralCommissionAmount
+          ? fromDecimal128(order.referralCommissionAmount as never)
+          : '0.0000';
+
+      const orderProfitStr = subUsdt(subUsdt(netSaleStr, orderCogsStr), orderRefStr);
+      acc.netProfitUsdt = addUsdt(acc.netProfitUsdt, orderProfitStr);
+    }
+
+    const unsortedEntries: Array<Omit<MonthlyLeaderboardEntry, 'rank'>> = [];
+    for (const acc of aggMap.values()) {
+      const userDoc = userMap.get(acc.userId);
+      unsortedEntries.push({
+        userId: acc.userId,
+        telegramId: userDoc?.telegramId ?? acc.userId,
+        username: userDoc?.username ?? null,
+        firstName: userDoc?.firstName ?? null,
+        lastName: userDoc?.lastName ?? null,
+        status: userDoc?.status ?? UserStatus.ACTIVE,
+        isVip: Boolean(userDoc?.isVip),
+        totalSpentUsdt: acc.totalSpentUsdt,
+        netProfitUsdt: acc.netProfitUsdt,
+        totalOrders: acc.totalOrders,
+        completedOrders: acc.completedOrders,
+        accountUids: acc.accountUids,
+        latestUid: acc.accountUids[0] ?? null,
+        lastOrderAt: acc.lastOrderAt,
+      });
+    }
+
+    unsortedEntries.sort((a, b) => {
+      const spendDiff = Number(b.totalSpentUsdt) - Number(a.totalSpentUsdt);
+      if (Math.abs(spendDiff) > 0.00001) return spendDiff;
+      if (b.completedOrders !== a.completedOrders) return b.completedOrders - a.completedOrders;
+      return b.lastOrderAt.getTime() - a.lastOrderAt.getTime();
+    });
+
+    const items: MonthlyLeaderboardEntry[] = unsortedEntries.map((entry, idx) => ({
+      ...entry,
+      rank: idx + 1,
+    }));
+
+    let totalRevenueUsdt = '0.0000';
+    let totalProfitUsdt = '0.0000';
+    let fulfilledOrders = 0;
+    let vipCustomers = 0;
+
+    for (const item of items) {
+      totalRevenueUsdt = addUsdt(totalRevenueUsdt, item.totalSpentUsdt);
+      totalProfitUsdt = addUsdt(totalProfitUsdt, item.netProfitUsdt);
+      fulfilledOrders += item.completedOrders;
+      if (item.isVip) vipCustomers += 1;
+    }
+
+    const totalCustomers = items.length;
+    const monthlyAvgUsdt =
+      totalCustomers > 0 ? (Number(totalRevenueUsdt) / totalCustomers).toFixed(4) : '0.0000';
+
+    return {
+      month,
+      summary: {
+        month,
+        totalCustomers,
+        vipCustomers,
+        totalRevenueUsdt,
+        totalProfitUsdt,
+        fulfilledOrders,
+        monthlyAvgUsdt,
+      },
+      topThree: items.slice(0, 3),
+      items,
+    };
   }
 }

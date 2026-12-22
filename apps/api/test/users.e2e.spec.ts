@@ -457,5 +457,60 @@ describe('Users Module, Immutable Referrals & CRM RBAC (e2e)', () => {
     expect(reactivateRes.statusCode).toBe(200);
     expect(reactivateRes.json().status).toBe(UserStatus.ACTIVE);
     expect(reactivateRes.json().restrictionReason).toBeNull();
+
+    // Monthly Leaderboard ranks customers by completed monthly spend, extracts UIDs, and supports VIP toggle
+    const alice = await usersService.findByTelegramId('1001');
+    const now = new Date();
+    const currentMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    await ordersCol.insertOne({
+      orderCode: 'ORD-20261222-ALICE01',
+      idempotencyKey: 'user-lb-alice-1',
+      userId: new Types.ObjectId(alice!.id),
+      productId: new Types.ObjectId(),
+      packageId: new Types.ObjectId(),
+      quantity: 1,
+      refundedQuantity: 0,
+      unitPrice: toDecimal128('50.0000'),
+      unitCostPrice: toDecimal128('40.0000'),
+      totalAmount: toDecimal128('50.0000'),
+      refundedAmount: toDecimal128('0.0000'),
+      customerInputsPlain: { player_id: '5921590009' },
+      fulfillmentMode: 'MANUAL_GROUP',
+      status: 'COMPLETED',
+      referralCommissionPaid: false,
+      referralCommissionClawedBack: false,
+      referralCommissionAmount: toDecimal128('0.0000'),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const vipToggleRes = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/users/${alice!.id}/vip`,
+      headers: { cookie: financeCookie },
+      payload: { isVip: true },
+    });
+    expect(vipToggleRes.statusCode).toBe(200);
+    expect(vipToggleRes.json().isVip).toBe(true);
+
+    const lbRes = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/users/leaderboard?month=${currentMonth}`,
+      headers: { cookie: financeCookie },
+    });
+    expect(lbRes.statusCode).toBe(200);
+    const lb = lbRes.json();
+    expect(lb.month).toBe(currentMonth);
+    expect(lb.summary.totalCustomers).toBe(2);
+    expect(lb.summary.vipCustomers).toBe(1);
+    expect(lb.summary.totalRevenueUsdt).toBe('70.0000');
+    expect(lb.summary.totalProfitUsdt).toBe('14.7500');
+    expect(lb.summary.fulfilledOrders).toBe(2);
+    expect(lb.items[0].rank).toBe(1);
+    expect(lb.items[0].telegramId).toBe('1001');
+    expect(lb.items[0].isVip).toBe(true);
+    expect(lb.items[0].latestUid).toBe('5921590009');
+    expect(lb.items[1].rank).toBe(2);
+    expect(lb.items[1].telegramId).toBe('1002');
   });
 });

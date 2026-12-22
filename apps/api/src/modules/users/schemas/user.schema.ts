@@ -59,6 +59,9 @@ export class User {
   @Prop({ type: String, enum: Object.values(UserStatus), default: UserStatus.ACTIVE })
   status!: UserStatus;
 
+  @Prop({ type: Boolean, default: false })
+  isVip!: boolean;
+
   @Prop({ type: String, default: null })
   restrictionReason!: string | null;
 
