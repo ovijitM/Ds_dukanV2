@@ -351,6 +351,7 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
         customerInputs: { uid: '5276623312', server_id: '2091' },
         idempotencyKey: 'mlbb-order-1',
       },
+      customerMessageId: 4401,
     });
     const order2Res = await ordersService.createOrder({
       userId: customerUserId,
@@ -391,6 +392,20 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
       order1Res.order.id,
     );
     expect(claim1.ok).toBe(true);
+
+    // Customer's single order card is edited in place from Order Queued -> Order Processing
+    const customerStatusUpdate = notificationTransport.records
+      .filter(
+        (r) =>
+          r.metadata?.kind === 'ORDER_STATUS_LIVE_UPDATE' &&
+          r.metadata?.orderId === order1Res.order.id,
+      )
+      .at(-1);
+    expect(customerStatusUpdate).toBeDefined();
+    expect(customerStatusUpdate!.action).toBe('editMessageText');
+    expect(customerStatusUpdate!.messageId).toBe(4401);
+    expect(customerStatusUpdate!.html).toContain('Order Processing');
+    expect(customerStatusUpdate!.html).toContain('Status:</b> Processing');
 
     // Op2 cannot claim Order 1 (already claimed)
     const claim1ByOp2 = await manualFulfillment.handleClaimCallback(

@@ -17,6 +17,7 @@ import { AuditActorMeta, AuditService } from '../audit/audit.service';
 import { FulfillmentGroupsService } from '../bots/order-bots/fulfillment-groups.service';
 import { getGroupRoutingRuleBySlug, matchGroupRoutingRule } from '../bots/order-bots/groups';
 import { OrderBotRegistryService } from '../bots/order-bots/order-bot-registry.service';
+import { CUSTOMER_COPY } from '../notifications/customer-copy';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrdersService } from '../orders/orders.service';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
@@ -199,6 +200,7 @@ export class ManualFulfillmentService {
       claimedAt.getTime(),
     );
     const credentials = this.getSensitiveInputs(order);
+    await this.syncCustomerStatusCard(order, 'An operator has started processing your order.');
     if (!credentials) {
       await this.refreshGroupCard(order);
       return { ok: true, alert: 'Order claimed. Locked to you until completed or released.' };
@@ -460,6 +462,10 @@ export class ManualFulfillmentService {
       at: new Date(),
     });
     await order.save();
+    await this.syncCustomerStatusCard(
+      order,
+      'Your order is back in queue and will be picked up shortly.',
+    );
     await this.refreshGroupCard(order);
     return { ok: true, alert: 'Order released.' };
   }
@@ -467,7 +473,15 @@ export class ManualFulfillmentService {
   /** Refreshes an order's Telegram group card in-place when updated from Admin Panel or OrdersService. */
   async syncGroupCardByOrderId(orderId: string, note?: string): Promise<void> {
     const order = await this.orderModel.findById(orderId).exec();
-    if (!order || !order.groupMessageId || !order.assignedGroupId || !order.assignedOrderBotId) {
+    if (!order) {
+      return;
+    }
+    if (order.status === OrderStatus.IN_PROGRESS_MANUAL) {
+      await this.syncCustomerStatusCard(order, 'An operator has started processing your order.');
+    } else if (order.status === OrderStatus.QUEUED_MANUAL) {
+      await this.syncCustomerStatusCard(order);
+    }
+    if (!order.groupMessageId || !order.assignedGroupId || !order.assignedOrderBotId) {
       return;
     }
     await this.refreshGroupCard(order, note);
@@ -695,6 +709,64 @@ export class ManualFulfillmentService {
       regionLabel: extractRegionFromProductName(productName),
       customerReplies,
     };
+  }
+
+  /** Edits the customer's single order card in place to reflect Queued <-> Processing transitions. */
+  private async syncCustomerStatusCard(order: OrderDocument, customNote?: string): Promise<void> {
+    if (typeof order.customerMessageId !== 'number') {
+      return;
+    }
+    const [buyer, product, pkg] = (await Promise.all([
+      this.userModel.findById(order.userId).select('telegramId').lean().exec(),
+      this.orderModel.db.model('Product').findById(order.productId).select('name').lean().exec(),
+      this.orderModel.db.model('Package').findById(order.packageId).select('name').lean().exec(),
+    ])) as [
+      { telegramId?: string } | null,
+      { name?: string } | null,
+      { name?: string } | null,
+    ];
+    if (!buyer?.telegramId) {
+      return;
+    }
+
+    const html =
+      order.status === OrderStatus.IN_PROGRESS_MANUAL
+        ? CUSTOMER_COPY.orderProcessing({
+            orderCode: order.orderCode,
+            productName: product?.name ?? 'Product',
+            packageName: pkg?.name ?? 'Package',
+            note: customNote,
+          })
+        : CUSTOMER_COPY.orderQueuedManual({
+            orderCode: order.orderCode,
+            productName: product?.name ?? 'Product',
+            packageName: pkg?.name ?? 'Package',
+            note: customNote,
+          });
+
+    await this.notifications
+      .enqueueCustomerMessage({
+        chatId: buyer.telegramId,
+        action: 'editMessageText',
+        messageId: order.customerMessageId,
+        html,
+        extra: {
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: 'My Orders', callback_data: 'orders:1' },
+                { text: 'Home', callback_data: 'nav:home' },
+              ],
+            ],
+          },
+        },
+        metadata: {
+          kind: 'ORDER_STATUS_LIVE_UPDATE',
+          orderId: order.id,
+          userId: order.userId.toString(),
+        },
+      })
+      .catch(() => undefined);
   }
 
   private async refreshGroupCard(

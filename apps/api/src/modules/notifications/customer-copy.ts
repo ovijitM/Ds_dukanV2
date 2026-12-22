@@ -238,27 +238,39 @@ export const CUSTOMER_COPY = {
     return lines.join('\n');
   },
 
-  orderProcessing(params: { orderCode: string; productName: string; packageName: string }): string {
+  orderProcessing(params: {
+    orderCode: string;
+    productName: string;
+    packageName: string;
+    note?: string;
+  }): string {
     return [
       '<b>Order Processing</b>',
       DIVIDER,
       `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
       `<b>Product:</b> ${escapeHtml(params.productName)}`,
       `<b>Package:</b> ${escapeHtml(params.packageName)}`,
+      `<b>Status:</b> Processing`,
       '',
-      'Payment received. Processing your top-up now.',
+      escapeHtml(params.note?.trim() || 'Your order is now being processed.'),
     ].join('\n');
   },
 
-  orderQueuedManual(params: { orderCode: string; productName: string; packageName: string }): string {
+  orderQueuedManual(params: {
+    orderCode: string;
+    productName: string;
+    packageName: string;
+    note?: string;
+  }): string {
     return [
       '<b>Order Queued</b>',
       DIVIDER,
       `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
       `<b>Product:</b> ${escapeHtml(params.productName)}`,
       `<b>Package:</b> ${escapeHtml(params.packageName)}`,
+      `<b>Status:</b> Queued`,
       '',
-      'Your order is in queue and will be processed shortly.',
+      escapeHtml(params.note?.trim() || 'Your order is in queue and will be processed shortly.'),
     ].join('\n');
   },
 
