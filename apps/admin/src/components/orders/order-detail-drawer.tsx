@@ -7,19 +7,21 @@ import {
   OrderStatus,
   StockItemStatus,
 } from '@dsdukan/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Ban,
   CheckCircle2,
   Clock,
+  FileImage,
   KeyRound,
   Repeat2,
   RotateCcw,
+  Send,
   ShieldAlert,
   X,
 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -210,6 +212,14 @@ export function OrderDetailDrawer({
   onOpenManualComplete,
   onOpenReassign,
 }: OrderDetailDrawerProps) {
+  const [invoiceNotice, setInvoiceNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    setInvoiceNotice(null);
+  }, [orderId]);
+
   useEffect(() => {
     if (!orderId || escapeDisabled) return;
     const onKey = (e: KeyboardEvent) => {
@@ -225,7 +235,30 @@ export function OrderDetailDrawer({
     queryFn: () => apiFetch<OrderDetailView>(`/orders/${orderId}`),
   });
 
+  const sendInvoiceMutation = useMutation({
+    mutationFn: (targetOrderId: string) =>
+      apiFetch<{ orderCode: string; sent: boolean }>(`/orders/${targetOrderId}/send-invoice`, {
+        method: 'POST',
+      }),
+    onSuccess: (res) => {
+      setInvoiceNotice({
+        kind: 'ok',
+        text: `Invoice screenshot for ${res.orderCode} sent to customer on Telegram.`,
+      });
+    },
+    onError: (err) => {
+      setInvoiceNotice({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to send invoice screenshot.',
+      });
+    },
+  });
+
   const order = detailQuery.data;
+  const isInvoiceReady = Boolean(
+    order &&
+      (order.status === OrderStatus.COMPLETED || order.status === OrderStatus.PARTIALLY_REFUNDED),
+  );
   const isOpenManual = Boolean(
     order &&
       order.fulfillmentMode === FulfillmentMode.MANUAL_GROUP &&
@@ -278,6 +311,31 @@ export function OrderDetailDrawer({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {isInvoiceReady && order && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={sendInvoiceMutation.isPending}
+                  onClick={() => {
+                    setInvoiceNotice(null);
+                    sendInvoiceMutation.mutate(order.id);
+                  }}
+                >
+                  <Send className="h-3.5 w-3.5 text-emerald-400" />
+                  {sendInvoiceMutation.isPending ? 'Sending...' : 'Send Invoice SS'}
+                </Button>
+                <a
+                  href={`/api/v1/orders/${order.id}/invoice.png`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-[#0B1120] px-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500/50 hover:text-ink"
+                >
+                  <FileImage className="h-3.5 w-3.5 text-cyan-400" />
+                  View SS
+                </a>
+              </>
+            )}
             {showCompleteButton && order && (
               <Button size="sm" onClick={() => onOpenManualComplete(order)}>
                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -324,6 +382,20 @@ export function OrderDetailDrawer({
             </div>
           ) : (
             <>
+              {invoiceNotice && (
+                <div
+                  className={cn(
+                    'flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs',
+                    invoiceNotice.kind === 'ok'
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                      : 'border-rose-500/35 bg-rose-950/40 text-rose-200',
+                  )}
+                >
+                  <FileImage className="h-4 w-4 shrink-0" />
+                  <span>{invoiceNotice.text}</span>
+                </div>
+              )}
+
               {order.failureReason && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />

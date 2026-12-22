@@ -1,5 +1,5 @@
-import { compareUsdt, getReferralTier, REFERRAL_TIERS } from '@dsdukan/shared';
-import { Bot, InlineKeyboard } from 'grammy';
+import { compareUsdt, getReferralTier, OrderStatus, REFERRAL_TIERS } from '@dsdukan/shared';
+import { Bot, InlineKeyboard, InputFile } from 'grammy';
 import { escapeHtml } from '../../../notifications/telegram-html.util';
 import { CustomerOrderView, OrdersService } from '../../../orders/orders.service';
 import { UserView } from '../../../users/users.service';
@@ -297,8 +297,37 @@ export function registerAccountCallbacks(
       );
       return;
     }
-    const kb = new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home');
+    const kb = new InlineKeyboard();
+    if (
+      order.status === OrderStatus.COMPLETED ||
+      order.status === OrderStatus.PARTIALLY_REFUNDED
+    ) {
+      kb.text('Send Screenshot', `ord:invoice:${order.id}`).row();
+    }
+    kb.text('My Orders', 'orders:1').text('Home', 'nav:home');
     await renderScreen(ctx, formatOrderDetailHtml(order), kb);
+  });
+
+  bot.callbackQuery(/^ord:invoice:([a-fA-F0-9]{24})$/, async (ctx) => {
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) {
+      await safeAnswerCallback(ctx);
+      return;
+    }
+    try {
+      const { orderCode, buffer } = await deps.ordersService.generateOrderInvoicePng(
+        ctx.match[1]!,
+        user.id,
+      );
+      await safeAnswerCallback(ctx, 'Sending invoice screenshot...');
+      await ctx.replyWithPhoto(new InputFile(buffer, `invoice-${orderCode}.png`), {
+        caption: `<b>ORDER DETAILS</b>\n<code>${escapeHtml(orderCode)}</code>`,
+        parse_mode: 'HTML',
+        reply_markup: new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
+      });
+    } catch {
+      await safeAnswerCallback(ctx, 'Invoice screenshot is only available for completed orders.');
+    }
   });
 
   bot.callbackQuery(/^ord:reply:([a-fA-F0-9]{24})$/, async (ctx) => {

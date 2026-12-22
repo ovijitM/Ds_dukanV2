@@ -47,6 +47,8 @@ import { StockService } from '../stock/stock.service';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { WalletService } from '../wallet/wallet.service';
 import { Order, OrderDocument, OrderTimelineEntry } from './schemas/order.schema';
+import { renderOrderInvoicePng } from './order-invoice.renderer';
+import { escapeHtml } from '../notifications/telegram-html.util';
 import { FulfillmentGroupsService } from '../bots/order-bots/fulfillment-groups.service';
 import { TopupProviderRegistryService } from '../fulfillment/adapters/topup-provider-registry.service';
 import { FulfillmentQueueService } from '../fulfillment/fulfillment-queue.service';
@@ -974,6 +976,17 @@ export class OrdersService {
                 totalAmount: txResult.order.totalAmount,
                 deliveredItems: txResult.deliveredItems,
               }),
+              extra: {
+                reply_markup: {
+                  inline_keyboard: [
+                    [{ text: 'Send Screenshot', callback_data: `ord:invoice:${txResult.order.id}` }],
+                    [
+                      { text: 'My Orders', callback_data: 'orders:1' },
+                      { text: 'Home', callback_data: 'nav:home' },
+                    ],
+                  ],
+                },
+              },
               trackOrderCustomerMessage: true,
               jobId: `ord_deliv_${txResult.order.id}`,
               metadata: {
@@ -1397,6 +1410,17 @@ export class OrdersService {
             totalAmount: fromDecimal128(completion.order.totalAmount),
             deliveredItems,
           }),
+          extra: {
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: 'Send Screenshot', callback_data: `ord:invoice:${completion.order.id}` }],
+                [
+                  { text: 'My Orders', callback_data: 'orders:1' },
+                  { text: 'Home', callback_data: 'nav:home' },
+                ],
+              ],
+            },
+          },
           replaceMessageId: completion.order.customerMessageId ?? undefined,
           trackOrderCustomerMessage: true,
           jobId: `ord_complete_${completion.order.id}`,
@@ -1734,6 +1758,120 @@ export class OrdersService {
       page,
       limit,
     };
+  }
+
+  /** Generates an Order Details invoice screenshot PNG for a completed order. */
+  async generateOrderInvoicePng(
+    orderId: string,
+    requesterUserId?: string,
+  ): Promise<{ orderCode: string; buffer: Buffer }> {
+    if (!Types.ObjectId.isValid(orderId)) {
+      throw new BadRequestException('Invalid order id');
+    }
+    const order = await this.orderModel.findById(orderId).exec();
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    if (requesterUserId && order.userId.toString() !== requesterUserId) {
+      throw new ForbiddenException('Order does not belong to this customer');
+    }
+    if (
+      order.status !== OrderStatus.COMPLETED &&
+      order.status !== OrderStatus.PARTIALLY_REFUNDED
+    ) {
+      throw new BadRequestException('Invoice screenshot is only available for completed orders');
+    }
+
+    const [product, pkg, user] = await Promise.all([
+      this.productModel.findById(order.productId).select('name').lean().exec(),
+      this.packageModel.findById(order.packageId).select('name').lean().exec(),
+      this.userModel
+        .findById(order.userId)
+        .select('username firstName telegramId')
+        .lean()
+        .exec(),
+    ]);
+
+    const completedEntry = [...(order.statusTimeline ?? [])]
+      .reverse()
+      .find((entry) => entry.status === OrderStatus.COMPLETED);
+
+    const customerLabel = user?.username
+      ? `@${user.username.replace(/^@/, '')}`
+      : user?.firstName?.trim() || (user?.telegramId ? `TG ${user.telegramId}` : null);
+
+    const buffer = renderOrderInvoicePng({
+      orderCode: order.orderCode,
+      createdAt: order.createdAt,
+      completedAt: completedEntry?.at ?? order.updatedAt ?? order.createdAt,
+      status: order.status,
+      productName: product?.name ?? 'Digital Product',
+      packageName: pkg?.name ?? 'Package',
+      quantity: order.quantity,
+      totalAmount: fromDecimal128(order.totalAmount),
+      customerLabel,
+      customerInputsPlain: (order.customerInputsPlain ?? {}) as Record<string, string>,
+      paymentLabel: 'Wallet (USDT)',
+    });
+
+    return { orderCode: order.orderCode, buffer };
+  }
+
+  /** Generates and sends the invoice screenshot PNG to the customer via Telegram from Admin Panel. */
+  async sendOrderInvoiceToCustomer(
+    orderId: string,
+    actor: AuditActorMeta,
+  ): Promise<{ orderCode: string; sent: boolean }> {
+    const { orderCode, buffer } = await this.generateOrderInvoicePng(orderId);
+    const order = await this.orderModel.findById(orderId).select('userId').lean().exec();
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    const buyer = await this.userModel
+      .findById(order.userId)
+      .select('telegramId')
+      .lean()
+      .exec();
+    if (!buyer?.telegramId) {
+      throw new BadRequestException('Customer Telegram account is unavailable');
+    }
+    if (!this.notificationsService) {
+      throw new ServiceUnavailableException('Notification service is unavailable');
+    }
+
+    await this.notificationsService.enqueueCustomerMessage({
+      chatId: buyer.telegramId,
+      action: 'sendPhoto',
+      photoBase64: buffer.toString('base64'),
+      photoFilename: `invoice-${orderCode}.png`,
+      html: `<b>ORDER DETAILS</b>\nOrder: <code>${escapeHtml(orderCode)}</code>`,
+      extra: {
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: 'My Orders', callback_data: 'orders:1' },
+              { text: 'Home', callback_data: 'nav:home' },
+            ],
+          ],
+        },
+      },
+      jobId: `ord_invoice_${orderId}_${Date.now()}`,
+      metadata: {
+        kind: 'ORDER_INVOICE_SCREENSHOT',
+        orderId,
+        userId: order.userId.toString(),
+      },
+    });
+
+    await this.auditService.record({
+      ...actor,
+      action: 'ORDER_INVOICE_SENT',
+      module: 'orders',
+      targetId: orderId,
+      afterSnapshot: { orderCode, chatId: buyer.telegramId },
+    });
+
+    return { orderCode, sent: true };
   }
 
   /** Fetches full Admin detail view for an order, including timeline and masked stock item picker rows. */

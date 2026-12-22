@@ -811,13 +811,28 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(receiptText).toContain('GOLD-CODE-1');
     expect(receiptText).toContain('GOLD-CODE-2');
 
-    // Persisted customerMessageId on the Order matches the single edited card
+    // Persisted customerMessageId on the Order matches the single edited card & includes Send Screenshot button
     const createdOrderDoc = await orderModel
       .findOne({ status: OrderStatus.COMPLETED })
       .sort({ createdAt: -1 })
       .lean()
       .exec();
     expect(createdOrderDoc?.customerMessageId).toBe(7050);
+    const receiptCallbacks = flattenCallbackData(
+      confirmStepMsgs[0]!.payload.reply_markup as InlineKeyboardMarkup,
+    );
+    expect(receiptCallbacks).toContain(`ord:invoice:${createdOrderDoc!._id.toString()}`);
+
+    // Clicking Send Screenshot generates PNG and sends photo to customer
+    const beforeInvoiceIdx = apiCalls.length;
+    await sendWebhook(
+      makeCallbackUpdate(userBTgId, `ord:invoice:${createdOrderDoc!._id.toString()}`, 7050),
+    );
+    const photoCall = apiCalls
+      .slice(beforeInvoiceIdx)
+      .find((c) => c.method === 'sendPhoto');
+    expect(photoCall).toBeDefined();
+    expect(String(photoCall!.payload.caption)).toContain('ORDER DETAILS');
 
     // Repeat buy:confirm double-tap does NOT double-charge
     const userBAfterOrder = (await usersService.findByTelegramId(String(userBTgId)))!;

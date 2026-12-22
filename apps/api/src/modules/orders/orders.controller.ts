@@ -21,8 +21,10 @@ import {
   Param,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { FastifyReply } from 'fastify';
 import { AuthenticatedStaff, CurrentStaff } from '../../common/auth/current-staff.decorator';
 import { JwtCookieAuthGuard } from '../../common/auth/jwt-cookie-auth.guard';
 import { PermissionsGuard } from '../../common/auth/permissions.guard';
@@ -97,6 +99,27 @@ export class OrdersController {
   @RequirePermissions(Permission.ORDERS_FORCE_REASSIGN)
   async assignableStaff(): Promise<Array<{ id: string; name: string; role: string }>> {
     return this.ordersService.listAssignableStaff();
+  }
+
+  @Get(':id/invoice.png')
+  @RequirePermissions(Permission.ORDERS_VIEW)
+  async getInvoicePng(@Param('id') id: string, @Res() reply: FastifyReply): Promise<void> {
+    const { orderCode, buffer } = await this.ordersService.generateOrderInvoicePng(id);
+    reply
+      .header('Content-Type', 'image/png')
+      .header('Content-Disposition', `inline; filename="invoice-${orderCode}.png"`)
+      .header('Cache-Control', 'no-store')
+      .send(buffer);
+  }
+
+  @Post(':id/send-invoice')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(Permission.ORDERS_VIEW)
+  sendInvoice(
+    @CurrentStaff() staff: AuthenticatedStaff,
+    @Param('id') id: string,
+  ): Promise<{ orderCode: string; sent: boolean }> {
+    return this.ordersService.sendOrderInvoiceToCustomer(id, this.toActor(staff));
   }
 
   @Get(':id')

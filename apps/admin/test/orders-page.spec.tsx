@@ -545,4 +545,44 @@ describe('/orders Console & Partial Refund Modal', () => {
       });
     });
   });
+
+  it('sends invoice screenshot to customer from completed OrderDetailDrawer and exposes preview link', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes(`/orders/${ORDER_COMPLETED_ID}/send-invoice`) && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({ orderCode: 'ORD-20261204-0001', sent: true }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes(`/orders/${ORDER_COMPLETED_ID}`)) {
+        return new Response(JSON.stringify(detailOrderCompleted), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/orders')) {
+        return new Response(
+          JSON.stringify({ items: [baseOrderCompleted], total: 1, page: 1, limit: 20 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderOrdersPage(StaffRole.SUPER_ADMIN);
+
+    await screen.findByText('ORD-20261204-0001');
+    fireEvent.click(await screen.findByRole('button', { name: /Details/i }));
+
+    const sendBtn = await screen.findByRole('button', { name: /Send Invoice SS/i });
+    const previewLink = screen.getByRole('link', { name: /View SS/i });
+    expect(previewLink).toHaveAttribute('href', `/api/v1/orders/${ORDER_COMPLETED_ID}/invoice.png`);
+
+    fireEvent.click(sendBtn);
+
+    expect(
+      await screen.findByText(/Invoice screenshot for ORD-20261204-0001 sent to customer/i),
+    ).toBeInTheDocument();
+  });
 });
