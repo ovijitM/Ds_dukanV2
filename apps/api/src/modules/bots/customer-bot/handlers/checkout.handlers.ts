@@ -460,6 +460,9 @@ export async function handleBuyConfirm(
   const idempotencyKey =
     draft.pendingOrderIdempotencyKey ?? `tg_${user.id}_${randomBytes(12).toString('hex')}`;
 
+  const initialCustomerMessageId =
+    ctx.callbackQuery?.message?.message_id ?? ctx.session.activeMessageId ?? null;
+
   try {
     const result = await deps.ordersService.createOrder({
       userId: user.id,
@@ -470,6 +473,7 @@ export async function handleBuyConfirm(
         idempotencyKey,
       },
       notifyCustomerReceipt: false,
+      customerMessageId: initialCustomerMessageId,
     });
 
     if (result.duplicateReplay) {
@@ -508,8 +512,12 @@ export async function handleBuyConfirm(
         ctx,
         html,
         new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
+        { skipSendOnMissingEdit: true },
       );
-      if (typeof renderedMessageId === 'number') {
+      if (
+        typeof renderedMessageId === 'number' &&
+        renderedMessageId !== initialCustomerMessageId
+      ) {
         await deps.ordersService.setCustomerMessageId(result.order.id, renderedMessageId);
       }
       resetSession(ctx, { clearActiveMessage: true });
@@ -530,7 +538,10 @@ export async function handleBuyConfirm(
       .text('My Orders', 'orders:1')
       .text('Home', 'nav:home');
     const renderedMessageId = await renderScreen(ctx, receiptHtml, receiptKb);
-    if (typeof renderedMessageId === 'number') {
+    if (
+      typeof renderedMessageId === 'number' &&
+      renderedMessageId !== initialCustomerMessageId
+    ) {
       await deps.ordersService.setCustomerMessageId(result.order.id, renderedMessageId);
     }
     resetSession(ctx, { clearActiveMessage: true });

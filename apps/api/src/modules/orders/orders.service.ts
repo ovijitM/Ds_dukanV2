@@ -606,6 +606,7 @@ export class OrdersService {
     userId: string;
     dto: CreateOrderCheckoutDto;
     notifyCustomerReceipt?: boolean;
+    customerMessageId?: number | null;
   }): Promise<{ order: CustomerOrderView; deliveredItems: string[]; duplicateReplay: boolean }> {
     const parsed = createOrderCheckoutSchema.safeParse(input.dto);
     if (!parsed.success) {
@@ -708,6 +709,8 @@ export class OrdersService {
         status,
         assignedGroupId: routing?.groupId ? new Types.ObjectId(routing.groupId) : null,
         assignedOrderBotId: routing?.botId ? new Types.ObjectId(routing.botId) : null,
+        customerMessageId:
+          typeof input.customerMessageId === 'number' ? input.customerMessageId : null,
         statusTimeline: [
           { status: OrderStatus.PAID, actor: `user:${input.userId}`, note: 'Wallet debited for checkout', at: now },
           { status, actor: `system:${product.fulfillmentMode.toLowerCase()}`, note: 'Order queued for fulfillment', at: now },
@@ -742,6 +745,7 @@ export class OrdersService {
     userId: string;
     dto: CreateOrderCheckoutDto;
     notifyCustomerReceipt?: boolean;
+    customerMessageId?: number | null;
   }): Promise<{ order: CustomerOrderView; deliveredItems: string[]; duplicateReplay: boolean }> {
     if (!Types.ObjectId.isValid(input.userId)) {
       throw new BadRequestException('Invalid userId');
@@ -909,6 +913,8 @@ export class OrdersService {
               assignedGroupId: null,
               assignedOrderBotId: null,
               groupMessageId: null,
+              customerMessageId:
+                typeof input.customerMessageId === 'number' ? input.customerMessageId : null,
               claimedByOperatorTelegramId: null,
               claimedByStaffId: null,
               claimedAt: null,
@@ -1760,7 +1766,7 @@ export class OrdersService {
   async generateOrderInvoicePng(
     orderId: string,
     requesterUserId?: string,
-  ): Promise<{ orderCode: string; buffer: Buffer }> {
+  ): Promise<{ orderCode: string; buffer: Buffer; hasDeliveredItems: boolean }> {
     if (!Types.ObjectId.isValid(orderId)) {
       throw new BadRequestException('Invalid order id');
     }
@@ -1810,7 +1816,11 @@ export class OrdersService {
       paymentLabel: 'Wallet (USDT)',
     });
 
-    return { orderCode: order.orderCode, buffer };
+    return {
+      orderCode: order.orderCode,
+      buffer,
+      hasDeliveredItems: Boolean(order.deliveryDataEncrypted),
+    };
   }
 
   /** Generates and sends the invoice screenshot PNG to the customer via Telegram from Admin Panel. */

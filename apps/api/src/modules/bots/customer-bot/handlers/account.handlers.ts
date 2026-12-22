@@ -310,16 +310,25 @@ export function registerAccountCallbacks(
       return;
     }
     try {
-      const { orderCode, buffer } = await deps.ordersService.generateOrderInvoicePng(
-        ctx.match[1]!,
-        user.id,
-      );
+      const orderId = ctx.match[1]!;
+      const { orderCode, buffer, hasDeliveredItems } =
+        await deps.ordersService.generateOrderInvoicePng(orderId, user.id);
       await safeAnswerCallback(ctx, 'Sending invoice screenshot...');
-      await ctx.replyWithPhoto(new InputFile(buffer, `invoice-${orderCode}.png`), {
+
+      const chatId = ctx.chat?.id ?? ctx.from?.id;
+      const oldMsgId = ctx.callbackQuery?.message?.message_id;
+      if (!hasDeliveredItems && chatId !== undefined && typeof oldMsgId === 'number') {
+        await ctx.api.deleteMessage(chatId, oldMsgId).catch(() => undefined);
+      }
+
+      const sent = await ctx.replyWithPhoto(new InputFile(buffer, `invoice-${orderCode}.png`), {
         caption: `<b>ORDER DETAILS</b>\n<code>${escapeHtml(orderCode)}</code>`,
         parse_mode: 'HTML',
         reply_markup: new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
       });
+      if (typeof sent?.message_id === 'number') {
+        await deps.ordersService.setCustomerMessageId(orderId, sent.message_id);
+      }
     } catch {
       await safeAnswerCallback(ctx, 'Invoice screenshot is only available for completed orders.');
     }

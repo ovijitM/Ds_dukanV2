@@ -50,7 +50,11 @@ export async function renderScreen(
   ctx: CustomerBotContext,
   html: string,
   keyboard?: InlineKeyboard,
-  options?: { forceNewMessage?: boolean; keepPreviousMessage?: boolean },
+  options?: {
+    forceNewMessage?: boolean;
+    keepPreviousMessage?: boolean;
+    skipSendOnMissingEdit?: boolean;
+  },
 ): Promise<number | null> {
   const chatId = ctx.chat?.id ?? ctx.from?.id;
   if (chatId === undefined) {
@@ -78,6 +82,9 @@ export async function renderScreen(
           info.description,
         )
       ) {
+        if (options?.skipSendOnMissingEdit && /message to edit not found/i.test(info.description)) {
+          return null;
+        }
         if (!options?.keepPreviousMessage) {
           await ctx.api.deleteMessage(chatId, editMsgId).catch(() => undefined);
         }
