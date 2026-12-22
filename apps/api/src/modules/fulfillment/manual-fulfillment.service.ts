@@ -675,6 +675,14 @@ export class ManualFulfillmentService {
       (categorySlug ? getGroupRoutingRuleBySlug(categorySlug) : null) ??
       matchGroupRoutingRule(groupName);
 
+    const sensitiveInputs = this.getSensitiveInputs(order);
+    const customerReplies = sensitiveInputs
+      ? Object.entries(sensitiveInputs)
+          .filter(([key, val]) => key.startsWith('customer_reply_') && val.trim().length > 0)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([, val]) => val.trim())
+      : [];
+
     return {
       groupName: groupProfile?.cardHeader ?? (groupName.trim() || productName),
       productName,
@@ -685,6 +693,7 @@ export class ManualFulfillmentService {
       isQrLogin:
         groupProfile?.flow === 'QR_LOGIN' || isQrLoginProduct(productSlug, productName),
       regionLabel: extractRegionFromProductName(productName),
+      customerReplies,
     };
   }
 

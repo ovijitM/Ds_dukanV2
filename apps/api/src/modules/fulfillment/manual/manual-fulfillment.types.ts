@@ -30,6 +30,7 @@ export interface OrderCardContext {
   customerLabel: string;
   isQrLogin: boolean;
   regionLabel: string | null;
+  customerReplies?: string[];
 }
 
 export interface PendingStaffPrompt {

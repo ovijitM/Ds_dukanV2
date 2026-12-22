@@ -119,6 +119,15 @@ export function renderOrderCardHtml(
     lines.push(`REGION : <code>${escapeHtml(ctx.regionLabel)}</code>`);
   }
 
+  const replies = (ctx.customerReplies ?? []).filter((r) => r.trim().length > 0);
+  if (replies.length === 1) {
+    lines.push(`CUSTOMER REPLY : <code>${escapeHtml(replies[0]!)}</code>`);
+  } else if (replies.length > 1) {
+    replies.forEach((reply, idx) => {
+      lines.push(`CUSTOMER REPLY #${idx + 1} : <code>${escapeHtml(reply)}</code>`);
+    });
+  }
+
   lines.push('', `<b>Game: ${escapeHtml(ctx.gameLabel)}</b>`, DIVIDER);
 
   if (note) {

@@ -122,7 +122,7 @@ export class CustomerInfoFulfillmentFlow {
         metadata: { kind: 'ORDER_INFO_OPERATOR_RELAY', orderId: order.id },
       });
     }
-    await this.deps.refreshGroupCard(order, `Customer sent requested info at ${now.toISOString()}`);
+    await this.deps.refreshGroupCard(order, 'Customer replied — check CUSTOMER REPLY above.');
     const options = await this.deps.settings.getSettings();
     const activeElapsed =
       now.getTime() - (order.claimedAt?.getTime() ?? now.getTime()) - order.slaPausedDurationMs;
