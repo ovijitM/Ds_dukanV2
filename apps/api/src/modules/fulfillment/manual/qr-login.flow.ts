@@ -134,6 +134,8 @@ export class QrLoginFulfillmentFlow {
       action: 'sendPhoto',
       photoBase64,
       photoFilename: `qr-${order.orderCode}.jpg`,
+      replaceMessageId: order.customerMessageId ?? undefined,
+      trackOrderCustomerMessage: true,
       html: [
         `<b>QR Login Code Ready — Order ${escapeHtml(orderLabel)}</b>`,
         '',

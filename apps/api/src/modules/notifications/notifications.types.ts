@@ -21,6 +21,8 @@ export interface TelegramNotificationJobData {
   photoBase64?: string;
   photoFilename?: string;
   messageId?: number;
+  replaceMessageId?: number;
+  trackOrderCustomerMessage?: boolean;
   extra?: TelegramSendExtra;
   metadata?: NotificationMetadata;
 }
@@ -32,6 +34,8 @@ export interface EnqueueCustomerMessageInput {
   photoBase64?: string;
   photoFilename?: string;
   messageId?: number;
+  replaceMessageId?: number;
+  trackOrderCustomerMessage?: boolean;
   extra?: TelegramSendExtra;
   jobId?: string;
   metadata?: NotificationMetadata;

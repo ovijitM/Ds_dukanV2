@@ -297,6 +297,29 @@ export class OrdersService {
     }
   }
 
+  /** Persists the active Customer Bot message ID for single-card order lifecycle updates. */
+  async setCustomerMessageId(orderId: string, messageId: number): Promise<void> {
+    if (!Types.ObjectId.isValid(orderId) || !Number.isInteger(messageId) || messageId <= 0) {
+      return;
+    }
+    await this.orderModel
+      .updateOne({ _id: new Types.ObjectId(orderId) }, { $set: { customerMessageId: messageId } })
+      .exec();
+  }
+
+  /** Reads the latest tracked Customer Bot message ID for an order. */
+  async getCustomerMessageId(orderId: string): Promise<number | null> {
+    if (!Types.ObjectId.isValid(orderId)) {
+      return null;
+    }
+    const doc = await this.orderModel
+      .findById(orderId)
+      .select('customerMessageId')
+      .lean()
+      .exec();
+    return typeof doc?.customerMessageId === 'number' ? doc.customerMessageId : null;
+  }
+
   async listAssignableStaff(): Promise<Array<{ id: string; name: string; role: StaffRole }>> {
     const staff = await this.staffService.findAll();
     return staff
@@ -707,6 +730,7 @@ export class OrdersService {
         await this.enqueuePostCommitNotification(`order:${orderView.id}`, () => this.notificationsService!.enqueueCustomerMessage({
           chatId: user.telegramId,
           html,
+          trackOrderCustomerMessage: true,
           jobId: `ord_queued_${orderView.id}`,
           metadata: { kind: 'ORDER_QUEUED', orderId: orderView.id, userId: input.userId },
         }));
@@ -950,6 +974,7 @@ export class OrdersService {
                 totalAmount: txResult.order.totalAmount,
                 deliveredItems: txResult.deliveredItems,
               }),
+              trackOrderCustomerMessage: true,
               jobId: `ord_deliv_${txResult.order.id}`,
               metadata: {
                 kind: 'ORDER_DELIVERED',
@@ -1262,6 +1287,8 @@ export class OrdersService {
               reason: validatedDto.reason,
               isPartial: txResult.isPartial,
             }),
+            replaceMessageId: txResult.updated.customerMessageId ?? undefined,
+            trackOrderCustomerMessage: true,
             jobId: `ord_refund_${orderIdStr}_${txResult.refundSeq}`,
             metadata: {
               kind: 'ORDER_REFUNDED',
@@ -1370,6 +1397,8 @@ export class OrdersService {
             totalAmount: fromDecimal128(completion.order.totalAmount),
             deliveredItems,
           }),
+          replaceMessageId: completion.order.customerMessageId ?? undefined,
+          trackOrderCustomerMessage: true,
           jobId: `ord_complete_${completion.order.id}`,
           metadata: { kind: 'ORDER_DELIVERED', orderId: completion.order.id, userId: completion.order.userId.toString() },
         }));
@@ -1494,6 +1523,8 @@ export class OrdersService {
         await this.enqueuePostCommitNotification(`api-refund:${updated.id}`, () => this.notificationsService!.enqueueCustomerMessage({
           chatId: buyer.telegramId,
           html: CUSTOMER_COPY.orderApiFailedRefunded({ orderCode: updated.orderCode, reason }),
+          replaceMessageId: updated.customerMessageId ?? undefined,
+          trackOrderCustomerMessage: true,
           jobId: `ord_api_refund_notice_${updated.id}`,
           metadata: { kind: 'ORDER_REFUNDED', orderId: updated.id, userId: updated.userId.toString() },
         }));
@@ -1603,6 +1634,8 @@ export class OrdersService {
               orderCode: updatedOrder.orderCode,
               reason,
             }),
+            replaceMessageId: updatedOrder.customerMessageId ?? undefined,
+            trackOrderCustomerMessage: true,
             jobId: `ord_reject_${orderIdStr}`,
             metadata: {
               kind: 'ORDER_REJECTED_NO_REFUND',

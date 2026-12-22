@@ -4,7 +4,7 @@ import { escapeHtml } from '../../../notifications/telegram-html.util';
 import { CustomerOrderView, OrdersService } from '../../../orders/orders.service';
 import { UserView } from '../../../users/users.service';
 import { WalletTxView } from '../../../wallet/wallet.service';
-import { createInitialCustomerSession, CustomerBotContext } from '../customer-bot.context';
+import { CustomerBotContext } from '../customer-bot.context';
 import {
   CustomerBotHandlerDeps,
   ORDERS_PAGE_SIZE,
@@ -17,6 +17,7 @@ import {
   renderScreen,
   resetSession,
   safeAnswerCallback,
+  setSessionState,
 } from './ui.helpers';
 
 function formatTxSign(amount: string): string {
@@ -313,16 +314,18 @@ export function registerAccountCallbacks(
       );
       return;
     }
-    ctx.session = {
-      ...createInitialCustomerSession(),
+    setSessionState(ctx, {
       step: 'REPLYING_ORDER',
       pendingOrderReply: { orderId: order.id, orderCode: order.orderCode },
-    };
-    await renderScreen(
+    });
+    const renderedMessageId = await renderScreen(
       ctx,
       `<b>Reply for ${escapeHtml(order.orderCode)}</b>\n\nSend the requested information in a private message.`,
       new InlineKeyboard().text('Cancel', 'buy:cancel'),
     );
+    if (typeof renderedMessageId === 'number') {
+      await deps.ordersService.setCustomerMessageId(order.id, renderedMessageId);
+    }
   });
 
   bot.callbackQuery(/^ord:qr_done:([a-fA-F0-9]{24})$/, async (ctx) => {
@@ -340,8 +343,15 @@ export function registerAccountCallbacks(
       await ctx
         .editMessageCaption({ caption, parse_mode: 'HTML', reply_markup: kb })
         .catch(async () => {
-          await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }).catch(() => undefined);
-          await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: kb });
+          const oldMsgId = ctx.callbackQuery?.message?.message_id;
+          const chatId = ctx.chat?.id ?? ctx.from?.id;
+          if (typeof oldMsgId === 'number' && chatId !== undefined) {
+            await ctx.api.deleteMessage(chatId, oldMsgId).catch(() => undefined);
+          }
+          const sent = await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: kb });
+          if (typeof sent?.message_id === 'number') {
+            await deps.ordersService.setCustomerMessageId(ctx.match[1]!, sent.message_id);
+          }
         });
     } catch {
       await ctx.reply('This order is no longer active for QR scan confirmation.');
@@ -363,8 +373,15 @@ export function registerAccountCallbacks(
       await ctx
         .editMessageCaption({ caption, parse_mode: 'HTML', reply_markup: kb })
         .catch(async () => {
-          await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }).catch(() => undefined);
-          await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: kb });
+          const oldMsgId = ctx.callbackQuery?.message?.message_id;
+          const chatId = ctx.chat?.id ?? ctx.from?.id;
+          if (typeof oldMsgId === 'number' && chatId !== undefined) {
+            await ctx.api.deleteMessage(chatId, oldMsgId).catch(() => undefined);
+          }
+          const sent = await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: kb });
+          if (typeof sent?.message_id === 'number') {
+            await deps.ordersService.setCustomerMessageId(ctx.match[1]!, sent.message_id);
+          }
         });
     } catch {
       await ctx.reply('This order is no longer active for a new QR request.');

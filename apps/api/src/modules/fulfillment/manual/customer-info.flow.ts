@@ -61,6 +61,8 @@ export class CustomerInfoFulfillmentFlow {
     await this.deps.notifications.enqueueCustomerMessage({
       chatId: user.telegramId,
       html: CUSTOMER_COPY.orderOtpRequested({ orderCode: order.orderCode, prompt }),
+      replaceMessageId: order.customerMessageId ?? undefined,
+      trackOrderCustomerMessage: true,
       extra: {
         reply_markup: {
           inline_keyboard: [
@@ -225,6 +227,15 @@ export class CustomerInfoFulfillmentFlow {
       await this.deps.notifications.enqueueCustomerMessage({
         chatId: user.telegramId,
         html: CUSTOMER_COPY.orderOtpReminder({ orderCode: order.orderCode }),
+        replaceMessageId: order.customerMessageId ?? undefined,
+        trackOrderCustomerMessage: true,
+        extra: {
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: `Reply for #${order.orderCode}`, callback_data: `ord:reply:${order.id}` }],
+            ],
+          },
+        },
         jobId: `ord_info_reminder_${order.id}_${requestedAtMs}`,
         metadata: { kind: 'ORDER_INFO_REMINDER', orderId: order.id },
       });
@@ -249,6 +260,8 @@ export class CustomerInfoFulfillmentFlow {
       await this.deps.notifications.enqueueCustomerMessage({
         chatId: user.telegramId,
         html: CUSTOMER_COPY.orderOtpTimedOut({ orderCode: order.orderCode }),
+        replaceMessageId: order.customerMessageId ?? undefined,
+        trackOrderCustomerMessage: true,
         jobId: `ord_info_timeout_${order.id}_${requestedAtMs}`,
         metadata: { kind: 'ORDER_INFO_TIMEOUT', orderId: order.id },
       });

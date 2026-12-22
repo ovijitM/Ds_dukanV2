@@ -151,6 +151,8 @@ export class NotificationsService {
       photoBase64: input.photoBase64,
       photoFilename: input.photoFilename,
       messageId: input.messageId,
+      replaceMessageId: input.replaceMessageId,
+      trackOrderCustomerMessage: input.trackOrderCustomerMessage,
       extra: input.extra,
       metadata: input.metadata,
     };

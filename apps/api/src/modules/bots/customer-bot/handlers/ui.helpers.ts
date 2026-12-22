@@ -15,14 +15,27 @@ import {
 } from '../../../notifications/telegram-html.util';
 import { SystemSettingsView } from '../../../settings/settings.service';
 import { UserView } from '../../../users/users.service';
-import { createInitialCustomerSession, CustomerBotContext } from '../customer-bot.context';
+import {
+  createInitialCustomerSession,
+  CustomerBotContext,
+  CustomerSessionData,
+} from '../customer-bot.context';
 import { CustomerBotHandlerDeps } from './types';
+
+function extractMessageId(result: unknown): number | null {
+  if (typeof result === 'object' && result !== null && 'message_id' in result) {
+    const id = (result as { message_id?: unknown }).message_id;
+    return typeof id === 'number' ? id : null;
+  }
+  return null;
+}
 
 export function toTelegramHtmlApi(ctx: CustomerBotContext): TelegramHtmlApi {
   return {
     sendMessage: (chatId, text, extra) => ctx.api.sendMessage(chatId, text, extra),
     editMessageText: (chatId, msgId, text, extra?: TelegramEditExtra) =>
       ctx.api.editMessageText(chatId, msgId, text, extra),
+    deleteMessage: (chatId, msgId) => ctx.api.deleteMessage(chatId, msgId),
   };
 }
 
@@ -37,11 +50,11 @@ export async function renderScreen(
   ctx: CustomerBotContext,
   html: string,
   keyboard?: InlineKeyboard,
-  options?: { forceNewMessage?: boolean },
-): Promise<void> {
+  options?: { forceNewMessage?: boolean; keepPreviousMessage?: boolean },
+): Promise<number | null> {
   const chatId = ctx.chat?.id ?? ctx.from?.id;
   if (chatId === undefined) {
-    return;
+    return null;
   }
 
   const api = toTelegramHtmlApi(ctx);
@@ -51,11 +64,13 @@ export async function renderScreen(
   if (!options?.forceNewMessage && typeof editMsgId === 'number') {
     try {
       await editHtmlWithEmojiFallback(api, chatId, editMsgId, html, extra);
-      return;
+      ctx.session.activeMessageId = editMsgId;
+      return editMsgId;
     } catch (err: unknown) {
       const info = extractTelegramErrorInfo(err);
       if (info.errorCode === 400 && /message is not modified/i.test(info.description)) {
-        return;
+        ctx.session.activeMessageId = editMsgId;
+        return editMsgId;
       }
       if (
         info.errorCode === 400 &&
@@ -63,18 +78,54 @@ export async function renderScreen(
           info.description,
         )
       ) {
-        await sendHtmlWithEmojiFallback(api, chatId, html, extra);
-        return;
+        if (!options?.keepPreviousMessage) {
+          await ctx.api.deleteMessage(chatId, editMsgId).catch(() => undefined);
+        }
+        const sent = await sendHtmlWithEmojiFallback(api, chatId, html, extra);
+        const newMsgId = extractMessageId(sent);
+        ctx.session.activeMessageId = newMsgId;
+        return newMsgId;
       }
       throw err;
     }
   }
 
-  await sendHtmlWithEmojiFallback(api, chatId, html, extra);
+  const prevMsgId = ctx.session?.activeMessageId ?? (typeof editMsgId === 'number' ? editMsgId : null);
+  if (!options?.keepPreviousMessage && typeof prevMsgId === 'number') {
+    await ctx.api.deleteMessage(chatId, prevMsgId).catch(() => undefined);
+    ctx.session.activeMessageId = null;
+  }
+
+  const sent = await sendHtmlWithEmojiFallback(api, chatId, html, extra);
+  const newMsgId = extractMessageId(sent);
+  if (typeof newMsgId === 'number') {
+    ctx.session.activeMessageId = newMsgId;
+  }
+  return newMsgId;
 }
 
-export function resetSession(ctx: CustomerBotContext): void {
-  ctx.session = createInitialCustomerSession();
+export function resetSession(
+  ctx: CustomerBotContext,
+  options?: { clearActiveMessage?: boolean },
+): void {
+  const activeMessageId = options?.clearActiveMessage
+    ? null
+    : (ctx.session?.activeMessageId ?? null);
+  ctx.session = {
+    ...createInitialCustomerSession(),
+    activeMessageId,
+  };
+}
+
+export function setSessionState(
+  ctx: CustomerBotContext,
+  patch: Partial<CustomerSessionData>,
+): void {
+  ctx.session = {
+    ...createInitialCustomerSession(),
+    activeMessageId: ctx.session?.activeMessageId ?? null,
+    ...patch,
+  };
 }
 
 /** Renders only a custom Telegram emoji tag when configured; suppresses Unicode fallback emojis. */

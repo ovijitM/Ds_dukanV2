@@ -24,12 +24,26 @@ import {
   TelegramHtmlApi,
 } from './telegram-html.util';
 
+export interface OrderCustomerMessageTracker {
+  getCustomerMessageId(orderId: string): Promise<number | null>;
+  setCustomerMessageId(orderId: string, messageId: number): Promise<void>;
+}
+
+function extractMessageId(result: unknown): number | null {
+  if (typeof result === 'object' && result !== null && 'message_id' in result) {
+    const id = (result as { message_id?: unknown }).message_id;
+    return typeof id === 'number' ? id : null;
+  }
+  return null;
+}
+
 @Injectable()
 export class NotificationsWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(NotificationsWorker.name);
   private readonly workers = new Map<string, Worker<TelegramNotificationJobData>>();
   private readonly apis = new Map<string, Api>();
   private readonly tokenResolvers = new Map<string, () => string | undefined>();
+  private orderMessageTracker?: OrderCustomerMessageTracker;
 
   constructor(
     private readonly configService: ConfigService,
@@ -48,6 +62,11 @@ export class NotificationsWorker implements OnModuleInit, OnModuleDestroy {
   /** Registers a dynamic token lookup for an Order Bot queue in later phases. */
   registerBotTokenResolver(botId: string, resolver: () => string | undefined): void {
     this.tokenResolvers.set(botId.trim(), resolver);
+  }
+
+  /** Registers an order customer-message tracker so async updates replace the single order card. */
+  registerOrderMessageTracker(tracker: OrderCustomerMessageTracker): void {
+    this.orderMessageTracker = tracker;
   }
 
   /** Starts (or returns) the per-bot rate-limited BullMQ worker for `tg-notify-<botId>`. */
@@ -104,10 +123,47 @@ export class NotificationsWorker implements OnModuleInit, OnModuleDestroy {
     job: { id?: string; data: TelegramNotificationJobData },
     apiOverride?: TelegramHtmlApi,
   ): Promise<void> {
-    const { botId, chatId, html, action, photoBase64, photoFilename, messageId, extra } = job.data;
+    const {
+      botId,
+      chatId,
+      html,
+      action,
+      photoBase64,
+      photoFilename,
+      messageId,
+      replaceMessageId,
+      trackOrderCustomerMessage,
+      extra,
+      metadata,
+    } = job.data;
     const api = apiOverride ?? this.resolveApiForBot(botId);
 
     try {
+      if (action === 'editMessageText' && typeof messageId === 'number') {
+        await editHtmlWithEmojiFallback(api, chatId, messageId, html, extra);
+        return;
+      }
+
+      const trackedOrderId =
+        trackOrderCustomerMessage && botId === CUSTOMER_BOT_ID && metadata?.orderId
+          ? metadata.orderId
+          : null;
+
+      let messageIdToDelete = typeof replaceMessageId === 'number' ? replaceMessageId : null;
+      if (trackedOrderId && this.orderMessageTracker) {
+        const latestTracked = await this.orderMessageTracker
+          .getCustomerMessageId(trackedOrderId)
+          .catch(() => null);
+        if (typeof latestTracked === 'number') {
+          messageIdToDelete = latestTracked;
+        }
+      }
+
+      if (typeof messageIdToDelete === 'number' && typeof api.deleteMessage === 'function') {
+        await api.deleteMessage(chatId, messageIdToDelete).catch(() => undefined);
+      }
+
+      let sentResult: unknown;
       if (action === 'sendPhoto' && photoBase64) {
         const photoApi = api as unknown as {
           sendPhoto?: (
@@ -121,18 +177,23 @@ export class NotificationsWorker implements OnModuleInit, OnModuleDestroy {
             Buffer.from(photoBase64, 'base64'),
             photoFilename || 'qr-login.jpg',
           );
-          await photoApi.sendPhoto(chatId, file, {
+          sentResult = await photoApi.sendPhoto(chatId, file, {
             caption: html,
             parse_mode: 'HTML',
             ...(extra ?? {}),
           });
         } else {
-          await sendHtmlWithEmojiFallback(api, chatId, html, extra);
+          sentResult = await sendHtmlWithEmojiFallback(api, chatId, html, extra);
         }
-      } else if (action === 'editMessageText' && typeof messageId === 'number') {
-        await editHtmlWithEmojiFallback(api, chatId, messageId, html, extra);
       } else {
-        await sendHtmlWithEmojiFallback(api, chatId, html, extra);
+        sentResult = await sendHtmlWithEmojiFallback(api, chatId, html, extra);
+      }
+
+      const newMessageId = extractMessageId(sentResult);
+      if (trackedOrderId && typeof newMessageId === 'number' && this.orderMessageTracker) {
+        await this.orderMessageTracker
+          .setCustomerMessageId(trackedOrderId, newMessageId)
+          .catch(() => undefined);
       }
     } catch (err: unknown) {
       const info = extractTelegramErrorInfo(err);

@@ -47,6 +47,7 @@ export interface PendingSupportDraft {
 
 export interface CustomerSessionData {
   step: CustomerFlowStep;
+  activeMessageId?: number | null;
   pendingOrder: PendingOrderDraft | null;
   pendingDeposit: PendingDepositDraft | null;
   pendingOrderReply?: PendingOrderReply | null;
@@ -58,6 +59,7 @@ export interface CustomerSessionData {
 export function createInitialCustomerSession(): CustomerSessionData {
   return {
     step: 'IDLE',
+    activeMessageId: null,
     pendingOrder: null,
     pendingDeposit: null,
     pendingOrderReply: null,

@@ -5,7 +5,7 @@ import { ProductView } from '../../../catalog/products.service';
 import { CUSTOMER_COPY } from '../../../notifications/customer-copy';
 import { escapeHtml } from '../../../notifications/telegram-html.util';
 import { UserView } from '../../../users/users.service';
-import { createInitialCustomerSession, CustomerBotContext } from '../customer-bot.context';
+import { CustomerBotContext } from '../customer-bot.context';
 import { buildQuantityOptions } from './checkout.handlers';
 import { CATALOG_PAGE_SIZE, CustomerBotHandlerDeps } from './types';
 import {
@@ -20,6 +20,7 @@ import {
   renderScreen,
   resetSession,
   safeAnswerCallback,
+  setSessionState,
 } from './ui.helpers';
 
 export async function showCatalogRoot(
@@ -197,7 +198,7 @@ export async function showSearchPrompt(
   options?: { forceNewMessage?: boolean },
 ): Promise<void> {
   if (!(await guardStoreOpen(ctx, deps))) return;
-  ctx.session = { ...createInitialCustomerSession(), step: 'SEARCHING_CATALOG' };
+  setSessionState(ctx, { step: 'SEARCHING_CATALOG' });
   await renderScreen(
     ctx,
     '🔍 <b>Search Games &amp; Products</b>\n\nType a game, gift card, or product name (for example: <code>PUBG</code>, <code>Free Fire</code>, <code>Apple</code>, <code>Steam</code>):',
@@ -582,11 +583,10 @@ export function registerCatalogCallbacks(
       await renderScreen(ctx, CUSTOMER_COPY.catalogEmpty(), homeOnlyKeyboard());
       return;
     }
-    ctx.session = {
-      ...createInitialCustomerSession(),
+    setSessionState(ctx, {
       step: 'CHECKING_NICKNAME',
       pendingNicknameCheckProductId: product.id,
-    };
+    });
     await renderScreen(
       ctx,
       `🔎 <b>${escapeHtml(product.name)} — Player Name Check</b>\n\nSend the Player ID you want to verify:`,

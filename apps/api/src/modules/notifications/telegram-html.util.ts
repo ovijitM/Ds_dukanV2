@@ -39,6 +39,10 @@ export interface TelegramHtmlApi {
     text: string,
     other?: TelegramEditExtra,
   ): Promise<unknown>;
+  deleteMessage?(
+    chatId: number | string,
+    messageId: number,
+  ): Promise<unknown>;
 }
 
 export interface TelegramErrorInfo {

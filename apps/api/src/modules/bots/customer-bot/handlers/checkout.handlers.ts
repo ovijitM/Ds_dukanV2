@@ -32,6 +32,7 @@ import {
   renderScreen,
   resetSession,
   safeAnswerCallback,
+  setSessionState,
   shortfallKeyboard,
 } from './ui.helpers';
 
@@ -178,14 +179,13 @@ async function enterConfirmationStep(
   const idempotencyKey =
     draft.pendingOrderIdempotencyKey ?? `tg_${user.id}_${randomBytes(12).toString('hex')}`;
 
-  ctx.session = {
+  setSessionState(ctx, {
     step: 'CONFIRMING_ORDER',
     pendingOrder: {
       ...draft,
       pendingOrderIdempotencyKey: idempotencyKey,
     },
-    pendingDeposit: null,
-  };
+  });
 
   let confirmHtml = CUSTOMER_COPY.checkoutConfirm({
     productName: product.name,
@@ -216,7 +216,7 @@ async function enterConfirmationStep(
           const stepIndex = sortedSchema.findIndex((field) => field.key === checkedField.key);
           draft.inputStepIndex = Math.max(0, stepIndex);
           delete draft.customerInputs[checkedField.key];
-          ctx.session = { step: 'COLLECTING_INPUT', pendingOrder: draft, pendingDeposit: null };
+          setSessionState(ctx, { step: 'COLLECTING_INPUT', pendingOrder: draft });
           const prompt = buildInputPromptView({
             product,
             pkg,
@@ -333,11 +333,10 @@ export async function handleQuantitySelection(
     return;
   }
 
-  ctx.session = {
+  setSessionState(ctx, {
     step: 'COLLECTING_INPUT',
     pendingOrder: draft,
-    pendingDeposit: null,
-  };
+  });
 
   const firstField = sortedSchema[0]!;
   const prompt = buildInputPromptView({
@@ -472,14 +471,13 @@ export async function handleBuyConfirm(
       notifyCustomerReceipt: false,
     });
 
-    resetSession(ctx);
-
     if (result.duplicateReplay) {
       await renderScreen(
         ctx,
         `✅ <b>Order ${escapeHtml(result.order.orderCode)} already completed.</b>`,
         new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
       );
+      resetSession(ctx, { clearActiveMessage: true });
       return;
     }
 
@@ -505,15 +503,17 @@ export async function handleBuyConfirm(
               productName: product?.name ?? 'Product',
               packageName: pkg?.name ?? 'Package',
             });
-      await renderScreen(
+      const renderedMessageId = await renderScreen(
         ctx,
         html,
         new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
       );
+      if (typeof renderedMessageId === 'number') {
+        await deps.ordersService.setCustomerMessageId(result.order.id, renderedMessageId);
+      }
+      resetSession(ctx, { clearActiveMessage: true });
       return;
     }
-
-    await renderScreen(ctx, `✅ <b>Order ${escapeHtml(result.order.orderCode)} Confirmed</b>`);
 
     const receiptHtml = CUSTOMER_COPY.orderReceiptDelivered({
       orderCode: result.order.orderCode,
@@ -524,7 +524,11 @@ export async function handleBuyConfirm(
       deliveredItems: result.deliveredItems,
     });
     const receiptKb = new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home');
-    await renderScreen(ctx, receiptHtml, receiptKb, { forceNewMessage: true });
+    const renderedMessageId = await renderScreen(ctx, receiptHtml, receiptKb);
+    if (typeof renderedMessageId === 'number') {
+      await deps.ordersService.setCustomerMessageId(result.order.id, renderedMessageId);
+    }
+    resetSession(ctx, { clearActiveMessage: true });
   } catch (err: unknown) {
     if (err instanceof ServiceUnavailableException) {
       await renderScreen(ctx, CUSTOMER_COPY.maintenance(err.message), homeOnlyKeyboard());

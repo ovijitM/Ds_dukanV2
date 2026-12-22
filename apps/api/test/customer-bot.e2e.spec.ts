@@ -202,7 +202,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
         } as never;
       }
 
-      if (method === 'answerCallbackQuery') {
+      if (method === 'answerCallbackQuery' || method === 'deleteMessage') {
         return { ok: true, result: true } as never;
       }
 
@@ -758,7 +758,8 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     await sendWebhook(makeCallbackUpdate(userBTgId, `prod:${inputProdId}`));
     expect(String(getLastMessageCall()!.payload.text)).toContain('Pro Top-Up Voucher');
     await sendWebhook(makeCallbackUpdate(userBTgId, `pkg:${inputPkgId}`));
-    await sendWebhook(makeCallbackUpdate(userBTgId, `qty:${inputPkgId}:2`));
+    const flowStartIdx = apiCalls.length;
+    await sendWebhook(makeCallbackUpdate(userBTgId, `qty:${inputPkgId}:2`, 7000));
     expect(String(getLastMessageCall()!.payload.text)).toContain('Player UID');
 
     // Verify Redis session key and 1-hour TTL
@@ -768,34 +769,55 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(3600);
 
-    // Invalid regex for player_uid -> re-prompts
+    // Invalid regex for player_uid -> deletes previous card (7000) & re-prompts
     await sendWebhook(makeTextUpdate(userBTgId, 'abc'));
     expect(String(getLastMessageCall()!.payload.text)).toContain('Player UID');
 
-    // Valid player_uid -> advances to Secret PIN
+    // Valid player_uid -> deletes previous card & advances to Secret PIN
     await sendWebhook(makeTextUpdate(userBTgId, '12345678'));
     expect(String(getLastMessageCall()!.payload.text)).toContain('Secret PIN');
 
-    // Invalid regex for secret_pin -> re-prompts
+    // Invalid regex for secret_pin -> deletes previous card & re-prompts
     await sendWebhook(makeTextUpdate(userBTgId, 'bad!'));
     expect(String(getLastMessageCall()!.payload.text)).toContain('Secret PIN');
 
-    // Valid sensitive secret_pin -> confirmation screen displays masked ••••••
+    // Valid sensitive secret_pin -> deletes previous card & shows confirmation screen with masked ••••••
     await sendWebhook(makeTextUpdate(userBTgId, 'SEC998'));
-    const confirmText = String(getLastMessageCall()!.payload.text);
+    const confirmCall = getLastMessageCall()!;
+    const confirmText = String(confirmCall.payload.text);
     expect(confirmText).toContain('Confirm Order');
     expect(confirmText).toContain('20.0000 USDT');
     expect(confirmText).toContain('12345678');
     expect(confirmText).toContain('••••••');
     expect(confirmText).not.toContain('SEC998');
 
-    // Confirm 2x AUTO_STOCK checkout
-    await sendWebhook(makeCallbackUpdate(userBTgId, 'buy:confirm'));
-    const deliveredTexts = getMessageCalls().map((c) => String(c.payload.text));
-    const receiptText = deliveredTexts.find((t) => t.includes('Order Delivered'));
-    expect(receiptText).toBeDefined();
+    // Every middle text step deleted the prior bot prompt card so only 1 card remains
+    const middleDeletes = apiCalls
+      .slice(flowStartIdx)
+      .filter((c) => c.method === 'deleteMessage');
+    expect(middleDeletes).toHaveLength(4);
+    expect(middleDeletes[0]!.payload.message_id).toBe(7000);
+
+    // Confirm 2x AUTO_STOCK checkout -> edits the confirmation card directly into Order Delivered
+    const beforeConfirmIdx = apiCalls.length;
+    await sendWebhook(makeCallbackUpdate(userBTgId, 'buy:confirm', 7050));
+    const confirmStepMsgs = apiCalls
+      .slice(beforeConfirmIdx)
+      .filter((c) => c.method === 'sendMessage' || c.method === 'editMessageText');
+    expect(confirmStepMsgs).toHaveLength(1);
+    expect(confirmStepMsgs[0]!.method).toBe('editMessageText');
+    const receiptText = String(confirmStepMsgs[0]!.payload.text);
+    expect(receiptText).toContain('Order Delivered');
     expect(receiptText).toContain('GOLD-CODE-1');
     expect(receiptText).toContain('GOLD-CODE-2');
+
+    // Persisted customerMessageId on the Order matches the single edited card
+    const createdOrderDoc = await orderModel
+      .findOne({ status: OrderStatus.COMPLETED })
+      .sort({ createdAt: -1 })
+      .lean()
+      .exec();
+    expect(createdOrderDoc?.customerMessageId).toBe(7050);
 
     // Repeat buy:confirm double-tap does NOT double-charge
     const userBAfterOrder = (await usersService.findByTelegramId(String(userBTgId)))!;

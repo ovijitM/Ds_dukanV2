@@ -52,7 +52,7 @@ export function registerCustomerBotHandlers(
     if (!ctx.from) {
       return;
     }
-    resetSession(ctx);
+    resetSession(ctx, { clearActiveMessage: true });
     const rawPayload = typeof ctx.match === 'string' ? ctx.match.trim() : '';
     const refMatch = rawPayload.match(/^ref_([A-Za-z0-9]+)$/i);
     const referralCode = refMatch?.[1];
@@ -75,7 +75,7 @@ export function registerCustomerBotHandlers(
   });
 
   bot.command(['menu', 'home'], async (ctx) => {
-    resetSession(ctx);
+    resetSession(ctx, { clearActiveMessage: true });
     const user = await ensureUser(ctx, deps);
     if (!user || !(await guardNotBlocked(ctx, user))) {
       return;
@@ -206,16 +206,18 @@ export function registerCustomerBotHandlers(
           pending.orderId,
           ctx.message.text,
         );
-        resetSession(ctx);
-        await renderScreen(
+        const renderedMessageId = await renderScreen(
           ctx,
           `✅ Your reply was sent to the operator for <code>${escapeHtml(reply.orderCode)}</code>.`,
           new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
           { forceNewMessage: true },
         );
+        if (typeof renderedMessageId === 'number') {
+          await deps.ordersService.setCustomerMessageId(pending.orderId, renderedMessageId);
+        }
+        resetSession(ctx, { clearActiveMessage: true });
       } catch (error) {
-        resetSession(ctx);
-        await renderScreen(
+        const renderedMessageId = await renderScreen(
           ctx,
           error instanceof NotFoundException
             ? 'This order is no longer waiting for information.'
@@ -223,6 +225,10 @@ export function registerCustomerBotHandlers(
           new InlineKeyboard().text('Support', 'support:home').text('Home', 'nav:home'),
           { forceNewMessage: true },
         );
+        if (typeof renderedMessageId === 'number') {
+          await deps.ordersService.setCustomerMessageId(pending.orderId, renderedMessageId);
+        }
+        resetSession(ctx, { clearActiveMessage: true });
       }
       return;
     }

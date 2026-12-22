@@ -517,6 +517,72 @@ describe('BullMqNotificationTransport & NotificationsWorker', () => {
     ).resolves.toBeUndefined();
     expect(chatNotFoundApi.editMessageText).toHaveBeenCalledTimes(2);
   });
+
+  it('NotificationsWorker.dispatchJob replaces previous tracked order message and persists the new message_id', async () => {
+    const worker = new NotificationsWorker({ get: () => undefined } as never);
+    let storedMessageId: number | null = 501;
+    const getCustomerMessageId = vi.fn(async () => storedMessageId);
+    const setCustomerMessageId = vi.fn(async (_orderId: string, msgId: number) => {
+      storedMessageId = msgId;
+    });
+    worker.registerOrderMessageTracker({ getCustomerMessageId, setCustomerMessageId });
+
+    const deleteMessage = vi.fn().mockResolvedValue(true);
+    const sendMessage = vi.fn().mockResolvedValue({ message_id: 602 });
+    const api: TelegramHtmlApi = {
+      sendMessage,
+      editMessageText: vi.fn(),
+      deleteMessage,
+    };
+
+    await worker.dispatchJob(
+      {
+        id: 'job-replace-1',
+        data: {
+          botId: CUSTOMER_BOT_ID,
+          chatId: '10009',
+          html: '<b>Order Delivered</b>',
+          replaceMessageId: 400,
+          trackOrderCustomerMessage: true,
+          metadata: { kind: 'ORDER_DELIVERED', orderId: 'ord-track-1' },
+        },
+      },
+      api,
+    );
+
+    // Live tracked message ID (501) wins over stale job payload (400)
+    expect(deleteMessage).toHaveBeenCalledWith('10009', 501);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(setCustomerMessageId).toHaveBeenCalledWith('ord-track-1', 602);
+    expect(storedMessageId).toBe(602);
+
+    // Tolerates deleteMessage failure (e.g. >48h or already deleted) and still delivers + saves new id
+    const failingDeleteApi: TelegramHtmlApi = {
+      sendMessage: vi.fn().mockResolvedValue({ message_id: 703 }),
+      editMessageText: vi.fn(),
+      deleteMessage: vi
+        .fn()
+        .mockRejectedValue(makeGrammyError(400, 'Bad Request: message to delete not found')),
+    };
+
+    await worker.dispatchJob(
+      {
+        id: 'job-replace-2',
+        data: {
+          botId: CUSTOMER_BOT_ID,
+          chatId: '10009',
+          html: '<b>Order Refunded</b>',
+          trackOrderCustomerMessage: true,
+          metadata: { kind: 'ORDER_REFUNDED', orderId: 'ord-track-1' },
+        },
+      },
+      failingDeleteApi,
+    );
+
+    expect(failingDeleteApi.deleteMessage).toHaveBeenCalledWith('10009', 602);
+    expect(failingDeleteApi.sendMessage).toHaveBeenCalledTimes(1);
+    expect(storedMessageId).toBe(703);
+  });
 });
 
 describe('Post-Commit Notifications Integration in OrdersService & WalletService (e2e)', () => {

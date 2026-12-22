@@ -29,6 +29,7 @@ import {
   renderScreen,
   resetSession,
   safeAnswerCallback,
+  setSessionState,
 } from './ui.helpers';
 
 function formatDepositMethodName(method: DepositMethod): string {
@@ -484,11 +485,10 @@ export async function handleTopupTextInput(
       ...draft,
       orderId: parsedOrder.data,
     };
-    ctx.session = {
+    setSessionState(ctx, {
       step: 'TOPUP_BINANCE_SENDER_ID',
-      pendingOrder: null,
       pendingDeposit: updatedDraft,
-    };
+    });
     await renderScreen(
       ctx,
       [
@@ -557,11 +557,10 @@ export async function handleTopupTextInput(
       ...draft,
       senderAccountId: parsedUid.data,
     };
-    ctx.session = {
+    setSessionState(ctx, {
       step: 'TOPUP_BYBIT_TX_ID',
-      pendingOrder: null,
       pendingDeposit: updatedDraft,
-    };
+    });
     await renderScreen(
       ctx,
       [
@@ -762,14 +761,13 @@ export function registerTopupCallbacks(
       return;
     }
     const depositId = ctx.match[1]!;
-    ctx.session = {
+    setSessionState(ctx, {
       step: 'TOPUP_BINANCE_ORDER_ID',
-      pendingOrder: null,
       pendingDeposit: {
         depositId,
         method: DepositMethod.BINANCE_PAY_RO,
       },
-    };
+    });
     await renderScreen(
       ctx,
       [
@@ -794,14 +792,13 @@ export function registerTopupCallbacks(
       return;
     }
     const depositId = ctx.match[1]!;
-    ctx.session = {
+    setSessionState(ctx, {
       step: 'TOPUP_BYBIT_SENDER_UID',
-      pendingOrder: null,
       pendingDeposit: {
         depositId,
         method: DepositMethod.BYBIT_PAY_RO,
       },
-    };
+    });
     await renderScreen(
       ctx,
       [
@@ -826,14 +823,13 @@ export function registerTopupCallbacks(
       return;
     }
     const depositId = ctx.match[1]!;
-    ctx.session = {
+    setSessionState(ctx, {
       step: 'TOPUP_BEP20_TX_HASH',
-      pendingOrder: null,
       pendingDeposit: {
         depositId,
         method: DepositMethod.BEP20_USDT,
       },
-    };
+    });
     await renderScreen(
       ctx,
       [

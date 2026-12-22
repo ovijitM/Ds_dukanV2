@@ -85,6 +85,9 @@ export class Order {
   @Prop({ type: Number, default: null })
   groupMessageId!: number | null;
 
+  @Prop({ type: Number, default: null })
+  customerMessageId!: number | null;
+
   @Prop({ type: String, default: null })
   claimedByOperatorTelegramId!: string | null;
 

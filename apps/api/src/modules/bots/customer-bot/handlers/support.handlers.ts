@@ -4,7 +4,7 @@ import { Bot, InlineKeyboard } from 'grammy';
 import { escapeHtml } from '../../../notifications/telegram-html.util';
 import { SupportService } from '../../../support/support.service';
 import { UserView } from '../../../users/users.service';
-import { createInitialCustomerSession, CustomerBotContext } from '../customer-bot.context';
+import { CustomerBotContext } from '../customer-bot.context';
 import { CustomerBotHandlerDeps } from './types';
 import {
   ensureUser,
@@ -13,6 +13,7 @@ import {
   renderScreen,
   resetSession,
   safeAnswerCallback,
+  setSessionState,
   supportHomeKeyboard,
 } from './ui.helpers';
 
@@ -115,7 +116,7 @@ export function registerSupportCallbacks(
     await safeAnswerCallback(ctx);
     const user = await ensureUser(ctx, deps);
     if (!user || !(await guardNotBlocked(ctx, user))) return;
-    ctx.session = { ...createInitialCustomerSession(), pendingSupport: { step: 'TOPIC' } };
+    setSessionState(ctx, { pendingSupport: { step: 'TOPIC' } });
     const keyboard = new InlineKeyboard();
     for (const topic of Object.values(TicketTopic)) {
       keyboard.text(topic.replace('_', ' '), `support:topic:${topic}`).row();
@@ -228,11 +229,10 @@ export function registerSupportCallbacks(
     await safeAnswerCallback(ctx);
     const user = await ensureUser(ctx, deps);
     if (!user || !(await guardNotBlocked(ctx, user)) || !deps.supportService) return;
-    ctx.session = {
-      ...createInitialCustomerSession(),
+    setSessionState(ctx, {
       step: 'SUPPORT_REPLY',
       pendingSupport: { step: 'REPLY', ticketId: ctx.match[1]! },
-    };
+    });
     await renderScreen(ctx, 'Send a reply to support, or attach a photo or document.');
   });
 }

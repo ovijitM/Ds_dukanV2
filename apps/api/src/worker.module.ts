@@ -16,6 +16,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { NotificationsWorker } from './modules/notifications/notifications.worker';
 import { ObservabilityModule } from './modules/observability/observability.module';
 import { WorkerHeartbeatService } from './modules/observability/worker-heartbeat.service';
+import { OrdersModule } from './modules/orders/orders.module';
+import { OrdersService } from './modules/orders/orders.service';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PaymentsWorker } from './modules/payments/payments.worker';
 import { SettingsModule } from './modules/settings/settings.module';
@@ -62,6 +64,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     WalletModule,
     PaymentsModule,
     OrderBotsModule,
+    OrdersModule,
     FulfillmentModule,
     AnnouncementsModule,
   ],
@@ -72,9 +75,18 @@ import { WalletModule } from './modules/wallet/wallet.module';
     AnnouncementsWorker,
     {
       provide: 'ORDER_BOTS_NOTIFICATIONS_BINDING',
-      inject: [OrderBotRegistryService, NotificationsWorker],
-      useFactory: (registry: OrderBotRegistryService, worker: NotificationsWorker): true => {
+      inject: [OrderBotRegistryService, NotificationsWorker, OrdersService],
+      useFactory: (
+        registry: OrderBotRegistryService,
+        worker: NotificationsWorker,
+        ordersService: OrdersService,
+      ): true => {
         registry.attachNotificationsWorker(worker);
+        worker.registerOrderMessageTracker({
+          getCustomerMessageId: (orderId) => ordersService.getCustomerMessageId(orderId),
+          setCustomerMessageId: (orderId, messageId) =>
+            ordersService.setCustomerMessageId(orderId, messageId),
+        });
         return true;
       },
     },
