@@ -201,4 +201,5 @@ export interface RecordDepositExceptionParams {
   providerTimestamp?: Date | null;
   providerMeta?: Record<string, unknown> | null;
   notifyCustomer?: boolean;
+  releaseTxHash?: boolean;
 }

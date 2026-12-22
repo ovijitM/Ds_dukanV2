@@ -522,6 +522,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
 
     const mixedHash = `  0x${'AbCdEf01'.repeat(8)}  `;
     const lowerHash = `0x${'abcdef01'.repeat(8)}`;
+    const mixedSender = `  ${SENDER_ADDRESS.slice(0, 2)}${SENDER_ADDRESS.slice(2).toUpperCase()}  `;
 
     // Non-owner rejected
     await expect(
@@ -529,6 +530,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
         userId: userB.id,
         depositId: depositA.id,
         txHash: mixedHash,
+        senderAddress: mixedSender,
       }),
     ).rejects.toThrow(ForbiddenException);
 
@@ -538,17 +540,30 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
         userId: userA.id,
         depositId: depositA.id,
         txHash: '0x1234',
+        senderAddress: mixedSender,
       }),
     ).rejects.toThrow(BadRequestException);
 
-    // Valid submission locks lowercased txHash, sets CONFIRMING, enqueues job
+    // Invalid senderAddress rejected
+    await expect(
+      paymentsService.submitBep20TxHash({
+        userId: userA.id,
+        depositId: depositA.id,
+        txHash: mixedHash,
+        senderAddress: 'not-an-evm-address',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    // Valid submission locks lowercased txHash & senderAccountId, sets CONFIRMING, enqueues job
     const submitted = await paymentsService.submitBep20TxHash({
       userId: userA.id,
       depositId: depositA.id,
       txHash: mixedHash,
+      senderAddress: mixedSender,
     });
     expect(submitted.status).toBe(DepositStatus.CONFIRMING);
     expect(submitted.txHash).toBe(lowerHash);
+    expect(submitted.senderAccountId).toBe(SENDER_ADDRESS);
     expect(paymentsQueueTransport.getJobs()).toHaveLength(1);
     expect(paymentsQueueTransport.getJobs()[0]).toMatchObject({
       depositId: depositA.id,
@@ -561,14 +576,26 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       userId: userA.id,
       depositId: depositA.id,
       txHash: mixedHash.toUpperCase().replace('0X', '0x'),
+      senderAddress: SENDER_ADDRESS,
     });
     expect(retried.status).toBe(DepositStatus.CONFIRMING);
     expect(retried.txHash).toBe(lowerHash);
+    expect(retried.senderAccountId).toBe(SENDER_ADDRESS);
     expect(paymentsQueueTransport.getJobs()).toHaveLength(1);
     expect(paymentsQueueTransport.getJobs()[0]).toMatchObject({
       depositId: depositA.id,
       delayMs: undefined,
     });
+
+    // Retry with same txHash but different senderAddress is rejected
+    await expect(
+      paymentsService.submitBep20TxHash({
+        userId: userA.id,
+        depositId: depositA.id,
+        txHash: lowerHash,
+        senderAddress: OTHER_ADDRESS,
+      }),
+    ).rejects.toThrow(ConflictException);
 
     // Second user attempting the same txHash in uppercase/different casing is blocked (409 replay lock)
     const upperVariant = `0x${'ABCDEF01'.repeat(8)}`;
@@ -578,6 +605,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
         userId: userB.id,
         depositId: depositB.id,
         txHash: upperVariant,
+        senderAddress: OTHER_ADDRESS,
       });
     } catch (err) {
       caught = err;
@@ -599,6 +627,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
         userId: userB.id,
         depositId: depositB.id,
         txHash: `0x${'11223344'.repeat(8)}`,
+        senderAddress: OTHER_ADDRESS,
       }),
     ).rejects.toThrow(ForbiddenException);
 
@@ -609,6 +638,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
         userId: userB.id,
         depositId: depositB.id,
         txHash: `0x${'11223344'.repeat(8)}`,
+        senderAddress: OTHER_ADDRESS,
       }),
     ).rejects.toThrow(ServiceUnavailableException);
   });
@@ -631,6 +661,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       userId: user.id,
       depositId: deposit.id,
       txHash,
+      senderAddress: SENDER_ADDRESS,
     });
     paymentsQueueTransport.clear();
 
@@ -762,6 +793,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       userId: user.id,
       depositId: deposit.id,
       txHash,
+      senderAddress: SENDER_ADDRESS,
     });
     paymentsQueueTransport.clear();
 
@@ -854,6 +886,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
         userId: user.id,
         depositId: dep.id,
         txHash,
+        senderAddress: SENDER_ADDRESS,
       });
       return { id: dep.id, txHash };
     };
@@ -1057,6 +1090,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       userId: user.id,
       depositId: unminedDep.id,
       txHash: unminedHash,
+      senderAddress: SENDER_ADDRESS,
     });
 
     // Seed near cap (MAX_BEP20_UNMINED_POLLS - 2) -> next poll stays CONFIRMING, then hitting cap transitions to EXCEPTION (OTHER)
@@ -1126,6 +1160,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       userId: user.id,
       depositId: belowMinDep.id,
       txHash: belowMinHash,
+      senderAddress: SENDER_ADDRESS,
     });
     const recentTsSec = Math.floor(Date.now() / 1000) - 60;
     const minState: MockRpcReceiptState = {
@@ -1187,6 +1222,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       userId: user.id,
       depositId: pinnedDeposit.id,
       txHash,
+      senderAddress: SENDER_ADDRESS,
     });
 
     // Admin rotates settings.bep20ReceivingAddress AFTER deposit creation
@@ -1232,6 +1268,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       userId: user.id,
       depositId: badAddrDeposit.id,
       txHash: badAddrHash,
+      senderAddress: SENDER_ADDRESS,
     });
 
     await expect(paymentsService.verifyBep20Deposit(badAddrDeposit.id, now)).rejects.toThrow(
@@ -1240,6 +1277,171 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
     expect((await paymentsService.findById(badAddrDeposit.id)).status).toBe(
       DepositStatus.CONFIRMING,
     );
+  });
+
+  it('rejects hijack attempt with SENDER_MISMATCH before 15 confirmations, releases unique txHash lock so real owner can claim, accepts contract/relayer receipt.from match, and settles legacy CONFIRMING deposit without senderAccountId', async () => {
+    const { user: attacker } = await usersService.registerOrLoad({
+      telegramId: '600108',
+      username: 'bep20_attacker',
+    });
+    const { user: owner } = await usersService.registerOrLoad({
+      telegramId: '600109',
+      username: 'bep20_owner',
+    });
+
+    const now = new Date('2026-12-05T22:00:00Z');
+    const recentTsSec = Math.floor((now.getTime() - 60_000) / 1000);
+    const hijackHash = `0x${'deafbeef'.repeat(8)}`;
+
+    // 1. Attacker submits owner's txHash with wrong senderAddress while tx has only 3 confirmations
+    const attackerDep = await paymentsService.createDepositIntent({
+      userId: attacker.id,
+      method: DepositMethod.BEP20_USDT,
+      now,
+    });
+    await paymentsService.submitBep20TxHash({
+      userId: attacker.id,
+      depositId: attackerDep.id,
+      txHash: hijackHash,
+      senderAddress: OTHER_ADDRESS,
+    });
+
+    const hijackRpcState: MockRpcReceiptState = {
+      latestBlock: 8002, // 8002 - 8000 + 1 = 3 confirmations (< 15)
+      blockTimestampsSec: { 8000: recentTsSec },
+      receipt: {
+        transactionHash: hijackHash,
+        blockNumber: toHexBlock(8000),
+        status: '0x1',
+        from: SENDER_ADDRESS,
+        to: BSC_USDT_CONTRACT,
+        logs: [
+          encodeTransferLog({
+            contractAddress: BSC_USDT_CONTRACT,
+            from: SENDER_ADDRESS,
+            to: RECEIVING_ADDRESS,
+            rawValue: parseUnits('42.5', 18),
+          }),
+        ],
+      },
+    };
+    rpcByTxHash.set(hijackHash, hijackRpcState);
+
+    const mismatchRes = await paymentsService.verifyBep20Deposit(attackerDep.id, now);
+    expect(mismatchRes.outcome).toBe('EXCEPTION');
+    expect(mismatchRes.deposit?.status).toBe(DepositStatus.EXCEPTION);
+    expect(mismatchRes.deposit?.exceptionCode).toBe(DepositExceptionCode.SENDER_MISMATCH);
+    expect(mismatchRes.deposit?.txHash).toBeNull();
+    expect(mismatchRes.deposit?.creditedAmount).toBe('0.0000');
+    expect(mismatchRes.deposit?.senderAccountId).toBe(OTHER_ADDRESS);
+    expect((await usersService.findById(attacker.id)).walletBalance).toBe('0.0000');
+
+    const attackerDetail = await paymentsService.findById(attackerDep.id);
+    expect(attackerDetail.txHash).toBeNull();
+    expect(attackerDetail.providerMeta?.attemptedTxHash).toBe(hijackHash);
+    expect(attackerDetail.providerMeta?.submittedSenderAddress).toBe(OTHER_ADDRESS);
+    expect(attackerDetail.providerMeta?.actualSenderRedacted).toBe(`***${SENDER_ADDRESS.slice(-4)}`);
+
+    // 2. Real owner can immediately submit the released txHash with real SENDER_ADDRESS and get credited at 15 confs
+    const ownerDep = await paymentsService.createDepositIntent({
+      userId: owner.id,
+      method: DepositMethod.BEP20_USDT,
+      now,
+    });
+    const ownerSubmitted = await paymentsService.submitBep20TxHash({
+      userId: owner.id,
+      depositId: ownerDep.id,
+      txHash: hijackHash,
+      senderAddress: SENDER_ADDRESS,
+    });
+    expect(ownerSubmitted.status).toBe(DepositStatus.CONFIRMING);
+    expect(ownerSubmitted.txHash).toBe(hijackHash);
+
+    hijackRpcState.latestBlock = 8014; // 15 confirmations
+    const ownerVerified = await paymentsService.verifyBep20Deposit(ownerDep.id, now);
+    expect(ownerVerified.outcome).toBe('CREDITED');
+    expect(ownerVerified.deposit?.creditedAmount).toBe('42.5000');
+    expect((await usersService.findById(owner.id)).walletBalance).toBe('42.5000');
+
+    // 3. Relayer/contract wallet: Transfer.from !== receipt.from — submitting receipt.from succeeds
+    const relayerWallet = '0x4444444444444444444444444444444444444444';
+    const vaultContract = '0x5555555555555555555555555555555555555555';
+    const relayerHash = `0x${'cafe1234'.repeat(8)}`;
+    const relayerDep = await paymentsService.createDepositIntent({
+      userId: owner.id,
+      method: DepositMethod.BEP20_USDT,
+      now,
+    });
+    await paymentsService.submitBep20TxHash({
+      userId: owner.id,
+      depositId: relayerDep.id,
+      txHash: relayerHash,
+      senderAddress: relayerWallet,
+    });
+    rpcByTxHash.set(relayerHash, {
+      latestBlock: 8020,
+      blockTimestampsSec: { 8000: recentTsSec },
+      receipt: {
+        transactionHash: relayerHash,
+        blockNumber: toHexBlock(8000),
+        status: '0x1',
+        from: relayerWallet,
+        to: vaultContract,
+        logs: [
+          encodeTransferLog({
+            contractAddress: BSC_USDT_CONTRACT,
+            from: vaultContract,
+            to: RECEIVING_ADDRESS,
+            rawValue: parseUnits('10', 18),
+          }),
+        ],
+      },
+    });
+    const relayerRes = await paymentsService.verifyBep20Deposit(relayerDep.id, now);
+    expect(relayerRes.outcome).toBe('CREDITED');
+    expect(relayerRes.deposit?.creditedAmount).toBe('10.0000');
+
+    // 4. Legacy in-flight CONFIRMING deposit with senderAccountId: null settles cleanly at 15 confs
+    const legacyHash = `0x${'feed5678'.repeat(8)}`;
+    const legacyDep = await paymentsService.createDepositIntent({
+      userId: owner.id,
+      method: DepositMethod.BEP20_USDT,
+      now,
+    });
+    await depositModel.updateOne(
+      { _id: legacyDep.id },
+      {
+        $set: {
+          status: DepositStatus.CONFIRMING,
+          txHash: legacyHash,
+          senderAccountId: null,
+          confirmations: 0,
+        },
+      },
+    );
+    rpcByTxHash.set(legacyHash, {
+      latestBlock: 8020,
+      blockTimestampsSec: { 8000: recentTsSec },
+      receipt: {
+        transactionHash: legacyHash,
+        blockNumber: toHexBlock(8000),
+        status: '0x1',
+        from: SENDER_ADDRESS,
+        to: BSC_USDT_CONTRACT,
+        logs: [
+          encodeTransferLog({
+            contractAddress: BSC_USDT_CONTRACT,
+            from: SENDER_ADDRESS,
+            to: RECEIVING_ADDRESS,
+            rawValue: parseUnits('7.5', 18),
+          }),
+        ],
+      },
+    });
+    const legacyRes = await paymentsService.verifyBep20Deposit(legacyDep.id, now);
+    expect(legacyRes.outcome).toBe('CREDITED');
+    expect(legacyRes.deposit?.creditedAmount).toBe('7.5000');
+    expect(legacyRes.deposit?.senderAccountId).toBe(SENDER_ADDRESS);
   });
 
   it('compiles and boots WorkerModule cleanly with NotificationsWorker and PaymentsWorker', async () => {

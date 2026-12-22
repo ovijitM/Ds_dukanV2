@@ -815,13 +815,21 @@ export class PaymentsService {
       exceptionReason: reason,
       ...buildOptionalDepositSetFields(existing.providerMeta, params),
     };
+    if (params.releaseTxHash) {
+      delete setPayload.txHash;
+    }
+
+    const updateDoc: Record<string, unknown> = { $set: setPayload };
+    if (params.releaseTxHash) {
+      updateDoc.$unset = { txHash: '' };
+    }
 
     let updated: DepositDocument | null;
     try {
       updated = await this.depositModel
         .findOneAndUpdate(
           { _id: existing._id, status: { $ne: DepositStatus.VERIFIED_CREDITED } },
-          { $set: setPayload },
+          updateDoc,
           { new: true },
         )
         .exec();
@@ -1786,7 +1794,7 @@ export class PaymentsService {
   }
 
   /**
-   * Customer submission of a BEP-20 transaction hash against a PENDING deposit intent.
+   * Customer submission of a BEP-20 transaction hash + sender wallet address against a PENDING deposit intent.
    * Enforces UserStatus.ACTIVE, !maintenanceMode, deposit ownership, and global lowercased `txHash` replay lock,
    * transitions PENDING -> CONFIRMING, and enqueues asynchronous verification on `payments-bep20`.
    */
@@ -1794,6 +1802,7 @@ export class PaymentsService {
     userId: string;
     depositId: string;
     txHash: string;
+    senderAddress: string;
   }): Promise<DepositView> {
     if (!Types.ObjectId.isValid(params.userId)) {
       throw new BadRequestException('Invalid user id');
@@ -1802,6 +1811,7 @@ export class PaymentsService {
     const parsed = submitBep20TxHashSchema.safeParse({
       depositId: params.depositId,
       txHash: params.txHash,
+      senderAddress: params.senderAddress,
     });
     if (!parsed.success) {
       throw new BadRequestException({
@@ -1845,6 +1855,7 @@ export class PaymentsService {
     }
 
     const normalizedTxHash = parsed.data.txHash;
+    const normalizedSenderAddress = parsed.data.senderAddress;
     const existingClaim = await this.depositModel.findOne({ txHash: normalizedTxHash }).exec();
     if (existingClaim && existingClaim._id.toString() !== deposit._id.toString()) {
       throw new ConflictException({
@@ -1854,6 +1865,12 @@ export class PaymentsService {
     }
 
     if (deposit.txHash === normalizedTxHash) {
+      if (
+        deposit.senderAccountId &&
+        deposit.senderAccountId.trim().toLowerCase() !== normalizedSenderAddress
+      ) {
+        throw new ConflictException('Deposit already has a different sender wallet attached');
+      }
       if (deposit.status === DepositStatus.CONFIRMING) {
         await this.paymentsQueueTransport?.enqueueBep20Verification(deposit._id.toString());
         return this.toView(deposit, userInfo);
@@ -1886,12 +1903,17 @@ export class PaymentsService {
           {
             $set: {
               txHash: normalizedTxHash,
+              senderAccountId: normalizedSenderAddress,
               status: DepositStatus.CONFIRMING,
               network: deposit.network ?? 'BSC',
               tokenContract: deposit.tokenContract ?? BSC_USDT_CONTRACT,
               receivingAddress:
                 deposit.receivingAddress ?? (settings.bep20ReceivingAddress.trim() || null),
               confirmations: 0,
+              providerMeta: mergeProviderMeta(deposit.providerMeta, {
+                source: 'bep20_bsc',
+                submittedSenderAddress: normalizedSenderAddress,
+              }),
             },
           },
           { new: true },
@@ -1910,6 +1932,12 @@ export class PaymentsService {
     if (!updated) {
       const raced = await this.depositModel.findById(deposit._id).exec();
       if (raced && raced.txHash === normalizedTxHash) {
+        if (
+          raced.senderAccountId &&
+          raced.senderAccountId.trim().toLowerCase() !== normalizedSenderAddress
+        ) {
+          throw new ConflictException('Deposit already has a different sender wallet attached');
+        }
         if (raced.status === DepositStatus.CONFIRMING) {
           await this.paymentsQueueTransport?.enqueueBep20Verification(raced._id.toString());
           return this.toView(raced, userInfo);
@@ -2113,6 +2141,60 @@ export class PaymentsService {
       };
     }
 
+    const decoded = this.bscRpcClient.decodeUsdtTransfersTo(receipt, receivingAddress);
+    const hasPositiveUsdt = compareUsdt(decoded.usdtTotal, '0.0000') > 0;
+    const hasAnyTransferToUs = hasPositiveUsdt || decoded.nonUsdtContracts.length > 0;
+
+    const rawSubmittedSender =
+      typeof deposit.providerMeta?.submittedSenderAddress === 'string' &&
+      deposit.providerMeta.submittedSenderAddress.trim()
+        ? deposit.providerMeta.submittedSenderAddress.trim().toLowerCase()
+        : deposit.senderAccountId?.trim().toLowerCase() || null;
+    const submittedSender =
+      rawSubmittedSender && /^0x[a-f0-9]{40}$/.test(rawSubmittedSender) ? rawSubmittedSender : null;
+
+    const receiptFrom = receipt.from?.trim().toLowerCase() || null;
+    const decodedSender = decoded.senderAddress?.trim().toLowerCase() || null;
+    const allowedSenders = [decodedSender, receiptFrom].filter(
+      (addr): addr is string => Boolean(addr && /^0x[a-f0-9]{40}$/.test(addr)),
+    );
+
+    if (
+      submittedSender &&
+      hasAnyTransferToUs &&
+      allowedSenders.length > 0 &&
+      !allowedSenders.includes(submittedSender)
+    ) {
+      const actualSender = decodedSender ?? receiptFrom;
+      const excDeposit = await this.recordDepositException({
+        depositId: deposit._id.toString(),
+        exceptionCode: DepositExceptionCode.SENDER_MISMATCH,
+        exceptionReason: `Submitted sender wallet ${submittedSender} does not match on-chain sender for transaction ${txHash}`,
+        observedAmount: hasPositiveUsdt ? decoded.usdtTotal : null,
+        network: 'BSC',
+        receivingAddress,
+        senderAccountId: submittedSender,
+        blockNumber: receipt.blockNumber,
+        confirmations,
+        releaseTxHash: true,
+        providerMeta: {
+          source: 'bep20_bsc',
+          attemptedTxHash: txHash,
+          submittedSenderAddress: submittedSender,
+          actualSenderRedacted: actualSender ? `***${actualSender.slice(-4)}` : null,
+          blockNumber: receipt.blockNumber,
+          confirmations,
+        },
+        notifyCustomer: true,
+      });
+      return {
+        outcome: 'EXCEPTION',
+        deposit: excDeposit,
+        confirmations,
+        message: 'Sender wallet address does not match this BSC transaction',
+      };
+    }
+
     if (confirmations < minConfirmations) {
       const updated = await this.depositModel
         .findOneAndUpdate(
@@ -2161,9 +2243,7 @@ export class PaymentsService {
 
     const blockTimestampMs = await this.bscRpcClient.getBlockTimestampMs(receipt.blockNumber);
     const providerTimestamp = new Date(blockTimestampMs);
-    const decoded = this.bscRpcClient.decodeUsdtTransfersTo(receipt, receivingAddress);
-    const senderAccountId = decoded.senderAddress ?? receipt.from?.trim().toLowerCase() ?? null;
-    const hasPositiveUsdt = compareUsdt(decoded.usdtTotal, '0.0000') > 0;
+    const senderAccountId = submittedSender ?? decodedSender ?? receiptFrom ?? null;
 
     if (!hasPositiveUsdt) {
       if (decoded.nonUsdtContracts.length > 0) {
