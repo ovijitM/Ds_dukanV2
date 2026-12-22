@@ -133,6 +133,50 @@ function txTypeBadgeVariant(
   }
 }
 
+function txTypeLabel(type: WalletTxType): string {
+  switch (type) {
+    case WalletTxType.PURCHASE_DEBIT:
+      return 'Purchase';
+    case WalletTxType.REFUND_CREDIT:
+      return 'Refund';
+    case WalletTxType.DEPOSIT:
+      return 'Deposit';
+    case WalletTxType.REFERRAL_COMMISSION:
+      return 'Referral';
+    case WalletTxType.REFERRAL_CLAWBACK:
+      return 'Clawback';
+    case WalletTxType.ADMIN_CREDIT:
+      return 'Admin Credit';
+    case WalletTxType.ADMIN_DEBIT:
+      return 'Admin Debit';
+    default:
+      return type;
+  }
+}
+
+function formatCompactUsdt(raw: string): string {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return raw;
+  const fixed4 = num.toFixed(4);
+  return fixed4.endsWith('00') ? num.toFixed(2) : fixed4.replace(/0+$/, '');
+}
+
+function formatCompactTxTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+function formatShortTxCode(txCode: string): string {
+  const parts = txCode.split('-');
+  return parts.length >= 3 ? `#${parts[parts.length - 1]}` : txCode;
+}
+
 function extractLedgerOrderCode(note: string): string | null {
   const match = note.match(/\b((?:ORD|DEP)-[A-Z0-9]+(?:-[A-Z0-9]+)?)\b/i);
   return match?.[1] ?? null;
@@ -448,7 +492,7 @@ export function UserDetailDrawer({
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-border bg-[#0B1120]">
+            <div className="overflow-x-auto rounded-xl border border-border bg-[#0B1120]">
               {txQuery.isLoading ? (
                 <div className="p-4 text-xs text-muted">Loading wallet transactions...</div>
               ) : (txQuery.data?.items.length ?? 0) === 0 ? (
@@ -457,11 +501,11 @@ export function UserDetailDrawer({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Code / Time</TableHead>
+                      <TableHead>Entry</TableHead>
                       <TableHead>Type</TableHead>
                       <TableHead>Amount</TableHead>
                       <TableHead>Before → After</TableHead>
-                      <TableHead>Note</TableHead>
+                      <TableHead>Order ID</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -469,40 +513,62 @@ export function UserDetailDrawer({
                       const orderCode = extractLedgerOrderCode(tx.note);
                       const copyId = `ord:${tx.id}`;
                       const isCopied = copiedKey === copyId;
+                      const isDebit = tx.amount.startsWith('-');
+                      const signedAmount = isDebit
+                        ? `${formatCompactUsdt(tx.amount)} USDT`
+                        : `+${formatCompactUsdt(tx.amount)} USDT`;
                       return (
                         <TableRow key={tx.id}>
-                          <TableCell>
-                            <p className="whitespace-nowrap font-mono text-xs text-ink">
-                              {tx.txCode}
+                          <TableCell className="whitespace-nowrap">
+                            <p className="text-xs font-medium text-ink">
+                              {formatCompactTxTime(tx.createdAt)}
                             </p>
-                            <p className="whitespace-nowrap text-[11px] text-muted">
-                              {new Date(tx.createdAt).toLocaleString()}
+                            <p
+                              title={tx.txCode}
+                              className="font-mono text-[10px] text-muted"
+                            >
+                              {formatShortTxCode(tx.txCode)}
                             </p>
                           </TableCell>
-                          <TableCell>
-                            <Badge variant={txTypeBadgeVariant(tx.type)}>{tx.type}</Badge>
+                          <TableCell className="whitespace-nowrap">
+                            <Badge variant={txTypeBadgeVariant(tx.type)}>
+                              {txTypeLabel(tx.type)}
+                            </Badge>
                           </TableCell>
-                          <TableCell>
-                            <span className="whitespace-nowrap font-mono text-xs font-semibold tabular-nums text-ink">
-                              {tx.amount} USDT
+                          <TableCell className="whitespace-nowrap">
+                            <span
+                              title={`${tx.amount} USDT`}
+                              className={cn(
+                                'font-mono text-xs font-semibold tabular-nums',
+                                isDebit ? 'text-rose-400' : 'text-emerald-400',
+                              )}
+                            >
+                              {signedAmount}
                             </span>
                           </TableCell>
-                          <TableCell>
-                            <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-muted">
-                              {tx.balanceBefore} → {tx.balanceAfter}
+                          <TableCell className="whitespace-nowrap">
+                            <span
+                              title={`${tx.balanceBefore} → ${tx.balanceAfter} USDT`}
+                              className="font-mono text-[11px] tabular-nums text-muted"
+                            >
+                              {formatCompactUsdt(tx.balanceBefore)} →{' '}
+                              {formatCompactUsdt(tx.balanceAfter)}
                             </span>
                           </TableCell>
-                          <TableCell className="min-w-[260px] text-xs text-slate-300">
-                            {orderCode && (
-                              <div className="mb-1 flex items-center gap-1.5">
-                                <span className="select-all whitespace-nowrap rounded border border-border bg-surfaceElevated px-1.5 py-0.5 font-mono text-[11px] font-medium text-cyan-300">
+                          <TableCell className="whitespace-nowrap text-xs">
+                            {orderCode ? (
+                              <div
+                                title={tx.note}
+                                className="inline-flex items-center gap-1.5"
+                              >
+                                <span className="select-all rounded border border-border bg-surfaceElevated px-2 py-0.5 font-mono text-[11px] font-medium text-cyan-300">
                                   {orderCode}
                                 </span>
                                 <button
                                   type="button"
                                   aria-label={`Copy ${orderCode}`}
                                   onClick={() => void handleCopyCode(copyId, orderCode)}
-                                  className="inline-flex items-center gap-1 rounded border border-border/80 bg-surface px-1.5 py-0.5 text-[10px] text-muted transition-colors hover:border-cyan-500/50 hover:text-ink"
+                                  className="inline-flex h-6 items-center gap-1 rounded border border-border/80 bg-surface px-1.5 text-[10px] text-muted transition-colors hover:border-cyan-500/50 hover:text-ink"
                                 >
                                   {isCopied ? (
                                     <>
@@ -510,17 +576,18 @@ export function UserDetailDrawer({
                                       <span className="text-emerald-400">Copied</span>
                                     </>
                                   ) : (
-                                    <>
-                                      <Copy className="h-3 w-3" />
-                                      <span>Copy</span>
-                                    </>
+                                    <Copy className="h-3 w-3" />
                                   )}
                                 </button>
                               </div>
+                            ) : (
+                              <span
+                                title={tx.note}
+                                className="block max-w-[200px] truncate text-xs text-muted"
+                              >
+                                {tx.note || '—'}
+                              </span>
                             )}
-                            <p className="whitespace-normal break-words leading-relaxed text-slate-300">
-                              {tx.note}
-                            </p>
                           </TableCell>
                         </TableRow>
                       );
