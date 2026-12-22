@@ -11,18 +11,21 @@ export function formatInputFieldLabel(key: string): string {
   if (
     ['uid', 'player_id', 'game_uid', 'character_id', 'user_id', 'account_id'].includes(normalized)
   ) {
-    return 'GAME UID/ID';
+    return 'Game UID/ID';
   }
   if (['server_id', 'zone_id', 'server', 'zone'].includes(normalized)) {
-    return 'GAME SERVER ID';
+    return 'Game Server ID';
   }
   if (normalized === 'region') {
-    return 'REGION';
+    return 'Region';
   }
   if (['ign', 'in_game_name', 'player_name'].includes(normalized)) {
-    return 'IN-GAME NAME';
+    return 'In-Game Name';
   }
-  return key.replace(/[_-]+/g, ' ').trim().toUpperCase();
+  return key
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
 export function isQrLoginProduct(slug: string, name: string): boolean {
@@ -48,24 +51,21 @@ export function extractRegionFromProductName(productName: string): string | null
 }
 
 export function orderDisplayNumber(order: OrderDocument): string {
-  return order.globalOrderNumber ? `#${order.globalOrderNumber}` : `#${order.orderCode}`;
+  return order.orderCode;
 }
 
 export function statusBanner(order: OrderDocument): string {
-  if (order.status === OrderStatus.QUEUED_MANUAL) return 'NEW ORDER';
-  if (order.status === OrderStatus.COMPLETED) return 'ORDER COMPLETED';
-  if (order.status === OrderStatus.REJECTED_NO_REFUND) return 'ORDER REJECTED';
-  if (order.status === OrderStatus.PARTIALLY_REFUNDED) return 'ORDER PARTIALLY REFUNDED';
-  if (
-    order.status === OrderStatus.REFUNDED ||
-    order.status === OrderStatus.FAILED_PENDING_REFUND
-  ) {
-    return 'ORDER FAILED';
-  }
-  if (order.qrStatus === 'QR_SENT') return 'QR SENT — WAITING FOR SCAN';
-  if (order.qrStatus === 'SCAN_DONE') return 'QR SCANNED — COMPLETE TOP-UP';
-  if (order.qrStatus === 'QR_EXPIRED') return 'QR EXPIRED — SEND NEW QR';
-  return 'ORDER PROCESSING';
+  if (order.status === OrderStatus.QUEUED_MANUAL) return 'Order Queued';
+  if (order.status === OrderStatus.COMPLETED) return 'Order Completed';
+  if (order.status === OrderStatus.REJECTED_NO_REFUND) return 'Order Rejected';
+  if (order.status === OrderStatus.PARTIALLY_REFUNDED) return 'Order Partially Refunded';
+  if (order.status === OrderStatus.REFUNDED) return 'Order Refunded';
+  if (order.status === OrderStatus.FAILED_PENDING_REFUND) return 'Failed — Pending Refund Review';
+  if (order.qrStatus === 'QR_SENT') return 'QR Sent — Waiting for Scan';
+  if (order.qrStatus === 'SCAN_DONE') return 'QR Scanned — Complete Top-Up';
+  if (order.qrStatus === 'QR_EXPIRED') return 'QR Expired — Send New QR';
+  if (order.awaitingCustomerInfo) return 'Waiting for Customer Reply';
+  return 'Order Processing';
 }
 
 export function renderCredentialsHtml(orderCode: string, values: Record<string, string>): string {
@@ -82,30 +82,25 @@ export function renderOrderCardHtml(
   ctx: OrderCardContext,
   note?: string,
 ): string {
-  const productOrderNum = String(order.productDailyOrderNumber ?? 1).padStart(2, '0');
-  const totalOrderNum = orderDisplayNumber(order);
   const isTerminal =
     order.status === OrderStatus.COMPLETED ||
     order.status === OrderStatus.REFUNDED ||
     order.status === OrderStatus.PARTIALLY_REFUNDED ||
     order.status === OrderStatus.REJECTED_NO_REFUND;
-  const processingBy = order.claimedByActorLabel
-    ? `By ${order.claimedByActorLabel}`
+  const processedBy = order.claimedByActorLabel
+    ? order.claimedByActorLabel
     : order.claimedByOperatorTelegramId
-      ? `By ${order.claimedByOperatorTelegramId}`
+      ? order.claimedByOperatorTelegramId
       : isTerminal
-        ? 'By Admin'
+        ? 'Admin'
         : 'Waiting to claim';
 
   const lines: string[] = [
     `<b>${escapeHtml(ctx.groupName.toUpperCase())}</b>`,
-    `<b>${escapeHtml(statusBanner(order))}</b>`,
     DIVIDER,
-    `PRODUCT ORDER NUMBER : <code>${escapeHtml(productOrderNum)}</code>`,
-    `ALL TOTAL ORDER NUMBER : <code>${escapeHtml(totalOrderNum)}</code>`,
-    `ORDER FROM : <code>${escapeHtml(ctx.customerLabel)}</code>`,
-    `ORDER PROCESSING : <code>${escapeHtml(processingBy)}</code>`,
-    `PAYMENT : <code>AUTO PAID</code>`,
+    `Order ID : <code>${escapeHtml(order.orderCode)}</code>`,
+    `Order From : <code>${escapeHtml(ctx.customerLabel)}</code>`,
+    `Processed By : <code>${escapeHtml(processedBy)}</code>`,
     '',
   ];
 
@@ -113,30 +108,31 @@ export function renderOrderCardHtml(
   let hasRegionField = false;
   for (const [key, value] of plainEntries) {
     const label = formatInputFieldLabel(key);
-    if (label === 'REGION') hasRegionField = true;
+    if (label === 'Region') hasRegionField = true;
     lines.push(`${escapeHtml(label)} : <code>${escapeHtml(value)}</code>`);
   }
 
   const pkgLabel = order.quantity > 1 ? `${ctx.packageName} x${order.quantity}` : ctx.packageName;
-  lines.push(`PACKAGES : <code>${escapeHtml(pkgLabel)}</code>`);
+  lines.push(`Package : <code>${escapeHtml(pkgLabel)}</code>`);
 
   if (!hasRegionField && ctx.regionLabel) {
-    lines.push(`REGION : <code>${escapeHtml(ctx.regionLabel)}</code>`);
+    lines.push(`Region : <code>${escapeHtml(ctx.regionLabel)}</code>`);
   }
 
   const replies = (ctx.customerReplies ?? []).filter((r) => r.trim().length > 0);
   if (replies.length === 1) {
-    lines.push(`CUSTOMER REPLY : <code>${escapeHtml(replies[0]!)}</code>`);
+    lines.push(`Customer Reply : <code>${escapeHtml(replies[0]!)}</code>`);
   } else if (replies.length > 1) {
     replies.forEach((reply, idx) => {
-      lines.push(`CUSTOMER REPLY #${idx + 1} : <code>${escapeHtml(reply)}</code>`);
+      lines.push(`Customer Reply #${idx + 1} : <code>${escapeHtml(reply)}</code>`);
     });
   }
 
-  lines.push('', `<b>Game: ${escapeHtml(ctx.gameLabel)}</b>`, DIVIDER);
+  lines.push('', `<b>Status:</b> ${escapeHtml(statusBanner(order))}`);
 
-  if (note) {
-    lines.push(escapeHtml(note));
+  const trimmedNote = note?.trim();
+  if (trimmedNote && trimmedNote !== 'Waiting for customer reply.') {
+    lines.push(`<i>${escapeHtml(trimmedNote)}</i>`);
   }
   return lines.join('\n');
 }

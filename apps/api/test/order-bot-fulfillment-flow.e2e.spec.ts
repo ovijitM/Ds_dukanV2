@@ -367,22 +367,20 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
     const sentCard1 = groupCalls.filter((c) => c.method === 'sendMessage').at(-1);
     expect(sentCard1).toBeDefined();
     const card1Text = String(sentCard1!.payload.text);
-    expect(card1Text).toContain('NEW ORDER');
-    expect(card1Text).toContain('PRODUCT ORDER NUMBER : <code>01</code>');
-    expect(card1Text).toContain('ALL TOTAL ORDER NUMBER : <code>#1</code>');
-    expect(card1Text).toContain('ORDER FROM : <code>@dsdukan</code>');
-    expect(card1Text).toContain('ORDER PROCESSING : <code>Waiting to claim</code>');
-    expect(card1Text).toContain('PAYMENT : <code>AUTO PAID</code>');
-    expect(card1Text).toContain('GAME UID/ID : <code>5276623312</code>');
-    expect(card1Text).toContain('GAME SERVER ID : <code>2091</code>');
-    expect(card1Text).toContain('PACKAGES : <code>404 Diamonds</code>');
-    expect(card1Text).toContain('REGION : <code>MYANMAR</code>');
-    expect(card1Text).toContain('Game: MOBILE LEGENDS BANG BANG');
+    expect(card1Text).toContain(`Order ID : <code>${order1Res.order.orderCode}</code>`);
+    expect(card1Text).toContain('Order From : <code>@dsdukan</code>');
+    expect(card1Text).toContain('Processed By : <code>Waiting to claim</code>');
+    expect(card1Text).toContain('Game UID/ID : <code>5276623312</code>');
+    expect(card1Text).toContain('Game Server ID : <code>2091</code>');
+    expect(card1Text).toContain('Package : <code>404 Diamonds</code>');
+    expect(card1Text).toContain('Region : <code>MYANMAR</code>');
+    expect(card1Text).toContain('<b>Status:</b> Order Queued');
 
     await manualFulfillment.dispatchManualOrder(order2Res.order.id);
     const sentCard2 = groupCalls.filter((c) => c.method === 'sendMessage').at(-1);
-    expect(String(sentCard2!.payload.text)).toContain('PRODUCT ORDER NUMBER : <code>02</code>');
-    expect(String(sentCard2!.payload.text)).toContain('ALL TOTAL ORDER NUMBER : <code>#2</code>');
+    expect(String(sentCard2!.payload.text)).toContain(
+      `Order ID : <code>${order2Res.order.orderCode}</code>`,
+    );
 
     // Op1 claims Order 1
     const claim1 = await manualFulfillment.handleClaimCallback(
@@ -432,7 +430,8 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
       .filter((r) => r.metadata?.kind === 'ORDER_GROUP_CARD_UPDATE' && r.metadata?.orderId === order1Res.order.id)
       .at(-1);
     expect(cardUpdate1).toBeDefined();
-    expect(cardUpdate1!.html).toContain('ORDER PROCESSING : <code>By @ovijit</code>');
+    expect(cardUpdate1!.html).toContain('Processed By : <code>@ovijit</code>');
+    expect(cardUpdate1!.html).toContain('<b>Status:</b> Order Processing');
     const serializedMarkup = JSON.stringify(cardUpdate1!.extra?.reply_markup ?? {});
     expect(serializedMarkup).toContain('COMPLETED');
     expect(serializedMarkup).toContain('WRONG UID');
@@ -689,7 +688,7 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
     expect(reassignSync).toBeDefined();
     expect(reassignSync!.action).toBe('editMessageText');
     expect(reassignSync!.messageId).toBe(docA!.groupMessageId);
-    expect(reassignSync!.html).toContain('ORDER PROCESSING : <code>By worker2</code>');
+    expect(reassignSync!.html).toContain('Processed By : <code>worker2</code>');
 
     await ordersService.manualCompleteOrder(orderA.order.id, 'Delivered from Admin', 'Admin complete', syncActor);
     const completeSync = notificationTransport.records
@@ -697,7 +696,7 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
       .at(-1);
     expect(completeSync!.action).toBe('editMessageText');
     expect(completeSync!.messageId).toBe(docA!.groupMessageId);
-    expect(completeSync!.html).toContain('ORDER COMPLETED');
+    expect(completeSync!.html).toContain('<b>Status:</b> Order Completed');
     expect(completeSync!.html).toContain('Super Sync Admin');
     expect(JSON.stringify(completeSync!.extra?.reply_markup ?? {})).not.toContain('mord:');
 
@@ -724,7 +723,7 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
       .at(-1);
     expect(refundSync!.action).toBe('editMessageText');
     expect(refundSync!.messageId).toBe(docB!.groupMessageId);
-    expect(refundSync!.html).toContain('ORDER FAILED');
+    expect(refundSync!.html).toContain('<b>Status:</b> Order Refunded');
     expect(refundSync!.html).toContain('Refunded from Admin Panel');
     expect(JSON.stringify(refundSync!.extra?.reply_markup ?? {})).not.toContain('mord:');
   });

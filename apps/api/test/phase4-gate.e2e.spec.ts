@@ -865,7 +865,7 @@ describe('Phase 4 Verification Gate 4 (Multi-Order-Bots, AUTO_API, MANUAL_GROUP,
           r.metadata?.orderId === manualA.order.id,
       );
     expect(groupCardAfterReply).toBeDefined();
-    expect(groupCardAfterReply!.html).toContain('CUSTOMER REPLY : <code>654321</code>');
+    expect(groupCardAfterReply!.html).toContain('Customer Reply : <code>654321</code>');
 
     // Clicking ord:reply on an order no longer awaiting info rejects cleanly
     await sendCustomerCallback(CUSTOMER_TG, `ord:reply:${manualA.order.id}`);
