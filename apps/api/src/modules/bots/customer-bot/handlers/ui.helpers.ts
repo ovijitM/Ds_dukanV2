@@ -170,15 +170,16 @@ export function formatCatalogListLine(emojiTag: string, htmlBody: string): strin
 export function homeMenuKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
     .text('Discover Products', 'cat:root')
+    .row()
     .text('Search Games', 'cat:search')
-    .row()
     .text('My Orders', 'orders:1')
-    .text('Wallet', 'wallet:home')
     .row()
-    .text('Referral Program', 'ref:home')
+    .text('My Wallet', 'wallet:home')
     .text('Top Up Wallet', 'topup:home')
     .row()
-    .text('Player Name Check', 'nick:home')
+    .text('Player Check', 'nick:home')
+    .text('Referrals', 'ref:home')
+    .row()
     .text('Customer Support', 'support:home');
 }
 

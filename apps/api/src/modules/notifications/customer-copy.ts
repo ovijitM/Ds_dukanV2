@@ -51,14 +51,14 @@ export const CUSTOMER_COPY = {
     const name = params.firstName?.trim() ? escapeHtml(params.firstName.trim()) : 'there';
     const lines = [
       `<b>Welcome to DS Dukan Pro, ${name}</b>`,
-      DIVIDER,
+      '━━━━━━━━━━━━━━━━━━━━━━',
       `<b>Balance:</b> <code>${escapeHtml(params.balance)} USDT</code>`,
       `<b>Referral Code:</b> <code>${escapeHtml(params.referralCode)}</code>`,
     ];
     if (params.referredByApplied) {
       lines.push('Referral code linked to your account.');
     }
-    lines.push('', 'Select an option below:');
+    lines.push('', 'Browse instant top-ups, manage your wallet, or track orders below.');
     return lines.join('\n');
   },
 
