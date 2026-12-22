@@ -8,7 +8,7 @@ import {
   WalletTxType,
 } from '@dsdukan/shared';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, ShieldBan, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Check, Copy, ShieldBan, Wallet, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -58,9 +58,17 @@ export interface UserRefSummary {
   createdAt: string;
 }
 
+export interface UserOrderStatsView {
+  completedOrders: number;
+  totalOrders: number;
+  netRevenueUsdt: string;
+  netProfitUsdt: string;
+}
+
 export interface UserDetailView extends UserView {
   referrer: UserRefSummary | null;
   referredUsers: UserRefSummary[];
+  orderStats?: UserOrderStatsView;
 }
 
 export interface WalletTxView {
@@ -125,6 +133,11 @@ function txTypeBadgeVariant(
   }
 }
 
+function extractLedgerOrderCode(note: string): string | null {
+  const match = note.match(/\b((?:ORD|DEP)-[A-Z0-9]+-[A-Z0-9]+)\b/i);
+  return match?.[1] ?? null;
+}
+
 interface UserDetailDrawerProps {
   userId: string | null;
   escapeDisabled?: boolean;
@@ -146,6 +159,21 @@ export function UserDetailDrawer({
 }: UserDetailDrawerProps) {
   const [txTypeFilter, setTxTypeFilter] = useState<string>('');
   const [txPage, setTxPage] = useState(1);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopyCode = async (key: string, value: string) => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      }
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((current) => (current === key ? null : current));
+      }, 1500);
+    } catch {
+      // ignore clipboard denial
+    }
+  };
 
   useEffect(() => {
     setTxTypeFilter('');
@@ -199,7 +227,7 @@ export function UserDetailDrawer({
         aria-modal="true"
         aria-label="Customer profile and wallet ledger"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-3xl flex-col border-l border-border bg-surface shadow-2xl"
+        className="flex h-full w-full max-w-4xl flex-col border-l border-border bg-surface shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
@@ -264,7 +292,7 @@ export function UserDetailDrawer({
                 </div>
               )}
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
                   <p className="text-[11px] uppercase tracking-wider text-muted">Wallet Balance</p>
                   <p
@@ -275,6 +303,39 @@ export function UserDetailDrawer({
                   >
                     {user.walletBalance} USDT
                   </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
+                  <p className="text-[11px] uppercase tracking-wider text-muted">Net Profit</p>
+                  {(() => {
+                    const stats = user.orderStats;
+                    const profitStr = stats?.netProfitUsdt ?? '0.0000';
+                    const profitCmp = compareUsdt(profitStr, '0');
+                    const completed = stats?.completedOrders ?? 0;
+                    const spentStr = stats?.netRevenueUsdt ?? '0.0000';
+                    return (
+                      <>
+                        <p
+                          className={cn(
+                            'mt-1 font-mono text-lg font-semibold tabular-nums',
+                            profitCmp > 0
+                              ? 'text-emerald-400'
+                              : profitCmp < 0
+                                ? 'text-rose-400'
+                                : 'text-ink',
+                          )}
+                        >
+                          {profitStr} USDT
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
+                          Spent {spentStr} USDT
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {completed} completed {completed === 1 ? 'order' : 'orders'}
+                        </p>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
@@ -404,32 +465,66 @@ export function UserDetailDrawer({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {txQuery.data?.items.map((tx) => (
-                      <TableRow key={tx.id}>
-                        <TableCell>
-                          <p className="font-mono text-xs text-ink">{tx.txCode}</p>
-                          <p className="text-[11px] text-muted">
-                            {new Date(tx.createdAt).toLocaleString()}
-                          </p>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={txTypeBadgeVariant(tx.type)}>{tx.type}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <span className="font-mono text-xs font-semibold tabular-nums text-ink">
-                            {tx.amount} USDT
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <span className="font-mono text-[11px] tabular-nums text-muted">
-                            {tx.balanceBefore} → {tx.balanceAfter}
-                          </span>
-                        </TableCell>
-                        <TableCell className="max-w-[200px] truncate text-xs text-slate-300">
-                          {tx.note}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {txQuery.data?.items.map((tx) => {
+                      const orderCode = extractLedgerOrderCode(tx.note);
+                      const copyId = `ord:${tx.id}`;
+                      const isCopied = copiedKey === copyId;
+                      return (
+                        <TableRow key={tx.id}>
+                          <TableCell>
+                            <p className="whitespace-nowrap font-mono text-xs text-ink">
+                              {tx.txCode}
+                            </p>
+                            <p className="whitespace-nowrap text-[11px] text-muted">
+                              {new Date(tx.createdAt).toLocaleString()}
+                            </p>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={txTypeBadgeVariant(tx.type)}>{tx.type}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <span className="whitespace-nowrap font-mono text-xs font-semibold tabular-nums text-ink">
+                              {tx.amount} USDT
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-muted">
+                              {tx.balanceBefore} → {tx.balanceAfter}
+                            </span>
+                          </TableCell>
+                          <TableCell className="min-w-[260px] text-xs text-slate-300">
+                            {orderCode && (
+                              <div className="mb-1 flex items-center gap-1.5">
+                                <span className="select-all whitespace-nowrap rounded border border-border bg-surfaceElevated px-1.5 py-0.5 font-mono text-[11px] font-medium text-cyan-300">
+                                  {orderCode}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Copy ${orderCode}`}
+                                  onClick={() => void handleCopyCode(copyId, orderCode)}
+                                  className="inline-flex items-center gap-1 rounded border border-border/80 bg-surface px-1.5 py-0.5 text-[10px] text-muted transition-colors hover:border-cyan-500/50 hover:text-ink"
+                                >
+                                  {isCopied ? (
+                                    <>
+                                      <Check className="h-3 w-3 text-emerald-400" />
+                                      <span className="text-emerald-400">Copied</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="h-3 w-3" />
+                                      <span>Copy</span>
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            )}
+                            <p className="whitespace-normal break-words leading-relaxed text-slate-300">
+                              {tx.note}
+                            </p>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               )}

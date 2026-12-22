@@ -3,7 +3,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { getModelToken } from '@nestjs/mongoose';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PermissionsGuard } from '../src/common/auth/permissions.guard';
 import {
@@ -200,6 +200,7 @@ describe('Users Module, Immutable Referrals & CRM RBAC (e2e)', () => {
     expect(res.user.restrictionReason).toBeNull();
     expect(res.user.referralStats).toEqual({
       totalReferred: 0,
+      qualifiedReferred: 0,
       totalEarned: '0.0000',
     });
 
@@ -325,6 +326,70 @@ describe('Users Module, Immutable Referrals & CRM RBAC (e2e)', () => {
     });
     expect(finDetailRes.statusCode).toBe(200);
     expect(finDetailRes.json().referrer?.telegramId).toBe('1001');
+    expect(finDetailRes.json().orderStats).toEqual({
+      completedOrders: 0,
+      totalOrders: 0,
+      netRevenueUsdt: '0.0000',
+      netProfitUsdt: '0.0000',
+    });
+
+    // Seed completed + refunded orders for Bob and verify customer net profit aggregation
+    const ordersCol = userModel.db.collection('orders');
+    await ordersCol.insertMany([
+      {
+        orderCode: 'ORD-20261222-PROF01',
+        idempotencyKey: 'user-prof-1',
+        userId: new Types.ObjectId(bob!.id),
+        productId: new Types.ObjectId(),
+        packageId: new Types.ObjectId(),
+        quantity: 2,
+        refundedQuantity: 0,
+        unitPrice: toDecimal128('10.0000'),
+        unitCostPrice: toDecimal128('7.5000'),
+        totalAmount: toDecimal128('20.0000'),
+        refundedAmount: toDecimal128('0.0000'),
+        fulfillmentMode: 'MANUAL_GROUP',
+        status: 'COMPLETED',
+        referralCommissionPaid: true,
+        referralCommissionClawedBack: false,
+        referralCommissionAmount: toDecimal128('0.2500'),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+      {
+        orderCode: 'ORD-20261222-PROF02',
+        idempotencyKey: 'user-prof-2',
+        userId: new Types.ObjectId(bob!.id),
+        productId: new Types.ObjectId(),
+        packageId: new Types.ObjectId(),
+        quantity: 1,
+        refundedQuantity: 1,
+        unitPrice: toDecimal128('5.0000'),
+        unitCostPrice: toDecimal128('4.0000'),
+        totalAmount: toDecimal128('5.0000'),
+        refundedAmount: toDecimal128('5.0000'),
+        fulfillmentMode: 'MANUAL_GROUP',
+        status: 'REFUNDED',
+        referralCommissionPaid: false,
+        referralCommissionClawedBack: false,
+        referralCommissionAmount: toDecimal128('0.0000'),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]);
+    const profDetailRes = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/users/${bob!.id}`,
+      headers: { cookie: financeCookie },
+    });
+    expect(profDetailRes.statusCode).toBe(200);
+    // Net Revenue = 20.0000, Cost = 15.0000, Referral = 0.2500 -> Net Profit = 4.7500
+    expect(profDetailRes.json().orderStats).toEqual({
+      completedOrders: 1,
+      totalOrders: 2,
+      netRevenueUsdt: '20.0000',
+      netProfitUsdt: '4.7500',
+    });
 
     const finRestrictRes = await ctx.app.inject({
       method: 'PATCH',

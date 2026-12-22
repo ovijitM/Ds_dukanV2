@@ -310,4 +310,85 @@ describe('/users CRM & Balance Adjustment page', () => {
       ).not.toBeInTheDocument();
     });
   });
+
+  it('renders customer Net Profit card and full copyable order number in Wallet Ledger', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes(`/wallet/users/${USER_1_ID}/transactions`)) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: '507f1f77bcf86cd799439101',
+                txCode: 'TX-20261221-9E223109C7',
+                userId: USER_1_ID,
+                type: WalletTxType.PURCHASE_DEBIT,
+                amount: '-18.0000',
+                balanceBefore: '99.1200',
+                balanceAfter: '81.1200',
+                referenceType: WalletReferenceType.ORDER,
+                referenceId: '507f1f77bcf86cd799439201',
+                idempotencyKey: 'ord_pay:1',
+                performedByStaffId: null,
+                note: 'Order ORD-20261221-CED890AB (PUBG Mobile - 660 UC x2)',
+                createdAt: '2026-12-22T02:05:35.000Z',
+              },
+            ],
+            total: 1,
+            page: 1,
+            limit: 10,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes(`/users/${USER_1_ID}`)) {
+        return new Response(
+          JSON.stringify({
+            ...mockUsers[0],
+            referrer: null,
+            referredUsers: [],
+            orderStats: {
+              completedOrders: 4,
+              totalOrders: 5,
+              netRevenueUsdt: '42.5000',
+              netProfitUsdt: '6.8500',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/v1/users')) {
+        return new Response(
+          JSON.stringify({ items: mockUsers, total: mockUsers.length, page: 1, limit: 20 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderUsersPage(StaffRole.SUPER_ADMIN);
+
+    const detailsButtons = await screen.findAllByRole('button', { name: /Details/i });
+    fireEvent.click(detailsButtons[0]);
+
+    expect(await screen.findByText('6.8500 USDT')).toBeInTheDocument();
+    expect(screen.getByText(/Spent 42\.5000 USDT/i)).toBeInTheDocument();
+    expect(screen.getByText(/4 completed orders/i)).toBeInTheDocument();
+
+    // Full order number is rendered cleanly without truncation and can be copied
+    expect(await screen.findByText('ORD-20261221-CED890AB')).toBeInTheDocument();
+    const copyBtn = screen.getByRole('button', { name: 'Copy ORD-20261221-CED890AB' });
+    fireEvent.click(copyBtn);
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('ORD-20261221-CED890AB');
+    });
+    expect(screen.getByText('Copied')).toBeInTheDocument();
+  });
 });

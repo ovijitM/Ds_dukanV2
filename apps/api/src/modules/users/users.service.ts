@@ -1,5 +1,12 @@
 import { randomBytes } from 'node:crypto';
-import { UpdateUserStatusDto, UserStatus } from '@dsdukan/shared';
+import {
+  addUsdt,
+  multiplyUsdt,
+  OrderStatus,
+  subUsdt,
+  UpdateUserStatusDto,
+  UserStatus,
+} from '@dsdukan/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, FilterQuery, Model, Types } from 'mongoose';
@@ -48,9 +55,17 @@ export interface UserRefSummary {
   createdAt: Date;
 }
 
+export interface UserOrderStatsView {
+  completedOrders: number;
+  totalOrders: number;
+  netRevenueUsdt: string;
+  netProfitUsdt: string;
+}
+
 export interface UserDetailView extends UserView {
   referrer: UserRefSummary | null;
   referredUsers: UserRefSummary[];
+  orderStats: UserOrderStatsView;
 }
 
 export interface UsersPageResult {
@@ -343,7 +358,125 @@ export class UsersService {
     };
   }
 
-  /** Fetches a customer CRM detail view including referrer and direct referrals. */
+  private async computeCustomerOrderStats(userId: Types.ObjectId): Promise<UserOrderStatsView> {
+    const orders = await this.connection
+      .collection<{
+        status?: OrderStatus;
+        quantity?: number;
+        refundedQuantity?: number;
+        totalAmount?: unknown;
+        refundedAmount?: unknown;
+        unitCostPrice?: unknown;
+        packageId?: Types.ObjectId;
+        referralCommissionPaid?: boolean;
+        referralCommissionClawedBack?: boolean;
+        referralCommissionAmount?: unknown;
+      }>('orders')
+      .find(
+        { userId },
+        {
+          projection: {
+            status: 1,
+            quantity: 1,
+            refundedQuantity: 1,
+            totalAmount: 1,
+            refundedAmount: 1,
+            unitCostPrice: 1,
+            packageId: 1,
+            referralCommissionPaid: 1,
+            referralCommissionClawedBack: 1,
+            referralCommissionAmount: 1,
+          },
+        },
+      )
+      .toArray();
+
+    if (orders.length === 0) {
+      return {
+        completedOrders: 0,
+        totalOrders: 0,
+        netRevenueUsdt: '0.0000',
+        netProfitUsdt: '0.0000',
+      };
+    }
+
+    const missingCostPackageIds = Array.from(
+      new Set(
+        orders
+          .filter(
+            (o) =>
+              (o.status === OrderStatus.COMPLETED || o.status === OrderStatus.PARTIALLY_REFUNDED) &&
+              !o.unitCostPrice &&
+              o.packageId,
+          )
+          .map((o) => o.packageId!.toString()),
+      ),
+    ).map((id) => new Types.ObjectId(id));
+
+    const pkgCostMap = new Map<string, string>();
+    if (missingCostPackageIds.length > 0) {
+      const pkgs = await this.connection
+        .collection<{ _id: Types.ObjectId; costPrice?: unknown }>('packages')
+        .find({ _id: { $in: missingCostPackageIds } }, { projection: { costPrice: 1 } })
+        .toArray();
+      for (const pkg of pkgs) {
+        pkgCostMap.set(pkg._id.toString(), fromDecimal128(pkg.costPrice as never));
+      }
+    }
+
+    const revenueStatuses = new Set<OrderStatus>([
+      OrderStatus.COMPLETED,
+      OrderStatus.PARTIALLY_REFUNDED,
+      OrderStatus.REFUNDED,
+    ]);
+
+    let completedOrders = 0;
+    let netRevenueUsdt = '0.0000';
+    let netProfitUsdt = '0.0000';
+
+    for (const order of orders) {
+      const status = order.status;
+      if (status === OrderStatus.COMPLETED || status === OrderStatus.PARTIALLY_REFUNDED) {
+        completedOrders += 1;
+      }
+      if (!status || !revenueStatuses.has(status)) {
+        continue;
+      }
+
+      const totalStr = fromDecimal128(order.totalAmount as never);
+      const refundedStr = fromDecimal128(order.refundedAmount as never);
+      const netSaleStr = subUsdt(totalStr, refundedStr);
+      netRevenueUsdt = addUsdt(netRevenueUsdt, netSaleStr);
+
+      let orderCogsStr = '0.0000';
+      if (status === OrderStatus.COMPLETED || status === OrderStatus.PARTIALLY_REFUNDED) {
+        const netQty = Math.max(0, (order.quantity ?? 1) - (order.refundedQuantity ?? 0));
+        const unitCost = order.unitCostPrice
+          ? fromDecimal128(order.unitCostPrice as never)
+          : (order.packageId ? pkgCostMap.get(order.packageId.toString()) : undefined) ?? '0.0000';
+        orderCogsStr = multiplyUsdt(unitCost, netQty);
+      }
+
+      const orderRefStr =
+        order.referralCommissionPaid &&
+        !order.referralCommissionClawedBack &&
+        order.referralCommissionAmount
+          ? fromDecimal128(order.referralCommissionAmount as never)
+          : '0.0000';
+
+      const orderProfitStr = subUsdt(subUsdt(netSaleStr, orderCogsStr), orderRefStr);
+      netProfitUsdt = addUsdt(netProfitUsdt, orderProfitStr);
+    }
+
+    return {
+      completedOrders,
+      totalOrders: orders.length,
+      netRevenueUsdt,
+      netProfitUsdt,
+    };
+  }
+
+  /** Fetches a customer CRM detail view including referrer, direct referrals, and order profit stats. */
   async findById(id: string): Promise<UserDetailView> {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException('Invalid user id');
@@ -354,19 +487,21 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
-    const [referrerDoc, referredDocs] = await Promise.all([
+    const [referrerDoc, referredDocs, orderStats] = await Promise.all([
       doc.referredBy ? this.userModel.findById(doc.referredBy).exec() : Promise.resolve(null),
       this.userModel
         .find({ referredBy: doc._id })
         .sort({ createdAt: -1, _id: -1 })
         .limit(50)
         .exec(),
+      this.computeCustomerOrderStats(doc._id),
     ]);
 
     return {
       ...this.toView(doc),
       referrer: referrerDoc ? this.toRefSummary(referrerDoc) : null,
       referredUsers: referredDocs.map((d) => this.toRefSummary(d)),
+      orderStats,
     };
   }
 
