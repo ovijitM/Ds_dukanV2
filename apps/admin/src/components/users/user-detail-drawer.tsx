@@ -134,7 +134,7 @@ function txTypeBadgeVariant(
 }
 
 function extractLedgerOrderCode(note: string): string | null {
-  const match = note.match(/\b((?:ORD|DEP)-[A-Z0-9]+-[A-Z0-9]+)\b/i);
+  const match = note.match(/\b((?:ORD|DEP)-[A-Z0-9]+(?:-[A-Z0-9]+)?)\b/i);
   return match?.[1] ?? null;
 }
 

@@ -187,12 +187,8 @@ const REJECT_NO_REFUND_ROLES = new Set<StaffRole>([
 ]);
 
 function generateOrderCode(): string {
-  const now = new Date();
-  const y = now.getUTCFullYear();
-  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(now.getUTCDate()).padStart(2, '0');
   const suffix = randomBytes(4).toString('hex').toUpperCase();
-  return `ORD-${y}${m}${d}-${suffix}`;
+  return `ORD-${suffix}`;
 }
 
 function escapeRegex(value: string): string {
