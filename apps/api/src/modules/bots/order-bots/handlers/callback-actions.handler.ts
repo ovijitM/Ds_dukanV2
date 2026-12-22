@@ -60,15 +60,17 @@ export async function handleOrderCardCallback(
       if (!started.ok) {
         result = started;
       } else {
+        const threadId = ctx.callbackQuery?.message?.message_thread_id;
         const sentPrompt = await ctx.reply(
           `Send the QR code image now for order <b>${started.orderLabel ?? orderId}</b> (reply to this message with a photo):`,
           {
             parse_mode: 'HTML',
             reply_markup: { force_reply: true, selective: true },
+            ...(typeof threadId === 'number' ? { message_thread_id: threadId } : {}),
           },
         );
         if (typeof sentPrompt?.message_id === 'number') {
-          await manual.setQrUploadPromptMessageId(botId, staffTgId, sentPrompt.message_id);
+          await manual.setQrUploadPromptMessageId(botId, staffTgId, sentPrompt.message_id, ctx.chat?.id);
         }
         result = { ok: true, alert: 'Upload the QR screenshot in reply to the bot message.' };
       }
@@ -84,15 +86,17 @@ export async function handleOrderCardCallback(
         if (!started.ok) {
           result = started;
         } else {
+          const threadId = ctx.callbackQuery?.message?.message_thread_id;
           const sentPrompt = await ctx.reply(
             `Reply to this message with your custom question for order <b>${started.orderCode ?? orderId}</b>:`,
             {
               parse_mode: 'HTML',
               reply_markup: { force_reply: true, selective: true },
+              ...(typeof threadId === 'number' ? { message_thread_id: threadId } : {}),
             },
           );
           if (typeof sentPrompt?.message_id === 'number') {
-            await manual.setCustomPromptMessageId(botId, staffTgId, sentPrompt.message_id);
+            await manual.setCustomPromptMessageId(botId, staffTgId, sentPrompt.message_id, ctx.chat?.id);
           }
           result = { ok: true, alert: 'Type your custom prompt in reply to the bot message.' };
         }
@@ -158,15 +162,17 @@ export async function handleOrderCardCallback(
       if (!started.ok) {
         result = started;
       } else {
+        const threadId = ctx.callbackQuery?.message?.message_thread_id;
         const sentPrompt = await ctx.reply(
           `Reply to this message with the failure reason for order <b>${started.orderLabel ?? orderId}</b>:`,
           {
             parse_mode: 'HTML',
             reply_markup: { force_reply: true, selective: true },
+            ...(typeof threadId === 'number' ? { message_thread_id: threadId } : {}),
           },
         );
         if (typeof sentPrompt?.message_id === 'number') {
-          await manual.setFailReasonPromptMessageId(botId, staffTgId, sentPrompt.message_id);
+          await manual.setFailReasonPromptMessageId(botId, staffTgId, sentPrompt.message_id, ctx.chat?.id);
         }
         result = { ok: true, alert: 'Type the failure reason in reply to the bot message.' };
       }

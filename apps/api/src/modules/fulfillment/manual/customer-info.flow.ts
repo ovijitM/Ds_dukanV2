@@ -153,11 +153,17 @@ export class CustomerInfoFulfillmentFlow {
     botId: string,
     staffTgId: string,
     promptMessageId: number,
+    promptChatId?: string | number | null,
   ): Promise<void> {
     const key = customPromptRedisKey(botId, staffTgId);
     const parsed = parsePendingPrompt(await this.deps.redis.get(key));
     if (!parsed) return;
-    await this.deps.redis.set(key, JSON.stringify({ ...parsed, promptMessageId }), 'EX', 600);
+    await this.deps.redis.set(
+      key,
+      JSON.stringify({ ...parsed, promptMessageId, promptChatId: promptChatId ?? parsed.promptChatId ?? null }),
+      'EX',
+      600,
+    );
   }
 
   async handleCustomPromptText(

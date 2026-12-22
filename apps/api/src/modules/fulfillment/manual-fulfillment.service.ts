@@ -260,8 +260,13 @@ export class ManualFulfillmentService {
     return this.infoFlow.beginCustomInfoPrompt(botId, staffTgId, orderId, promptMessageId);
   }
 
-  setCustomPromptMessageId(botId: string, staffTgId: string, promptMessageId: number): Promise<void> {
-    return this.infoFlow.setCustomPromptMessageId(botId, staffTgId, promptMessageId);
+  setCustomPromptMessageId(
+    botId: string,
+    staffTgId: string,
+    promptMessageId: number,
+    promptChatId?: string | number | null,
+  ): Promise<void> {
+    return this.infoFlow.setCustomPromptMessageId(botId, staffTgId, promptMessageId, promptChatId);
   }
 
   handleCustomPromptText(
@@ -299,8 +304,9 @@ export class ManualFulfillmentService {
     botId: string,
     staffTgId: string,
     promptMessageId: number,
+    promptChatId?: string | number | null,
   ): Promise<void> {
-    return this.qrFlow.setQrUploadPromptMessageId(botId, staffTgId, promptMessageId);
+    return this.qrFlow.setQrUploadPromptMessageId(botId, staffTgId, promptMessageId, promptChatId);
   }
 
   getPendingQrUploadOrderId(botId: string, staffTgId: string): Promise<string | null> {
@@ -362,11 +368,17 @@ export class ManualFulfillmentService {
     botId: string,
     staffTgId: string,
     promptMessageId: number,
+    promptChatId?: string | number | null,
   ): Promise<void> {
     const key = failReasonRedisKey(botId, staffTgId);
     const parsed = parsePendingPrompt(await this.redis.get(key));
     if (!parsed) return;
-    await this.redis.set(key, JSON.stringify({ ...parsed, promptMessageId }), 'EX', 600);
+    await this.redis.set(
+      key,
+      JSON.stringify({ ...parsed, promptMessageId, promptChatId: promptChatId ?? parsed.promptChatId ?? null }),
+      'EX',
+      600,
+    );
   }
 
   async handleFailReasonText(
@@ -418,6 +430,7 @@ export class ManualFulfillmentService {
     if (!actor || !WHITELISTED_ROLES.has(actor.role)) {
       return { ok: false, alert: 'This Telegram account is not authorized.' };
     }
+    await this.clearPendingStaffInputKeys(botId, staffTgId);
     const order = await this.orderModel.findOne({ _id: orderId, assignedOrderBotId: botId }).exec();
     if (!order) return { ok: false, alert: 'Order not found for this Order Bot.' };
     await this.refreshGroupCard(order);
@@ -704,11 +717,24 @@ export class ManualFulfillmentService {
   }
 
   private async clearPendingStaffInputKeys(botId: string, staffTgId: string): Promise<void> {
-    await this.redis.del(
+    const keys = [
       customPromptRedisKey(botId, staffTgId),
       failReasonRedisKey(botId, staffTgId),
       qrUploadRedisKey(botId, staffTgId),
-    );
+    ];
+    const existingRaw = await Promise.all(keys.map((key) => this.redis.get(key)));
+    await this.redis.del(...keys);
+
+    const runtime = this.registry.getRuntimeBot(botId);
+    if (!runtime) return;
+    for (const raw of existingRaw) {
+      const parsed = parsePendingPrompt(raw);
+      if (parsed?.promptChatId !== undefined && parsed.promptChatId !== null && typeof parsed.promptMessageId === 'number') {
+        await runtime.bot.api
+          .deleteMessage(parsed.promptChatId, parsed.promptMessageId)
+          .catch(() => undefined);
+      }
+    }
   }
 
   private toActor(staff: PublicStaff): AuditActorMeta {

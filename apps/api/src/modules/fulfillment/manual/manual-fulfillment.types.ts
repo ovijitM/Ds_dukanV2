@@ -35,6 +35,7 @@ export interface OrderCardContext {
 export interface PendingStaffPrompt {
   orderId: string;
   promptMessageId: number | null;
+  promptChatId?: string | number | null;
 }
 
 export function customPromptRedisKey(botId: string, staffTgId: string): string {
@@ -52,16 +53,24 @@ export function qrUploadRedisKey(botId: string, staffTgId: string): string {
 export function parsePendingPrompt(raw: string | null): PendingStaffPrompt | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as { orderId?: unknown; promptMessageId?: unknown };
+    const parsed = JSON.parse(raw) as {
+      orderId?: unknown;
+      promptMessageId?: unknown;
+      promptChatId?: unknown;
+    };
     if (typeof parsed.orderId === 'string' && parsed.orderId.trim()) {
       return {
         orderId: parsed.orderId.trim(),
         promptMessageId:
           typeof parsed.promptMessageId === 'number' ? parsed.promptMessageId : null,
+        promptChatId:
+          typeof parsed.promptChatId === 'number' || typeof parsed.promptChatId === 'string'
+            ? parsed.promptChatId
+            : null,
       };
     }
   } catch {
-    return { orderId: raw.trim(), promptMessageId: null };
+    return { orderId: raw.trim(), promptMessageId: null, promptChatId: null };
   }
   return null;
 }
