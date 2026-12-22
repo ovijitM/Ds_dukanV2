@@ -681,6 +681,7 @@ describe('Phase 3 Verification Gate 3 (Read-Only Crypto Gateways + Bot Top-Up + 
     ).find((c) => c.startsWith('topup:bep20:submit:'))!;
     const depDId = bepSubmitCb.split(':')[3]!;
     await sendWebhook(makeCallbackUpdate(customerDTgId, bepSubmitCb, 'Diana'));
+    await sendWebhook(makeTextUpdate(customerDTgId, senderWalletD, 'Diana'));
     await sendWebhook(makeTextUpdate(customerDTgId, bepHashMixed, 'Diana'));
 
     queueTransport.clear();
@@ -718,6 +719,7 @@ describe('Phase 3 Verification Gate 3 (Read-Only Crypto Gateways + Bot Top-Up + 
         userId: userA.id,
         depositId: depAReplay.id,
         txHash: bepHashMixed.toUpperCase().replace('0X', '0x'),
+        senderAddress: senderWalletD,
       }),
     ).rejects.toThrow();
 
@@ -784,6 +786,7 @@ describe('Phase 3 Verification Gate 3 (Read-Only Crypto Gateways + Bot Top-Up + 
       userId: userD.id,
       depositId: nonUsdtIntent.id,
       txHash: busdHash,
+      senderAddress: senderWalletD,
     });
     const nonUsdtVerify = await paymentsService.verifyBep20Deposit(nonUsdtIntent.id);
     expect(nonUsdtVerify.outcome).toBe('EXCEPTION');

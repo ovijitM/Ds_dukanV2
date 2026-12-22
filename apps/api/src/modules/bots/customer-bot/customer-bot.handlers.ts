@@ -262,6 +262,7 @@ export function registerCustomerBotHandlers(
         ctx.session.step === 'TOPUP_BINANCE_SENDER_ID' ||
         ctx.session.step === 'TOPUP_BYBIT_SENDER_UID' ||
         ctx.session.step === 'TOPUP_BYBIT_TX_ID' ||
+        ctx.session.step === 'TOPUP_BEP20_SENDER_ADDRESS' ||
         ctx.session.step === 'TOPUP_BEP20_TX_HASH')
     ) {
       await handleTopupTextInput(ctx, deps, user, ctx.message.text);

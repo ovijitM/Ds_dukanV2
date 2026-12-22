@@ -2,6 +2,7 @@ import {
   BSC_MIN_CONFIRMATIONS,
   DepositMethod,
   DepositStatus,
+  evmAddressSchema,
   txHashSchema,
   verifyBinanceFallbackSchema,
   verifyBybitDepositSchema,
@@ -613,6 +614,46 @@ export async function handleTopupTextInput(
     return;
   }
 
+  if (step === 'TOPUP_BEP20_SENDER_ADDRESS') {
+    const parsedAddress = evmAddressSchema.safeParse(rawText);
+    if (!parsedAddress.success) {
+      await renderScreen(
+        ctx,
+        [
+          '⚠️ <b>Invalid BSC wallet address.</b>',
+          '',
+          'Must be a valid <code>0x</code>-prefixed 40-hex BSC wallet address (42 characters total).',
+          'Please enter your <b>Sender BSC Wallet Address</b> again:',
+        ].join('\n'),
+        topupCancelKeyboard(),
+        { forceNewMessage: true },
+      );
+      return;
+    }
+
+    const updatedDraft: PendingDepositDraft = {
+      ...draft,
+      senderAccountId: parsedAddress.data,
+    };
+    setSessionState(ctx, {
+      step: 'TOPUP_BEP20_TX_HASH',
+      pendingDeposit: updatedDraft,
+    });
+    await renderScreen(
+      ctx,
+      [
+        '⛓ <b>BEP-20 Verification (2/2)</b>',
+        '',
+        `👛 <b>Sender Wallet:</b> <code>${escapeHtml(parsedAddress.data)}</code>`,
+        '',
+        'Now please enter your BSC (BEP-20) <b>TxHash</b> (<code>0x...</code>):',
+      ].join('\n'),
+      topupCancelKeyboard(),
+      { forceNewMessage: true },
+    );
+    return;
+  }
+
   if (step === 'TOPUP_BEP20_TX_HASH') {
     const parsedHash = txHashSchema.safeParse(rawText);
     if (!parsedHash.success) {
@@ -631,10 +672,12 @@ export async function handleTopupTextInput(
     }
 
     try {
+      const senderAddress = draft.senderAccountId ?? '';
       const deposit = await deps.paymentsService.submitBep20TxHash({
         userId: user.id,
         depositId: draft.depositId,
         txHash: parsedHash.data,
+        senderAddress,
       });
       resetSession(ctx);
 
@@ -646,6 +689,7 @@ export async function handleTopupTextInput(
               '',
               `🔖 <b>Deposit:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
               `💵 <b>Credited:</b> <code>+${escapeHtml(deposit.creditedAmount)} USDT</code>`,
+              `👛 <b>Sender Wallet:</b> <code>${escapeHtml(deposit.senderAccountId ?? senderAddress)}</code>`,
               `🔗 <b>TxHash:</b> <code>${escapeHtml(deposit.txHash ?? parsedHash.data)}</code>`,
             ].join('\n')
           : [
@@ -653,6 +697,7 @@ export async function handleTopupTextInput(
               '',
               `🔖 <b>Deposit:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
               `📌 <b>Status:</b> <b>${escapeHtml(deposit.status)}</b>`,
+              `👛 <b>Sender Wallet:</b> <code>${escapeHtml(deposit.senderAccountId ?? senderAddress)}</code>`,
               `🔗 <b>TxHash:</b> <code>${escapeHtml(deposit.txHash ?? parsedHash.data)}</code>`,
               `🛡 <b>Confirmations:</b> ${confs}/${BSC_MIN_CONFIRMATIONS}`,
               '',
@@ -824,7 +869,7 @@ export function registerTopupCallbacks(
     }
     const depositId = ctx.match[1]!;
     setSessionState(ctx, {
-      step: 'TOPUP_BEP20_TX_HASH',
+      step: 'TOPUP_BEP20_SENDER_ADDRESS',
       pendingDeposit: {
         depositId,
         method: DepositMethod.BEP20_USDT,
@@ -833,9 +878,9 @@ export function registerTopupCallbacks(
     await renderScreen(
       ctx,
       [
-        '⛓ <b>BEP-20 Transaction Hash</b>',
+        '⛓ <b>BEP-20 Verification (1/2)</b>',
         '',
-        'Please enter your BSC (BEP-20) transaction hash (<code>0x...</code>):',
+        'Please enter your <b>Sender BSC Wallet Address</b> (<code>0x...</code>):',
       ].join('\n'),
       topupCancelKeyboard(),
     );

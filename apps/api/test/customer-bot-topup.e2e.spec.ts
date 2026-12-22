@@ -514,7 +514,26 @@ describe('CustomerBot Top-Up Wallet & Deposit History FSM (e2e)', () => {
 
     await sendWebhook(makeCallbackUpdate(userATgId, submitCb!));
 
-    // Invalid txHash re-prompts inline without clearing session
+    // Step 1/2: invalid sender wallet address re-prompts inline without clearing session
+    await sendWebhook(makeTextUpdate(userATgId, 'not-a-wallet'));
+    const invalidWalletCall = getLastMessageCall()!;
+    expect(String(invalidWalletCall.payload.text)).toContain('0x');
+    expect(
+      flattenCallbackData(invalidWalletCall.payload.reply_markup as InlineKeyboardMarkup),
+    ).toContain('topup:cancel');
+    const sessAfterInvalidWallet = JSON.parse((await redis.get(`tg:sess:customer:${userATgId}`))!);
+    expect(sessAfterInvalidWallet.step).toBe('TOPUP_BEP20_SENDER_ADDRESS');
+    expect(sessAfterInvalidWallet.pendingDeposit?.depositId).toBe(depositId);
+
+    // Valid mixed-case sender wallet advances to Step 2/2 (TOPUP_BEP20_TX_HASH)
+    const senderWalletMixed = `0x${'Aa'.repeat(20)}`;
+    const senderWalletLower = `0x${'aa'.repeat(20)}`;
+    await sendWebhook(makeTextUpdate(userATgId, senderWalletMixed));
+    const sessAfterValidWallet = JSON.parse((await redis.get(`tg:sess:customer:${userATgId}`))!);
+    expect(sessAfterValidWallet.step).toBe('TOPUP_BEP20_TX_HASH');
+    expect(sessAfterValidWallet.pendingDeposit?.senderAccountId).toBe(senderWalletLower);
+
+    // Step 2/2: invalid txHash re-prompts inline without clearing session
     await sendWebhook(makeTextUpdate(userATgId, 'not-a-valid-hash'));
     const invalidCall = getLastMessageCall()!;
     expect(String(invalidCall.payload.text)).toContain('0x');
@@ -525,16 +544,18 @@ describe('CustomerBot Top-Up Wallet & Deposit History FSM (e2e)', () => {
     expect(sessAfterInvalid.step).toBe('TOPUP_BEP20_TX_HASH');
     expect(sessAfterInvalid.pendingDeposit?.depositId).toBe(depositId);
 
-    // Valid txHash transitions deposit to CONFIRMING
+    // Valid txHash transitions deposit to CONFIRMING with both txHash and senderAccountId persisted
     const validHash = `0x${'ab'.repeat(32)}`;
     await sendWebhook(makeTextUpdate(userATgId, validHash));
     const confirmingText = String(getLastMessageCall()!.payload.text);
     expect(confirmingText).toContain(DepositStatus.CONFIRMING);
     expect(confirmingText).toContain(String(BSC_MIN_CONFIRMATIONS));
+    expect(confirmingText).toContain(senderWalletLower);
 
     const confirmingDep = await depositModel.findById(depositId).exec();
     expect(confirmingDep!.status).toBe(DepositStatus.CONFIRMING);
     expect(confirmingDep!.txHash).toBe(validHash);
+    expect(confirmingDep!.senderAccountId).toBe(senderWalletLower);
 
     // Second BEP-20 deposit submitting duplicate hash receives already-claimed notice
     await sendWebhook(makeCallbackUpdate(userATgId, 'topup:method:BEP20_USDT'));
@@ -542,6 +563,7 @@ describe('CustomerBot Top-Up Wallet & Deposit History FSM (e2e)', () => {
       getLastMessageCall()!.payload.reply_markup as InlineKeyboardMarkup,
     ).find((c) => c.startsWith('topup:bep20:submit:'))!;
     await sendWebhook(makeCallbackUpdate(userATgId, secondSubmitCb));
+    await sendWebhook(makeTextUpdate(userATgId, senderWalletLower));
     await sendWebhook(makeTextUpdate(userATgId, validHash));
     const dupText = String(getLastMessageCall()!.payload.text);
     expect(dupText.toLowerCase()).toContain('already been claimed');
@@ -698,10 +720,12 @@ describe('CustomerBot Top-Up Wallet & Deposit History FSM (e2e)', () => {
     await sendWebhook(makeCallbackUpdate(userBTgId, 'topup:method:BINANCE_PAY_RO'));
     expect(String(getLastMessageCall()!.payload.text)).toContain('Fraud ban');
 
-    // 3. Restore ACTIVE, enter BEP-20 TxHash FSM, then enable maintenanceMode === true -> mid-FSM and callback actions blocked cleanly
+    // 3. Restore ACTIVE, enter BEP-20 Sender -> TxHash FSM, then enable maintenanceMode === true -> mid-FSM and callback actions blocked cleanly
     await usersService.updateStatus(userB.id, { status: UserStatus.ACTIVE }, staffActor);
     await sendWebhook(makeCallbackUpdate(userBTgId, `topup:bep20:submit:${activeDep.id}`));
-    expect(String(getLastMessageCall()!.payload.text)).toContain('Hash');
+    expect(String(getLastMessageCall()!.payload.text)).toContain('Sender');
+    await sendWebhook(makeTextUpdate(userBTgId, `0x${'bb'.repeat(20)}`));
+    expect(String(getLastMessageCall()!.payload.text)).toContain('TxHash');
 
     await settingsService.updateSettings(
       { maintenanceMode: true, maintenanceMessage: 'Gateway maintenance in progress' },
