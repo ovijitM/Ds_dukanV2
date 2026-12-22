@@ -1,21 +1,83 @@
-import { GAME_TOPUP_GROUP_RULES } from './game-topup-groups';
+import { eightBallPoolGroup } from './8-ball-pool';
+import { arenaBreakoutGroup } from './arena-breakout';
+import { arenaBreakoutInfiniteGroup } from './arena-breakout-infinite';
+import { callOfDutyLoginGroup } from './call-of-duty-login';
+import { deltaForceGroup } from './delta-force';
+import { efootballTopUpGroup } from './efootball-top-up';
+import { freeFireTopUpGroup } from './free-fire-top-up';
+import { genshinImpactGroup } from './genshin-impact';
 import { GroupFulfillmentFlow, GroupRoutingRule, normalizeGroupTitle } from './group-profile.types';
-import { LOGIN_TOPUP_GROUP_RULES } from './login-topup-groups';
-import { PUBG_GROUP_RULES } from './pubg-groups';
+import { honorOfKingsGroup } from './honor-of-kings';
+import { magicChessGoGoGroup } from './magic-chess-go-go';
+import { mobileLegendsGroup } from './mobile-legends';
+import { pubgCnWebGroup } from './pubg-cn-web';
+import { pubgMobileLoginQrGroup } from './pubg-mobile-login-qr';
+import { pubgSubscriptionGroup } from './pubg-subscription';
+import { pubgViaCardGroup } from './pubg-via-card';
+import { pubgWowTokenGroup } from './pubg-wow-token';
+import { supercellLoginTopUpGroup } from './supercell-login-top-up';
+import { telegramItemsGroup } from './telegram-items';
+import { tiktokCoinLoginGroup } from './tiktok-coin-login';
+import { whiteoutSurvivalGroup } from './whiteout-survival';
+import { yallaLudoLoginGroup } from './yalla-ludo-login';
 
 export type { GroupFulfillmentFlow, GroupRoutingRule };
-export { GAME_TOPUP_GROUP_RULES, LOGIN_TOPUP_GROUP_RULES, PUBG_GROUP_RULES, normalizeGroupTitle };
+export {
+  arenaBreakoutGroup,
+  arenaBreakoutInfiniteGroup,
+  callOfDutyLoginGroup,
+  deltaForceGroup,
+  efootballTopUpGroup,
+  eightBallPoolGroup,
+  freeFireTopUpGroup,
+  genshinImpactGroup,
+  honorOfKingsGroup,
+  magicChessGoGoGroup,
+  mobileLegendsGroup,
+  normalizeGroupTitle,
+  pubgCnWebGroup,
+  pubgMobileLoginQrGroup,
+  pubgSubscriptionGroup,
+  pubgViaCardGroup,
+  pubgWowTokenGroup,
+  supercellLoginTopUpGroup,
+  telegramItemsGroup,
+  tiktokCoinLoginGroup,
+  whiteoutSurvivalGroup,
+  yallaLudoLoginGroup,
+};
 
 /**
- * Combined registry of all 21 default manual fulfillment groups organized by product family:
- * - `pubg-groups.ts` (4 PUBG Mobile per-variant groups)
- * - `game-topup-groups.ts` (11 UID/Server Game Top-Up groups)
- * - `login-topup-groups.ts` (6 Login / QR / Supercell groups)
+ * Registry of all 21 individual manual group bot folders.
+ * Each group bot has its own dedicated folder under `order-bots/groups/<group-slug>/`.
  */
 export const DEFAULT_GROUP_ROUTING_RULES: readonly GroupRoutingRule[] = [
-  ...PUBG_GROUP_RULES,
-  ...GAME_TOPUP_GROUP_RULES,
-  ...LOGIN_TOPUP_GROUP_RULES,
+  // PUBG Mobile per-variant groups
+  pubgCnWebGroup,
+  pubgViaCardGroup,
+  pubgSubscriptionGroup,
+  pubgWowTokenGroup,
+
+  // Game Top-Up groups
+  freeFireTopUpGroup,
+  mobileLegendsGroup,
+  deltaForceGroup,
+  arenaBreakoutGroup,
+  arenaBreakoutInfiniteGroup,
+  honorOfKingsGroup,
+  telegramItemsGroup,
+  eightBallPoolGroup,
+  genshinImpactGroup,
+  magicChessGoGoGroup,
+  whiteoutSurvivalGroup,
+
+  // Supercell & Login Top-Up groups
+  supercellLoginTopUpGroup,
+  pubgMobileLoginQrGroup,
+  efootballTopUpGroup,
+  yallaLudoLoginGroup,
+  callOfDutyLoginGroup,
+  tiktokCoinLoginGroup,
 ];
 
 const RULE_BY_ALIAS = new Map<string, GroupRoutingRule>();

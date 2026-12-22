@@ -15,6 +15,7 @@ import { fromDecimal128 } from '../../common/db/decimal128.util';
 import { REDIS_CLIENT } from '../../common/redis/redis.module';
 import { AuditActorMeta, AuditService } from '../audit/audit.service';
 import { FulfillmentGroupsService } from '../bots/order-bots/fulfillment-groups.service';
+import { getGroupRoutingRuleBySlug, matchGroupRoutingRule } from '../bots/order-bots/groups';
 import { OrderBotRegistryService } from '../bots/order-bots/order-bot-registry.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrdersService } from '../orders/orders.service';
@@ -636,16 +637,18 @@ export class ManualFulfillmentService {
     ];
 
     let gameLabel = product?.name ?? 'Game';
+    let categorySlug = '';
     if (product?.categoryId) {
       const category = (await this.orderModel.db
         .model('Category')
         .findById(product.categoryId)
-        .select('name')
+        .select('name slug')
         .lean()
-        .exec()) as { name?: string } | null;
+        .exec()) as { name?: string; slug?: string } | null;
       if (category?.name) {
         gameLabel = category.name.replace(/\bTop-Up\b/i, '').trim() || category.name;
       }
+      categorySlug = category?.slug ?? '';
     }
 
     const customerLabel = user?.username
@@ -654,14 +657,20 @@ export class ManualFulfillmentService {
 
     const productName = product?.name ?? 'Product';
     const productSlug = product?.slug ?? '';
+    const groupProfile =
+      (productSlug ? getGroupRoutingRuleBySlug(productSlug) : null) ??
+      (categorySlug ? getGroupRoutingRuleBySlug(categorySlug) : null) ??
+      matchGroupRoutingRule(groupName);
+
     return {
-      groupName: groupName.trim() || productName,
+      groupName: groupProfile?.cardHeader ?? (groupName.trim() || productName),
       productName,
       productSlug,
       packageName: pkg?.name ?? 'Package',
-      gameLabel: gameLabel.toUpperCase(),
+      gameLabel: (groupProfile?.gameFooter ?? gameLabel).toUpperCase(),
       customerLabel,
-      isQrLogin: isQrLoginProduct(productSlug, productName),
+      isQrLogin:
+        groupProfile?.flow === 'QR_LOGIN' || isQrLoginProduct(productSlug, productName),
       regionLabel: extractRegionFromProductName(productName),
     };
   }
