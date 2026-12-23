@@ -1265,5 +1265,45 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     const voucherProdMsg = String(getLastMessageCall()!.payload.text);
     expect(voucherProdMsg).toContain('🌍 <b>GLOBAL PUBG MOBILE</b>');
     expect(voucherProdMsg).toContain('✅ <b>Validity:</b> 1-Year Stockable Redeem Code');
+
+    // 7. Game Top-Up products render standardized Delivery Time / Warranty / Delay Note format
+    const gameTopUpRoot = await categoriesService.create(
+      { name: 'Game Top-Up', slug: 'game-top-up', fallbackEmoji: '•', sortOrder: 13, isActive: true },
+      staffActor,
+    );
+    const pubgTopUpCat = await categoriesService.create(
+      {
+        parentId: gameTopUpRoot.id,
+        name: 'PUBG Mobile Top-Up',
+        slug: 'pubg-mobile-top-up',
+        fallbackEmoji: '•',
+        sortOrder: 1,
+        isActive: true,
+      },
+      staffActor,
+    );
+    const pubgCnTopUpProd = await productsService.create(
+      {
+        categoryId: pubgTopUpCat.id,
+        name: 'PUBG CN Web / Razer',
+        slug: 'pubg-cn-web-display-test',
+        description: '',
+        fallbackEmoji: '•',
+        productType: ProductType.MANUAL_DIRECT,
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: false,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${pubgCnTopUpProd.id}`));
+    const gameTopUpMsg = String(getLastMessageCall()!.payload.text);
+    expect(gameTopUpMsg).toContain('🎮 <b>PUBG CN WEB / RAZER</b>');
+    expect(gameTopUpMsg).toContain('⏱ <b>Delivery Time:</b> 5–20 Minutes');
+    expect(gameTopUpMsg).toContain('✅ <b>100% Legit Products with Warranty.</b>');
+    expect(gameTopUpMsg).toContain('Delivery may occasionally be delayed');
   });
 });

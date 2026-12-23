@@ -137,6 +137,7 @@ export const CUSTOMER_COPY = {
     name: string;
     categoryName?: string | null;
     categorySlug?: string | null;
+    parentCategorySlug?: string | null;
     description?: string | null;
     fulfillmentMode: string;
     productType?: ProductType | string;
@@ -233,6 +234,23 @@ export const CUSTOMER_COPY = {
         '✅ <b>Validity:</b> 1-Year Stockable Redeem Code',
         '',
         '📌 <b>Note:</b> All codes are guaranteed to be stockable for 1 year.',
+      ];
+      if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
+        lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
+      }
+      lines.push('', 'Select a package:');
+      return lines.join('\n');
+    }
+
+    if (params.parentCategorySlug === 'game-top-up' || params.categorySlug === 'game-top-up') {
+      const lines = [
+        `🎮 <b>${escapeHtml(params.name.toUpperCase())}</b>`,
+        '',
+        '⏱ <b>Delivery Time:</b> 5–20 Minutes',
+        '',
+        '✅ <b>100% Legit Products with Warranty.</b>',
+        '',
+        '📌 <b>Note:</b> Delivery may occasionally be delayed due to stock availability, server issues, or high order volume. Thank you for your patience and understanding!',
       ];
       if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
         lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);

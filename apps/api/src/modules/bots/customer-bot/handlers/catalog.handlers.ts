@@ -416,12 +416,16 @@ export async function showProductDetail(
   }
 
   const category = allCategories.find((c) => c.id === product.categoryId);
+  const parentCategory = category?.parentId
+    ? allCategories.find((c) => c.id === category.parentId)
+    : null;
   const activePackages = productPackages.filter((pkg) => pkg.isActive);
   const header = CUSTOMER_COPY.productDetail({
     emoji: renderCustomEmojiOnly(product.customEmojiId, product.fallbackEmoji),
     name: product.name,
     categoryName: category?.name ?? null,
     categorySlug: category?.slug ?? null,
+    parentCategorySlug: parentCategory?.slug ?? null,
     description: product.description,
     fulfillmentMode: product.fulfillmentMode,
     productType: product.productType,
