@@ -1305,5 +1305,41 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(gameTopUpMsg).toContain('⏱ <b>Delivery Time:</b> 5–20 Minutes');
     expect(gameTopUpMsg).toContain('✅ <b>100% Legit Products with Warranty.</b>');
     expect(gameTopUpMsg).toContain('Delivery may occasionally be delayed');
+
+    // 8. Supercell Login Top-Up products render standardized Processing Time / Method / OTP Note format
+    const supercellCat = await categoriesService.create(
+      {
+        name: 'Supercell Login Top-Up',
+        slug: 'supercell-login-top-up',
+        fallbackEmoji: '•',
+        sortOrder: 14,
+        isActive: true,
+      },
+      staffActor,
+    );
+    const cocProd = await productsService.create(
+      {
+        categoryId: supercellCat.id,
+        name: 'Clash of Clans',
+        slug: 'clash-of-clans',
+        description: '',
+        fallbackEmoji: '•',
+        productType: ProductType.MANUAL_DIRECT,
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: false,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${cocProd.id}`));
+    const scMsg = String(getLastMessageCall()!.payload.text);
+    expect(scMsg).toContain('🎮 <b>CLASH OF CLANS TOP-UP</b>');
+    expect(scMsg).toContain('⏱ <b>Processing Time:</b> 5 Minutes – 2 Hours');
+    expect(scMsg).toContain('📱 <b>Method:</b> Google / iOS');
+    expect(scMsg).toContain('✅ <b>100% Safe &amp; Guaranteed Service.</b>');
+    expect(scMsg).toContain('Generate the OTP yourself and send it to us without logging in.');
   });
 });

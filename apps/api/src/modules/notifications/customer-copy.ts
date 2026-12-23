@@ -259,6 +259,31 @@ export const CUSTOMER_COPY = {
       return lines.join('\n');
     }
 
+    if (
+      params.categorySlug === 'supercell-login-top-up' ||
+      params.parentCategorySlug === 'supercell-login-top-up'
+    ) {
+      const baseTitle = /top-?up$/i.test(params.name.trim())
+        ? params.name.trim()
+        : `${params.name.trim()} Top-Up`;
+      const lines = [
+        `🎮 <b>${escapeHtml(baseTitle.toUpperCase())}</b>`,
+        '',
+        '⏱ <b>Processing Time:</b> 5 Minutes – 2 Hours',
+        '',
+        '📱 <b>Method:</b> Google / iOS',
+        '',
+        '✅ <b>100% Safe &amp; Guaranteed Service.</b>',
+        '',
+        '📌 <b>Note:</b> Provide the correct Supercell ID email and OTP. Generate the OTP yourself and send it to us without logging in.',
+      ];
+      if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
+        lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
+      }
+      lines.push('', 'Select a package:');
+      return lines.join('\n');
+    }
+
     const emojiPrefix = params.emoji ? `${params.emoji} ` : '';
     const title = params.categoryName
       ? `<i>${escapeHtml(params.categoryName)}</i> › ${emojiPrefix}<b>${escapeHtml(params.name)}</b>`
