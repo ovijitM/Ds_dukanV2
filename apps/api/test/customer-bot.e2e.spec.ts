@@ -1220,5 +1220,50 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(gcMsg).toContain('<b>Region :</b> USA');
     expect(gcMsg).toContain('<b>Valid :</b> 1 Year Stockable Redeem Code');
     expect(gcMsg).toContain('<b>Note :</b> All code 1 year Stockable 100% Safe and Warranty');
+
+    // 6. Voucher Products subcategory & product render standardized Validity / Note format
+    const voucherRoot = await categoriesService.create(
+      { name: 'Voucher Products', slug: 'voucher-products', fallbackEmoji: '•', sortOrder: 12, isActive: true },
+      staffActor,
+    );
+    const voucherPubgCat = await categoriesService.create(
+      {
+        parentId: voucherRoot.id,
+        name: 'PUBG Mobile',
+        slug: 'voucher-pubg-mobile',
+        fallbackEmoji: '•',
+        sortOrder: 1,
+        isActive: true,
+      },
+      staffActor,
+    );
+    const voucherPubgProd = await productsService.create(
+      {
+        categoryId: voucherPubgCat.id,
+        name: 'PUBG Mobile Voucher',
+        slug: 'pubg-game-keys',
+        description: '',
+        fallbackEmoji: '•',
+        productType: ProductType.DIGITAL_STOCK,
+        fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: true,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+
+    await sendWebhook(makeCallbackUpdate(userATgId, `cat:${voucherPubgCat.id}:1`));
+    const voucherCatMsg = String(getLastMessageCall()!.payload.text);
+    expect(voucherCatMsg).toContain('🌍 <b>GLOBAL PUBG MOBILE</b>');
+    expect(voucherCatMsg).toContain('✅ <b>Validity:</b> 1-Year Stockable Redeem Code');
+    expect(voucherCatMsg).toContain('📌 <b>Note:</b> All codes are guaranteed to be stockable for 1 year.');
+
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${voucherPubgProd.id}`));
+    const voucherProdMsg = String(getLastMessageCall()!.payload.text);
+    expect(voucherProdMsg).toContain('🌍 <b>GLOBAL PUBG MOBILE</b>');
+    expect(voucherProdMsg).toContain('✅ <b>Validity:</b> 1-Year Stockable Redeem Code');
   });
 });

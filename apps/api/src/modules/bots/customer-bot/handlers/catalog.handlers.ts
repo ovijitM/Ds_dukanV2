@@ -130,7 +130,9 @@ export async function showCategoryPage(
   const header = CUSTOMER_COPY.catalogCategory({
     emoji: renderCustomEmojiOnly(category.customEmojiId, category.fallbackEmoji),
     name: category.name,
+    slug: category.slug,
     parentName: parentCategory?.name ?? null,
+    parentSlug: parentCategory?.slug ?? null,
     hasChildren: subCategories.length > 0,
     onlySubCategories: subCategories.length > 0 && activeProducts.length === 0,
   });

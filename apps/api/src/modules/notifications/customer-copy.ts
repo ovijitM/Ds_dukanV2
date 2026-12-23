@@ -90,10 +90,30 @@ export const CUSTOMER_COPY = {
   catalogCategory(params: {
     emoji: string;
     name: string;
+    slug?: string | null;
     parentName?: string | null;
+    parentSlug?: string | null;
     hasChildren?: boolean;
     onlySubCategories?: boolean;
   }): string {
+    if (params.parentSlug === 'voucher-products') {
+      const heading =
+        params.slug === 'voucher-pubg-mobile'
+          ? 'GLOBAL PUBG MOBILE'
+          : params.slug === 'voucher-free-fire'
+            ? 'FREE FIRE VOUCHERS'
+            : `GLOBAL ${params.name.toUpperCase()}`;
+      return [
+        `🌍 <b>${escapeHtml(heading)}</b>`,
+        '',
+        '✅ <b>Validity:</b> 1-Year Stockable Redeem Code',
+        '',
+        '📌 <b>Note:</b> All codes are guaranteed to be stockable for 1 year.',
+        '',
+        'Select a variant below:',
+      ].join('\n');
+    }
+
     const emojiPrefix = params.emoji ? `${params.emoji} ` : '';
     const title = params.parentName
       ? `<i>${escapeHtml(params.parentName)}</i> › ${emojiPrefix}<b>${escapeHtml(params.name)}</b>`
@@ -191,6 +211,28 @@ export const CUSTOMER_COPY = {
         `<b>${warrantyHours} Hours Warranty After Sale</b>`,
         '',
         'Please review all rules carefully before purchasing any Loaded Account.',
+      ];
+      if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
+        lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
+      }
+      lines.push('', 'Select a package:');
+      return lines.join('\n');
+    }
+
+    if (
+      params.productType === ProductType.DIGITAL_STOCK &&
+      Boolean(params.categorySlug?.startsWith('voucher-'))
+    ) {
+      const heading =
+        params.categorySlug === 'voucher-pubg-mobile'
+          ? 'GLOBAL PUBG MOBILE'
+          : params.name.toUpperCase();
+      const lines = [
+        `🌍 <b>${escapeHtml(heading)}</b>`,
+        '',
+        '✅ <b>Validity:</b> 1-Year Stockable Redeem Code',
+        '',
+        '📌 <b>Note:</b> All codes are guaranteed to be stockable for 1 year.',
       ];
       if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
         lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
