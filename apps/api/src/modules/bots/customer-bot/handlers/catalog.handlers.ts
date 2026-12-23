@@ -421,6 +421,8 @@ export async function showProductDetail(
     categoryName: category?.name ?? null,
     description: product.description,
     fulfillmentMode: product.fulfillmentMode,
+    productType: product.productType,
+    regionLabel: activePackages[0]?.regionLabel ?? null,
   });
 
   const keyboard = new InlineKeyboard();

@@ -1135,5 +1135,34 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(
       flattenCallbackData(psnRulesMsg.payload.reply_markup as InlineKeyboardMarkup),
     ).toEqual([`cat:${loadedRoot.id}:1`, `catok:${psnCat.id}:1`]);
+
+    // 5. Gift Card products render standardized Region / Valid / Note card format
+    const gcCat = await categoriesService.create(
+      { name: 'iTunes / Apple Gift Card', slug: 'gift-card-itunes', fallbackEmoji: '•', sortOrder: 11, isActive: true },
+      staffActor,
+    );
+    const gcProd = await productsService.create(
+      {
+        categoryId: gcCat.id,
+        name: 'iTunes Gift Card (USA)',
+        slug: 'apple-gift-card',
+        description: 'Sold Out',
+        fallbackEmoji: '•',
+        productType: ProductType.GIFT_CARD,
+        fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: true,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${gcProd.id}`));
+    const gcMsg = String(getLastMessageCall()!.payload.text);
+    expect(gcMsg).toContain('<b>ITUNES GIFT CARD 🎁</b>');
+    expect(gcMsg).toContain('<b>Region :</b> USA');
+    expect(gcMsg).toContain('<b>Valid :</b> 1 Year Stockable Redeem Code');
+    expect(gcMsg).toContain('<b>Note :</b> All code 1 year Stockable 100% Safe and Warranty');
   });
 });

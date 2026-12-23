@@ -1,4 +1,4 @@
-import { DepositExceptionCode, DepositMethod, FulfillmentMode } from '@dsdukan/shared';
+import { DepositExceptionCode, DepositMethod, FulfillmentMode, ProductType } from '@dsdukan/shared';
 import { escapeHtml } from './telegram-html.util';
 
 const DIVIDER = '━━━━━━━━━━━━━━';
@@ -118,7 +118,35 @@ export const CUSTOMER_COPY = {
     categoryName?: string | null;
     description?: string | null;
     fulfillmentMode: string;
+    productType?: ProductType | string;
+    regionLabel?: string | null;
   }): string {
+    if (params.productType === ProductType.GIFT_CARD) {
+      const regionMatch = params.name.match(/\(([^)]+)\)/);
+      const region = (params.regionLabel?.trim() || regionMatch?.[1]?.trim() || 'Global');
+      const strippedName = params.name.replace(/\s*\([^)]*\)\s*/g, '').trim();
+      const baseTitle = /gift\s*card$/i.test(strippedName)
+        ? strippedName
+        : /gift$/i.test(strippedName)
+          ? `${strippedName} Card`
+          : `${strippedName} Gift Card`;
+
+      const lines = [
+        `<b>${escapeHtml(baseTitle.toUpperCase())} 🎁</b>`,
+        '',
+        `<b>Region :</b> ${escapeHtml(region)}`,
+        '',
+        '<b>Valid :</b> 1 Year Stockable Redeem Code',
+        '',
+        '<b>Note :</b> All code 1 year Stockable 100% Safe and Warranty',
+      ];
+      if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
+        lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
+      }
+      lines.push('', 'Select a package:');
+      return lines.join('\n');
+    }
+
     const emojiPrefix = params.emoji ? `${params.emoji} ` : '';
     const title = params.categoryName
       ? `<i>${escapeHtml(params.categoryName)}</i> › ${emojiPrefix}<b>${escapeHtml(params.name)}</b>`
