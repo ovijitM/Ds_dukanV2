@@ -1341,5 +1341,60 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(scMsg).toContain('📱 <b>Method:</b> Google / iOS');
     expect(scMsg).toContain('✅ <b>100% Safe &amp; Guaranteed Service.</b>');
     expect(scMsg).toContain('Generate the OTP yourself and send it to us without logging in.');
+
+    // 9. Login Top-Up PUBG Mobile QR & eFootball render their individual formatted notices
+    const loginPubgCat = await categoriesService.create(
+      { name: 'PUBG Mobile Login', slug: 'login-pubg-mobile', fallbackEmoji: '•', sortOrder: 15, isActive: true },
+      staffActor,
+    );
+    const loginPubgProd = await productsService.create(
+      {
+        categoryId: loginPubgCat.id,
+        name: 'PUBG Mobile Login QR (Huawei)',
+        slug: 'pubg-mobile-login-qr-huawei',
+        description: '',
+        fallbackEmoji: '•',
+        productType: ProductType.MANUAL_DIRECT,
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: false,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${loginPubgProd.id}`));
+    const pubgQrMsg = String(getLastMessageCall()!.payload.text);
+    expect(pubgQrMsg).toContain('🎮 <b>PUBG MOBILE – QR LOGIN</b>');
+    expect(pubgQrMsg).toContain('🔐 <b>Login Method:</b> QR Code');
+    expect(pubgQrMsg).toContain('Scan the QR code within 3 minutes.');
+
+    const loginEfCat = await categoriesService.create(
+      { name: 'eFootball', slug: 'login-efootball', fallbackEmoji: '•', sortOrder: 16, isActive: true },
+      staffActor,
+    );
+    const loginEfProd = await productsService.create(
+      {
+        categoryId: loginEfCat.id,
+        name: 'eFootball Coin (iOS)',
+        slug: 'efootball-coin-ios',
+        description: '',
+        fallbackEmoji: '•',
+        productType: ProductType.MANUAL_DIRECT,
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: false,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${loginEfProd.id}`));
+    const efMsg = String(getLastMessageCall()!.payload.text);
+    expect(efMsg).toContain('⚽ <b>eFOOTBALL LOGIN (iOS)</b>');
+    expect(efMsg).toContain('📱 <b>Method:</b> iOS');
+    expect(efMsg).toContain('Provide the correct KONAMI ID email and password.');
   });
 });

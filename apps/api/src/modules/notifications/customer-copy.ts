@@ -284,6 +284,45 @@ export const CUSTOMER_COPY = {
       return lines.join('\n');
     }
 
+    if (params.categorySlug === 'login-pubg-mobile') {
+      const lines = [
+        '🎮 <b>PUBG MOBILE – QR LOGIN</b>',
+        '',
+        '🔐 <b>Login Method:</b> QR Code',
+        '',
+        '⚠️ <b>Important Notice:</b>',
+        '',
+        '• Scan the QR code within 3 minutes.',
+        '• After 3 minutes, the QR code will automatically be reassigned to another customer.',
+        '• Please keep your client ready before placing an order.',
+      ];
+      if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
+        lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
+      }
+      lines.push('', 'Select a package:');
+      return lines.join('\n');
+    }
+
+    if (params.categorySlug === 'login-efootball') {
+      const isAndroid = /android/i.test(params.name);
+      const methodLabel = isAndroid ? 'Android' : 'iOS';
+      const lines = [
+        `⚽ <b>eFOOTBALL LOGIN (${escapeHtml(methodLabel)})</b>`,
+        '',
+        `📱 <b>Method:</b> ${escapeHtml(methodLabel)}`,
+        '',
+        '📌 <b>Important Notice:</b>',
+        '',
+        '• Provide the correct KONAMI ID email and password.',
+        '• Submit the verification code within 3 minutes to avoid login delays.',
+      ];
+      if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
+        lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
+      }
+      lines.push('', 'Select a package:');
+      return lines.join('\n');
+    }
+
     const emojiPrefix = params.emoji ? `${params.emoji} ` : '';
     const title = params.categoryName
       ? `<i>${escapeHtml(params.categoryName)}</i> › ${emojiPrefix}<b>${escapeHtml(params.name)}</b>`
