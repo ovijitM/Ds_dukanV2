@@ -24,6 +24,7 @@ import { InMemoryNotificationTransport } from '../src/modules/notifications/noti
 import { NOTIFICATION_TRANSPORT } from '../src/modules/notifications/notifications.types';
 import { OrdersService } from '../src/modules/orders/orders.service';
 import { Order } from '../src/modules/orders/schemas/order.schema';
+import { SettingsService } from '../src/modules/settings/settings.service';
 import { StaffService } from '../src/modules/staff/staff.service';
 import { UsersService } from '../src/modules/users/users.service';
 import { WalletService } from '../src/modules/wallet/wallet.service';
@@ -46,6 +47,7 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
   let manualFulfillment: ManualFulfillmentService;
   let notificationTransport: InMemoryNotificationTransport;
   let ordersService: OrdersService;
+  let settingsService: SettingsService;
   let staffService: StaffService;
   let usersService: UsersService;
   let walletService: WalletService;
@@ -125,6 +127,7 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
     manualFulfillment = ctx.app.get(ManualFulfillmentService);
     notificationTransport = ctx.app.get(NOTIFICATION_TRANSPORT);
     ordersService = ctx.app.get(OrdersService);
+    settingsService = ctx.app.get(SettingsService);
     staffService = ctx.app.get(StaffService);
     usersService = ctx.app.get(UsersService);
     walletService = ctx.app.get(WalletService);
@@ -726,5 +729,228 @@ describe('Order Bot Formatted Cards, 1-Order Worker Lock, Failure Reasons & Mult
     expect(refundSync!.html).toContain('<b>Status:</b> Order Refunded');
     expect(refundSync!.html).toContain('Refunded from Admin Panel');
     expect(JSON.stringify(refundSync!.extra?.reply_markup ?? {})).not.toContain('mord:');
+  });
+
+  it('executes individual eFootball Konami OTP/Resend flow and TikTok Admin @username claim notice end-to-end', async () => {
+    // Configure Admin TikTok Contact Username in System Settings
+    await settingsService.updateSettings({ tiktokContactUsername: 'ds_tiktok_desk' }, ADMIN_ACTOR);
+    const savedSettings = await settingsService.getFreshSettings();
+    expect(savedSettings.tiktokContactUsername).toBe('@ds_tiktok_desk');
+
+    // Create eFootball and TikTok seeded-slug categories & products
+    const efCat = await categoriesService.create(
+      { name: 'eFootball', slug: 'login-efootball', fallbackEmoji: '•', sortOrder: 10, isActive: true },
+      ADMIN_ACTOR,
+    );
+    const efProd = await productsService.create(
+      {
+        categoryId: efCat.id,
+        name: 'eFootball Coin (iOS)',
+        slug: 'efootball-coin-ios',
+        description: '',
+        fallbackEmoji: '•',
+        sortOrder: 1,
+        productType: ProductType.MANUAL_DIRECT,
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: false,
+        inputSchema: [
+          { key: 'konami_mail', label: 'Konami Mail', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
+          { key: 'konami_password', label: 'Password', type: InputFieldType.PASSWORD, required: true, isSensitive: true, stepOrder: 2 },
+        ],
+        isActive: true,
+      },
+      ADMIN_ACTOR,
+    );
+    const efPkg = await packagesService.create(
+      {
+        productId: efProd.id,
+        name: '1000 Coins',
+        fallbackEmoji: '•',
+        sortOrder: 1,
+        price: '7.2000',
+        costPrice: '6.6200',
+        minQuantity: 1,
+        maxQuantity: 1,
+        isActive: true,
+      },
+      ADMIN_ACTOR,
+    );
+
+    const ttCat = await categoriesService.create(
+      { name: 'TikTok Coins', slug: 'login-tiktok-coins', fallbackEmoji: '•', sortOrder: 11, isActive: true },
+      ADMIN_ACTOR,
+    );
+    const ttProd = await productsService.create(
+      {
+        categoryId: ttCat.id,
+        name: 'TikTok Coins Login (Visa Card)',
+        slug: 'tiktok-coins-login-visa',
+        description: '',
+        fallbackEmoji: '•',
+        sortOrder: 1,
+        productType: ProductType.MANUAL_DIRECT,
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: false,
+        inputSchema: [
+          { key: 'tiktok_login', label: 'Username / Mail / Number', type: InputFieldType.TEXT, required: true, isSensitive: true, stepOrder: 1 },
+          { key: 'tiktok_password', label: 'Password', type: InputFieldType.PASSWORD, required: true, isSensitive: true, stepOrder: 2 },
+        ],
+        isActive: true,
+      },
+      ADMIN_ACTOR,
+    );
+    const ttPkg = await packagesService.create(
+      {
+        productId: ttProd.id,
+        name: '3500 Coins',
+        fallbackEmoji: '•',
+        sortOrder: 1,
+        price: '36.5000',
+        costPrice: '33.5800',
+        minQuantity: 1,
+        maxQuantity: 1,
+        isActive: true,
+      },
+      ADMIN_ACTOR,
+    );
+
+    await fulfillmentGroups.createGroup(
+      {
+        name: 'EFOOTBALL TOP-UP',
+        telegramChatId: '-100777888901',
+        orderBotId,
+        assignedCategoryIds: [efCat.id],
+        assignedProductIds: [efProd.id],
+        isActive: true,
+      },
+      ADMIN_ACTOR,
+    );
+    await fulfillmentGroups.createGroup(
+      {
+        name: 'TIKTOK COIN LOGIN',
+        telegramChatId: '-100777888902',
+        orderBotId,
+        assignedCategoryIds: [ttCat.id],
+        assignedProductIds: [ttProd.id],
+        isActive: true,
+      },
+      ADMIN_ACTOR,
+    );
+
+    // 1. eFootball flow: Claim -> private Konami DM -> Request Konami OTP -> Customer sends OTP -> OTP Expired / Resend OTP -> Complete
+    const efOrder = await ordersService.createOrder({
+      userId: customerUserId,
+      dto: {
+        packageId: efPkg.id,
+        quantity: 1,
+        customerInputs: { konami_mail: 'user@konami.com', konami_password: 'MySecretPassword' },
+        idempotencyKey: 'ef-flow-order-1',
+      },
+    });
+    await manualFulfillment.dispatchManualOrder(efOrder.order.id);
+    const efClaim = await manualFulfillment.handleClaimCallback(
+      orderBotId,
+      OP1_TG,
+      '@ovijit',
+      efOrder.order.id,
+    );
+    expect(efClaim.ok).toBe(true);
+
+    // Operator DM received formatted Konami Mail + Password (never exposed on group card)
+    const dmCall = groupCalls
+      .filter((c) => c.method === 'sendMessage' && String(c.payload.chat_id) === OP1_TG)
+      .at(-1);
+    expect(String(dmCall!.payload.text)).toContain('Konami Mail');
+    expect(String(dmCall!.payload.text)).toContain('user@konami.com');
+    expect(String(dmCall!.payload.text)).toContain('MySecretPassword');
+
+    const efCardAfterClaim = notificationTransport.records
+      .filter((r) => r.metadata?.kind === 'ORDER_GROUP_CARD_UPDATE' && r.metadata?.orderId === efOrder.order.id)
+      .at(-1)!;
+    expect(efCardAfterClaim.html).not.toContain('MySecretPassword');
+    expect(JSON.stringify(efCardAfterClaim.extra?.reply_markup ?? {})).toContain('Request Konami OTP');
+
+    // Staff taps Request Konami OTP -> customer prompted & button switches to OTP Expired / Resend OTP
+    const efDoc = await orderModel.findById(efOrder.order.id).exec();
+    await sendOrderBotWebhook({
+      callback_query: {
+        id: 'cb_ef_otp',
+        from: { id: Number(OP1_TG), is_bot: false, first_name: 'ovijit', username: 'ovijit' },
+        chat_instance: 'ci_op1',
+        data: `mord:otp_direct:${efOrder.order.id}`,
+        message: {
+          message_id: efDoc!.groupMessageId!,
+          date: Math.floor(Date.now() / 1000),
+          chat: { id: -100777888901, type: 'supergroup' },
+          text: 'card',
+        },
+      },
+    });
+    const efCardAfterOtpReq = notificationTransport.records
+      .filter((r) => r.metadata?.kind === 'ORDER_GROUP_CARD_UPDATE' && r.metadata?.orderId === efOrder.order.id)
+      .at(-1)!;
+    expect(JSON.stringify(efCardAfterOtpReq.extra?.reply_markup ?? {})).toContain(
+      'OTP Expired / Resend OTP',
+    );
+
+    // Customer sends OTP -> reflected on group card -> Staff clicks OTP Expired / Resend OTP -> Customer sends fresh OTP -> Complete
+    await manualFulfillment.submitCustomerInfoReply(customerUserId, efOrder.order.id, '112233');
+    await sendOrderBotWebhook({
+      callback_query: {
+        id: 'cb_ef_resend',
+        from: { id: Number(OP1_TG), is_bot: false, first_name: 'ovijit', username: 'ovijit' },
+        chat_instance: 'ci_op1',
+        data: `mord:otp_resend:${efOrder.order.id}`,
+        message: {
+          message_id: efDoc!.groupMessageId!,
+          date: Math.floor(Date.now() / 1000),
+          chat: { id: -100777888901, type: 'supergroup' },
+          text: 'card',
+        },
+      },
+    });
+    const resendCustomerNotice = notificationTransport.records
+      .filter((r) => r.metadata?.kind === 'ORDER_INFO_REQUEST' && r.metadata?.orderId === efOrder.order.id)
+      .at(-1)!;
+    expect(resendCustomerNotice.html).toContain('expired');
+
+    await manualFulfillment.submitCustomerInfoReply(customerUserId, efOrder.order.id, '445566');
+    const efDone = await manualFulfillment.handleCompleteCallback(orderBotId, OP1_TG, efOrder.order.id);
+    expect(efDone.ok).toBe(true);
+
+    // 2. TikTok Coin Login flow: Claim sends private DM to staff + sends Admin @ds_tiktok_desk to customer
+    const ttOrder = await ordersService.createOrder({
+      userId: customerUserId,
+      dto: {
+        packageId: ttPkg.id,
+        quantity: 1,
+        customerInputs: { tiktok_login: '+8801712345678', tiktok_password: 'TikTokPassword!' },
+        idempotencyKey: 'tt-flow-order-1',
+      },
+    });
+    await manualFulfillment.dispatchManualOrder(ttOrder.order.id);
+    const ttClaim = await manualFulfillment.handleClaimCallback(
+      orderBotId,
+      OP1_TG,
+      '@ovijit',
+      ttOrder.order.id,
+    );
+    expect(ttClaim.ok).toBe(true);
+
+    const ttCustomerContact = notificationTransport.records
+      .filter(
+        (r) =>
+          r.metadata?.kind === 'ORDER_CLAIM_CONTACT_NOTICE' &&
+          r.metadata?.orderId === ttOrder.order.id,
+      )
+      .at(-1);
+    expect(ttCustomerContact).toBeDefined();
+    expect(ttCustomerContact!.html).toContain('@ds_tiktok_desk');
+    expect(ttCustomerContact!.html).toContain(ttOrder.order.orderCode);
+
+    const ttDone = await manualFulfillment.handleCompleteCallback(orderBotId, OP1_TG, ttOrder.order.id);
+    expect(ttDone.ok).toBe(true);
   });
 });

@@ -1,9 +1,11 @@
 import { FulfillmentMode, InputFieldType, ProductType } from '@dsdukan/shared';
 import {
-  LOGIN_CREDENTIALS_SCHEMA,
+  EFOOTBALL_LOGIN_SCHEMA,
   PUBG_QR_LOGIN_SCHEMA,
   SeedCategoryDef,
   SeedProductDef,
+  TIKTOK_LOGIN_SCHEMA,
+  YALLA_LUDO_LOGIN_SCHEMA,
 } from './seed-types';
 
 export const LOGIN_TOP_UP_SUB_CATEGORIES: SeedCategoryDef[] = [
@@ -75,7 +77,7 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     description: 'Sold Out',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    inputSchema: EFOOTBALL_LOGIN_SCHEMA,
     syncPackages: true,
     packages: [
       { name: '1000 Coins', price: '7.2000', costPrice: '6.6200', isActive: false },
@@ -93,7 +95,7 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     fallbackEmoji: '⚽',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    inputSchema: EFOOTBALL_LOGIN_SCHEMA,
     syncPackages: true,
     packages: [
       { name: '1000 Coins', price: '7.2000', costPrice: '6.6200' },
@@ -112,10 +114,7 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      { key: 'email', label: 'Google Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
-      { key: 'password', label: 'Google Password', type: InputFieldType.PASSWORD, required: true, isSensitive: true, stepOrder: 2 },
-    ],
+    inputSchema: YALLA_LUDO_LOGIN_SCHEMA,
     syncPackages: true,
     packages: [
       { name: '5000 Diamonds', price: '0.0000', costPrice: '0.0000', isActive: false },
@@ -133,7 +132,7 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     description: 'Sold Out',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    inputSchema: YALLA_LUDO_LOGIN_SCHEMA,
     syncPackages: true,
     packages: [
       { name: '5000 Diamonds', price: '0.0000', costPrice: '0.0000', isActive: false },
@@ -149,11 +148,11 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     name: 'Call of Duty CP (Google)',
     fallbackEmoji: '🎖️',
     description:
-      'Method: Google | Login: Activision Mail + Password only | Processing Time: 5-40 min.',
+      'Method: Google | Login: Activision / Game Mail + Password | Processing Time: 5-40 min.',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
-      { key: 'activision_email', label: 'Activision Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
+      { key: 'activision_email', label: 'Activision / Game Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
       { key: 'activision_password', label: 'Password', type: InputFieldType.PASSWORD, required: true, isSensitive: true, stepOrder: 2 },
     ],
     syncPackages: true,
@@ -178,11 +177,11 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     name: 'Call of Duty CP (iOS)',
     fallbackEmoji: '🎖️',
     description:
-      'Method: iOS | Login: Activision Mail + Password only | Processing Time: 5-40 min.',
+      'Method: iOS | Login: Activision / Game Mail + Password | Processing Time: 5-40 min.',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
-      { key: 'activision_email', label: 'Activision Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
+      { key: 'activision_email', label: 'Activision / Game Email', type: InputFieldType.EMAIL, required: true, isSensitive: true, stepOrder: 1 },
       { key: 'activision_password', label: 'Password', type: InputFieldType.PASSWORD, required: true, isSensitive: true, stepOrder: 2 },
     ],
     syncPackages: true,
@@ -208,7 +207,7 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     fallbackEmoji: '🎵',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: LOGIN_CREDENTIALS_SCHEMA,
+    inputSchema: TIKTOK_LOGIN_SCHEMA,
     syncPackages: true,
     packages: [
       { name: '3500 Coins', price: '36.5000', costPrice: '33.5800' },

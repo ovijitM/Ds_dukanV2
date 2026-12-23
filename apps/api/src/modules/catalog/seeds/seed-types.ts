@@ -131,7 +131,7 @@ export const FF_UID_SCHEMA: InputSchemaFieldDto[] = [
 export const MLBB_SCHEMA: InputSchemaFieldDto[] = [
   {
     key: 'user_id',
-    label: 'User ID',
+    label: 'Game UID / ID',
     type: InputFieldType.NUMBER,
     required: true,
     validationRegex: '^[0-9]{5,12}$',
@@ -140,7 +140,7 @@ export const MLBB_SCHEMA: InputSchemaFieldDto[] = [
   },
   {
     key: 'zone_id',
-    label: 'Zone ID',
+    label: 'Game Server ID',
     type: InputFieldType.NUMBER,
     required: true,
     validationRegex: '^[0-9]{4,6}$',
@@ -171,7 +171,7 @@ export const MAGIC_CHESS_SCHEMA: InputSchemaFieldDto[] = [
 export const GENSHIN_SCHEMA: InputSchemaFieldDto[] = [
   {
     key: 'uid',
-    label: 'Genshin UID',
+    label: 'Game UID / ID',
     type: InputFieldType.NUMBER,
     required: true,
     isSensitive: false,
@@ -179,7 +179,7 @@ export const GENSHIN_SCHEMA: InputSchemaFieldDto[] = [
   },
   {
     key: 'server',
-    label: 'Server (Asia/EU/NA)',
+    label: 'Game Server / Region Name',
     type: InputFieldType.TEXT,
     required: true,
     placeholder: 'Asia',
@@ -191,24 +191,89 @@ export const GENSHIN_SCHEMA: InputSchemaFieldDto[] = [
 export const SUPERCELL_LOGIN_SCHEMA: InputSchemaFieldDto[] = [
   {
     key: 'supercell_email',
-    label: 'Supercell ID Email',
+    label: 'Supercell Mail',
     type: InputFieldType.EMAIL,
     required: true,
     isSensitive: true,
     stepOrder: 1,
   },
+  {
+    key: 'supercell_otp',
+    label: 'OTP Code',
+    type: InputFieldType.TEXT,
+    required: true,
+    placeholder: '6-digit verification code',
+    isSensitive: true,
+    stepOrder: 2,
+  },
 ];
 
 export const PUBG_QR_LOGIN_SCHEMA: InputSchemaFieldDto[] = [
   {
-    key: 'player_id',
-    label: 'PUBG Player ID',
-    type: InputFieldType.NUMBER,
+    key: 'game_name_or_uid',
+    label: 'Game Name / UID',
+    type: InputFieldType.TEXT,
     required: true,
-    validationRegex: '^[0-9]{7,12}$',
-    placeholder: 'e.g. 5123456789',
+    placeholder: 'e.g. PlayerName or 5123456789',
     isSensitive: false,
     stepOrder: 1,
+  },
+];
+
+export const EFOOTBALL_LOGIN_SCHEMA: InputSchemaFieldDto[] = [
+  {
+    key: 'konami_mail',
+    label: 'Konami Mail',
+    type: InputFieldType.EMAIL,
+    required: true,
+    isSensitive: true,
+    stepOrder: 1,
+  },
+  {
+    key: 'konami_password',
+    label: 'Password',
+    type: InputFieldType.PASSWORD,
+    required: true,
+    isSensitive: true,
+    stepOrder: 2,
+  },
+];
+
+export const YALLA_LUDO_LOGIN_SCHEMA: InputSchemaFieldDto[] = [
+  {
+    key: 'game_email',
+    label: 'Game Mail',
+    type: InputFieldType.EMAIL,
+    required: true,
+    isSensitive: true,
+    stepOrder: 1,
+  },
+  {
+    key: 'game_password',
+    label: 'Password',
+    type: InputFieldType.PASSWORD,
+    required: true,
+    isSensitive: true,
+    stepOrder: 2,
+  },
+];
+
+export const TIKTOK_LOGIN_SCHEMA: InputSchemaFieldDto[] = [
+  {
+    key: 'tiktok_login',
+    label: 'Username / Mail / Number',
+    type: InputFieldType.TEXT,
+    required: true,
+    isSensitive: true,
+    stepOrder: 1,
+  },
+  {
+    key: 'tiktok_password',
+    label: 'Password',
+    type: InputFieldType.PASSWORD,
+    required: true,
+    isSensitive: true,
+    stepOrder: 2,
   },
 ];
 

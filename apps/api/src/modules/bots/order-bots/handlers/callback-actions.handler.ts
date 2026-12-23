@@ -37,6 +37,14 @@ export async function handleOrderCardCallback(
       result = await manual.handleClaimCallback(botId, staffTgId, actor, orderId);
       break;
 
+    case 'otp_direct':
+      result = await manual.handleDirectOtpRequest(botId, staffTgId, orderId, false);
+      break;
+
+    case 'otp_resend':
+      result = await manual.handleDirectOtpRequest(botId, staffTgId, orderId, true);
+      break;
+
     case 'otp_menu': {
       const auth = await manual.verifyCallbackOrder(botId, staffTgId, orderId);
       if (!auth.ok) {
@@ -140,21 +148,19 @@ export async function handleOrderCardCallback(
       break;
 
     case 'fail_wrong_uid':
-      result = await manual.handleFailAndRefundCallback(
-        botId,
-        staffTgId,
-        orderId,
-        'Wrong UID / Account ID',
-      );
+      result = await manual.handleGroupFailureAction(botId, staffTgId, orderId, 'wrong_input');
       break;
 
     case 'fail_error':
-      result = await manual.handleFailAndRefundCallback(
-        botId,
-        staffTgId,
-        orderId,
-        'Order processing error',
-      );
+      result = await manual.handleGroupFailureAction(botId, staffTgId, orderId, 'error');
+      break;
+
+    case 'fail_price':
+      result = await manual.handleGroupFailureAction(botId, staffTgId, orderId, 'price_higher');
+      break;
+
+    case 'fail_scan':
+      result = await manual.handleGroupFailureAction(botId, staffTgId, orderId, 'scan_failed');
       break;
 
     case 'fail_other': {

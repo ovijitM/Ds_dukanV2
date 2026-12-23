@@ -53,6 +53,9 @@ export class SystemSettings {
   opsAlertChatId!: string | null;
 
   @Prop({ type: String, default: null })
+  tiktokContactUsername!: string | null;
+
+  @Prop({ type: String, default: null })
   updatedByStaffId!: string | null;
 
   updatedAt!: Date;

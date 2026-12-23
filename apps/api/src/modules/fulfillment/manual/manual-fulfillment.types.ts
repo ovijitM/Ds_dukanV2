@@ -1,4 +1,5 @@
 import { CustomerInfoPromptType, StaffRole } from '@dsdukan/shared';
+import type { GroupRoutingRule } from '../../bots/order-bots/groups';
 import type { OrderDocument } from '../../orders/schemas/order.schema';
 import type { PublicStaff } from '../../staff/staff.service';
 
@@ -31,6 +32,7 @@ export interface OrderCardContext {
   isQrLogin: boolean;
   regionLabel: string | null;
   customerReplies?: string[];
+  groupProfile?: GroupRoutingRule | null;
 }
 
 export interface PendingStaffPrompt {

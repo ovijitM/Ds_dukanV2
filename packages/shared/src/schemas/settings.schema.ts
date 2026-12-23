@@ -20,6 +20,13 @@ export const updateSettingsSchema = z.object({
   maxOpenTicketsPerUser: z.number().int().min(1).max(10).optional(),
   staffSupportGroupChatId: z.string().trim().max(64).nullable().optional(),
   opsAlertChatId: z.string().trim().max(64).nullable().optional(),
+  tiktokContactUsername: z
+    .string()
+    .trim()
+    .max(64)
+    .regex(/^$|^@?[a-zA-Z0-9_]{3,63}$/, 'Must be a valid Telegram username (e.g. @dsdukan)')
+    .nullable()
+    .optional(),
 });
 
 export type UpdateSettingsDto = z.infer<typeof updateSettingsSchema>;

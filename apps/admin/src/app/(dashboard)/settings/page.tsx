@@ -30,6 +30,7 @@ const systemOnlySettingsSchema = updateSettingsSchema.pick({
   maxOpenTicketsPerUser: true,
   staffSupportGroupChatId: true,
   opsAlertChatId: true,
+  tiktokContactUsername: true,
 });
 
 type SystemOnlySettingsFormValues = z.infer<typeof systemOnlySettingsSchema>;
@@ -44,6 +45,7 @@ interface SystemSettingsResponse {
   maxOpenTicketsPerUser: number;
   staffSupportGroupChatId: string | null;
   opsAlertChatId: string | null;
+  tiktokContactUsername: string | null;
   integrations?: IntegrationsStatusSnapshot;
 }
 
@@ -79,6 +81,7 @@ export default function SettingsPage() {
       maxOpenTicketsPerUser: 3,
       staffSupportGroupChatId: '',
       opsAlertChatId: '',
+      tiktokContactUsername: '',
     },
   });
 
@@ -93,6 +96,7 @@ export default function SettingsPage() {
       maxOpenTicketsPerUser: settingsQuery.data.maxOpenTicketsPerUser,
       staffSupportGroupChatId: settingsQuery.data.staffSupportGroupChatId ?? '',
       opsAlertChatId: settingsQuery.data.opsAlertChatId ?? '',
+      tiktokContactUsername: settingsQuery.data.tiktokContactUsername ?? '',
     });
   }, [settingsQuery.data, form]);
 
@@ -104,6 +108,7 @@ export default function SettingsPage() {
           ...payload,
           staffSupportGroupChatId: payload.staffSupportGroupChatId?.trim() || null,
           opsAlertChatId: payload.opsAlertChatId?.trim() || null,
+          tiktokContactUsername: payload.tiktokContactUsername?.trim() || null,
         }),
       }),
     onSuccess: (updated) => {
@@ -293,6 +298,26 @@ export default function SettingsPage() {
                   Ops Alert Group Chat ID
                 </label>
                 <Input id="ops-chat" className="font-mono" {...form.register('opsAlertChatId')} />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="tiktok-contact" className="mb-1 block text-xs font-medium text-ink">
+                  TikTok Coin Login Contact Username
+                </label>
+                <Input
+                  id="tiktok-contact"
+                  className="font-mono"
+                  placeholder="@dsdukan_tiktok"
+                  {...form.register('tiktokContactUsername')}
+                />
+                <p className="mt-1 text-[11px] text-muted">
+                  Sent automatically to the customer when staff claims a TikTok Coin Login order.
+                </p>
+                {form.formState.errors.tiktokContactUsername && (
+                  <p className="mt-1 text-xs text-rose-400">
+                    {form.formState.errors.tiktokContactUsername.message}
+                  </p>
+                )}
               </div>
             </CardContent>
           </Card>

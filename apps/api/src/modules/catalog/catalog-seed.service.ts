@@ -142,12 +142,30 @@ export class CatalogSeedService {
         if (prodDoc.fulfillmentMode !== prod.fulfillmentMode) {
           prodPatch.fulfillmentMode = prod.fulfillmentMode;
         }
-        if (
-          prod.inputSchema &&
-          prod.inputSchema.length > 0 &&
-          (!prodDoc.inputSchema || prodDoc.inputSchema.length === 0)
-        ) {
-          prodPatch.inputSchema = prod.inputSchema;
+        if (prod.inputSchema && prod.inputSchema.length > 0) {
+          const existingSchemaSig = JSON.stringify(
+            (prodDoc.inputSchema ?? []).map((f) => ({
+              key: f.key,
+              label: f.label,
+              type: f.type,
+              required: f.required,
+              isSensitive: f.isSensitive,
+              stepOrder: f.stepOrder,
+            })),
+          );
+          const nextSchemaSig = JSON.stringify(
+            prod.inputSchema.map((f) => ({
+              key: f.key,
+              label: f.label,
+              type: f.type,
+              required: f.required,
+              isSensitive: f.isSensitive,
+              stepOrder: f.stepOrder,
+            })),
+          );
+          if (existingSchemaSig !== nextSchemaSig) {
+            prodPatch.inputSchema = prod.inputSchema;
+          }
         }
       }
       if (Object.keys(prodPatch).length > 0) {

@@ -6,7 +6,15 @@ import { deltaForceGroup } from './delta-force';
 import { efootballTopUpGroup } from './efootball-top-up';
 import { freeFireTopUpGroup } from './free-fire-top-up';
 import { genshinImpactGroup } from './genshin-impact';
-import { GroupFulfillmentFlow, GroupRoutingRule, normalizeGroupTitle } from './group-profile.types';
+import {
+  GroupActiveKeyboardOptions,
+  GroupCardRenderContext,
+  GroupCustomerClaimNoticeParams,
+  GroupFailureAction,
+  GroupFulfillmentFlow,
+  GroupRoutingRule,
+  normalizeGroupTitle,
+} from './group-profile.types';
 import { honorOfKingsGroup } from './honor-of-kings';
 import { magicChessGoGoGroup } from './magic-chess-go-go';
 import { mobileLegendsGroup } from './mobile-legends';
@@ -21,7 +29,14 @@ import { tiktokCoinLoginGroup } from './tiktok-coin-login';
 import { whiteoutSurvivalGroup } from './whiteout-survival';
 import { yallaLudoLoginGroup } from './yalla-ludo-login';
 
-export type { GroupFulfillmentFlow, GroupRoutingRule };
+export type {
+  GroupActiveKeyboardOptions,
+  GroupCardRenderContext,
+  GroupCustomerClaimNoticeParams,
+  GroupFailureAction,
+  GroupFulfillmentFlow,
+  GroupRoutingRule,
+};
 export {
   arenaBreakoutGroup,
   arenaBreakoutInfiniteGroup,

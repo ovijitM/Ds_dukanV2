@@ -22,6 +22,7 @@ export interface SystemSettingsView {
   maxOpenTicketsPerUser: number;
   staffSupportGroupChatId: string | null;
   opsAlertChatId: string | null;
+  tiktokContactUsername: string | null;
   updatedByStaffId: string | null;
   updatedAt: Date;
 }
@@ -53,6 +54,7 @@ export class SettingsService {
       maxOpenTicketsPerUser: doc.maxOpenTicketsPerUser,
       staffSupportGroupChatId: doc.staffSupportGroupChatId ?? null,
       opsAlertChatId: doc.opsAlertChatId ?? null,
+      tiktokContactUsername: doc.tiktokContactUsername ?? null,
       updatedByStaffId: doc.updatedByStaffId ?? null,
       updatedAt: doc.updatedAt,
     };
@@ -125,6 +127,10 @@ export class SettingsService {
     }
     if (dto.opsAlertChatId !== undefined) {
       setPayload.opsAlertChatId = dto.opsAlertChatId;
+    }
+    if (dto.tiktokContactUsername !== undefined) {
+      const cleaned = dto.tiktokContactUsername?.trim().replace(/^@+/, '') || '';
+      setPayload.tiktokContactUsername = cleaned ? `@${cleaned}` : null;
     }
 
     const updatedDoc = await this.settingsModel

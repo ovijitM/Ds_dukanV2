@@ -1,5 +1,6 @@
 import { OrderStatus } from '@dsdukan/shared';
 import { InlineKeyboard } from 'grammy';
+import type { GroupRoutingRule } from '../../bots/order-bots/groups';
 import { escapeHtml } from '../../notifications/telegram-html.util';
 import type { OrderDocument } from '../../orders/schemas/order.schema';
 import type { OrderCardContext } from './manual-fulfillment.types';
@@ -68,7 +69,14 @@ export function statusBanner(order: OrderDocument): string {
   return 'Order Processing';
 }
 
-export function renderCredentialsHtml(orderCode: string, values: Record<string, string>): string {
+export function renderCredentialsHtml(
+  orderCode: string,
+  values: Record<string, string>,
+  groupProfile?: GroupRoutingRule | null,
+): string {
+  if (groupProfile?.renderCredentialsDm) {
+    return groupProfile.renderCredentialsDm(orderCode, values);
+  }
   return [
     `<b>Private credentials for ${escapeHtml(orderCode)}</b>`,
     ...Object.entries(values).map(
@@ -82,6 +90,9 @@ export function renderOrderCardHtml(
   ctx: OrderCardContext,
   note?: string,
 ): string {
+  if (ctx.groupProfile) {
+    return ctx.groupProfile.renderCard(order, ctx, note);
+  }
   const isTerminal =
     order.status === OrderStatus.COMPLETED ||
     order.status === OrderStatus.REFUNDED ||
@@ -145,7 +156,11 @@ export function buildActiveOrderKeyboard(
   order: OrderDocument,
   isQrLogin: boolean,
   credentialDeepLink?: string,
+  groupProfile?: GroupRoutingRule | null,
 ): InlineKeyboard {
+  if (groupProfile) {
+    return groupProfile.buildActiveKeyboard(order, { credentialDeepLink });
+  }
   const kb = new InlineKeyboard();
   if (credentialDeepLink) {
     kb.url('Open Bot DM for Credentials', credentialDeepLink).row();

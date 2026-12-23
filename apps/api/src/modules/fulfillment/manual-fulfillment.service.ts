@@ -15,7 +15,12 @@ import { fromDecimal128 } from '../../common/db/decimal128.util';
 import { REDIS_CLIENT } from '../../common/redis/redis.module';
 import { AuditActorMeta, AuditService } from '../audit/audit.service';
 import { FulfillmentGroupsService } from '../bots/order-bots/fulfillment-groups.service';
-import { getGroupRoutingRuleBySlug, matchGroupRoutingRule } from '../bots/order-bots/groups';
+import {
+  getGroupRoutingRuleBySlug,
+  matchGroupRoutingRule,
+  pubgMobileLoginQrGroup,
+} from '../bots/order-bots/groups';
+import type { GroupFailureAction, GroupRoutingRule } from '../bots/order-bots/groups/group-profile.types';
 import { OrderBotRegistryService } from '../bots/order-bots/order-bot-registry.service';
 import { CUSTOMER_COPY } from '../notifications/customer-copy';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -199,13 +204,52 @@ export class ManualFulfillmentService {
       options.manualSlaMinutes * 60_000,
       claimedAt.getTime(),
     );
-    const credentials = this.getSensitiveInputs(order);
+    const groupName = order.assignedGroupId
+      ? (await this.groups.getGroupById(order.assignedGroupId.toString())).name
+      : '';
+    const cardContext = await this.loadCardContext(order, groupName);
+    const groupProfile = cardContext.groupProfile ?? null;
+
     await this.syncCustomerStatusCard(order, 'An operator has started processing your order.');
+
+    // Individual group claim hook (e.g., TikTok Coin Login sends Admin-configured @username to customer)
+    if (groupProfile?.buildCustomerClaimNotice) {
+      const claimNoticeHtml = groupProfile.buildCustomerClaimNotice({
+        orderCode: order.orderCode,
+        productName: cardContext.productName,
+        packageName: cardContext.packageName,
+        operatorLabel: resolvedActor,
+        tiktokContactUsername: options.tiktokContactUsername,
+      });
+      if (claimNoticeHtml) {
+        const buyer = await this.userModel
+          .findById(order.userId)
+          .select('telegramId')
+          .lean()
+          .exec();
+        if (buyer?.telegramId) {
+          await this.notifications
+            .enqueueCustomerMessage({
+              chatId: buyer.telegramId,
+              html: claimNoticeHtml,
+              jobId: `ord_claim_notice_${order.id}_${claimedAt.getTime()}`,
+              metadata: {
+                kind: 'ORDER_CLAIM_CONTACT_NOTICE',
+                orderId: order.id,
+                userId: order.userId.toString(),
+              },
+            })
+            .catch(() => undefined);
+        }
+      }
+    }
+
+    const credentials = this.getSensitiveInputs(order);
     if (!credentials) {
       await this.refreshGroupCard(order);
       return { ok: true, alert: 'Order claimed. Locked to you until completed or released.' };
     }
-    const sent = await this.sendCredentials(order, staffTgId, credentials);
+    const sent = await this.sendCredentials(order, staffTgId, credentials, groupProfile);
     if (sent.ok) {
       await this.refreshGroupCard(order, 'Private login credentials sent to operator DM.');
       return { ok: true, alert: 'Order claimed. Credentials sent privately.' };
@@ -230,7 +274,65 @@ export class ManualFulfillmentService {
     }
     const credentials = this.getSensitiveInputs(order);
     if (!credentials) return { ok: false, alert: 'No private credentials are available.' };
-    return { ok: true, html: renderCredentialsHtml(order.orderCode, credentials) };
+    const groupName = order.assignedGroupId
+      ? (await this.groups.getGroupById(order.assignedGroupId.toString())).name
+      : '';
+    const cardContext = await this.loadCardContext(order, groupName);
+    return {
+      ok: true,
+      html: renderCredentialsHtml(order.orderCode, credentials, cardContext.groupProfile),
+    };
+  }
+
+  async handleDirectOtpRequest(
+    botId: string,
+    staffTgId: string,
+    orderId: string,
+    isResend: boolean,
+  ): Promise<ManualActionResult> {
+    const auth = await this.authorizeClaimer(botId, staffTgId, orderId);
+    if (!auth.ok || !auth.order) return auth;
+    const groupName = auth.order.assignedGroupId
+      ? (await this.groups.getGroupById(auth.order.assignedGroupId.toString())).name
+      : '';
+    const cardContext = await this.loadCardContext(auth.order, groupName);
+    const profile = cardContext.groupProfile;
+    const prompt = isResend
+      ? (profile?.otpResendPrompt ??
+        'Your previous OTP code expired. Please send a new OTP code to continue your order.')
+      : (profile?.otpInitialPrompt ??
+        'Please send your login OTP code to continue your order.');
+    return this.infoFlow.handleRequestInfoPreset(
+      botId,
+      staffTgId,
+      orderId,
+      CustomerInfoPromptType.OTP,
+      prompt,
+    );
+  }
+
+  async handleGroupFailureAction(
+    botId: string,
+    staffTgId: string,
+    orderId: string,
+    action: GroupFailureAction,
+  ): Promise<ManualActionResult> {
+    const auth = await this.authorizeClaimer(botId, staffTgId, orderId);
+    if (!auth.ok || !auth.order) return auth;
+    const groupName = auth.order.assignedGroupId
+      ? (await this.groups.getGroupById(auth.order.assignedGroupId.toString())).name
+      : '';
+    const cardContext = await this.loadCardContext(auth.order, groupName);
+    const reason =
+      cardContext.groupProfile?.resolveFailureReason(action) ??
+      (action === 'wrong_input'
+        ? 'Wrong UID / Account ID'
+        : action === 'price_higher'
+          ? 'Account store price is higher than expected'
+          : action === 'scan_failed'
+            ? 'QR scan failed or customer did not respond'
+            : 'Order processing error');
+    return this.handleFailAndRefundCallback(botId, staffTgId, orderId, reason);
   }
 
   // --- Customer OTP / Info & SLA Timers (delegated to manual/customer-info.flow.ts) ---
@@ -596,13 +698,14 @@ export class ManualFulfillmentService {
     order: OrderDocument,
     staffTgId: string,
     credentials: Record<string, string>,
+    groupProfile?: GroupRoutingRule | null,
   ): Promise<ManualActionResult> {
     const runtime = this.registry.getRuntimeBot(order.assignedOrderBotId?.toString() ?? '');
     if (!runtime) return { ok: false, alert: 'Order Bot is unavailable.' };
     try {
       await runtime.bot.api.sendMessage(
         staffTgId,
-        renderCredentialsHtml(order.orderCode, credentials),
+        renderCredentialsHtml(order.orderCode, credentials, groupProfile),
         { parse_mode: 'HTML' },
       );
       return { ok: true };
@@ -687,6 +790,7 @@ export class ManualFulfillmentService {
     const groupProfile =
       (productSlug ? getGroupRoutingRuleBySlug(productSlug) : null) ??
       (categorySlug ? getGroupRoutingRuleBySlug(categorySlug) : null) ??
+      (isQrLoginProduct(productSlug, productName) ? pubgMobileLoginQrGroup : null) ??
       matchGroupRoutingRule(groupName);
 
     const sensitiveInputs = this.getSensitiveInputs(order);
@@ -705,9 +809,10 @@ export class ManualFulfillmentService {
       gameLabel: (groupProfile?.gameFooter ?? gameLabel).toUpperCase(),
       customerLabel,
       isQrLogin:
-        groupProfile?.flow === 'QR_LOGIN' || isQrLoginProduct(productSlug, productName),
+        Boolean(groupProfile?.supportsQrLogin) || isQrLoginProduct(productSlug, productName),
       regionLabel: extractRegionFromProductName(productName),
       customerReplies,
+      groupProfile,
     };
   }
 
@@ -784,7 +889,12 @@ export class ManualFulfillmentService {
       order.status === OrderStatus.QUEUED_MANUAL
         ? buildClaimKeyboard(order.id)
         : order.status === OrderStatus.IN_PROGRESS_MANUAL
-          ? buildActiveOrderKeyboard(order, cardContext.isQrLogin, credentialDeepLink)
+          ? buildActiveOrderKeyboard(
+              order,
+              cardContext.isQrLogin,
+              credentialDeepLink,
+              cardContext.groupProfile,
+            )
           : new InlineKeyboard();
     await this.notifications.enqueueBotMessage({
       botId: order.assignedOrderBotId.toString(),
