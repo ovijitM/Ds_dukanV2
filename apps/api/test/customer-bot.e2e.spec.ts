@@ -981,4 +981,101 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       vi.restoreAllMocks();
     }
   });
+
+  it('shows individual rules confirmation screens (Back / Okay) for iTunes, Xbox, and PSN Loaded Accounts before displaying variants', async () => {
+    const staffActor = { staffId: seedStaffId, staffEmail: 'bot-seed@dsdukan.local' };
+
+    const loadedRoot = await categoriesService.create(
+      { name: 'Loaded Accounts', slug: 'loaded-accounts', fallbackEmoji: '•', sortOrder: 10, isActive: true },
+      staffActor,
+    );
+    const itunesCat = await categoriesService.create(
+      {
+        parentId: loadedRoot.id,
+        name: 'iTunes Loaded Account',
+        slug: 'loaded-account-itunes',
+        fallbackEmoji: '•',
+        sortOrder: 1,
+        isActive: true,
+      },
+      staffActor,
+    );
+    const xboxCat = await categoriesService.create(
+      {
+        parentId: loadedRoot.id,
+        name: 'Xbox Loaded Account',
+        slug: 'loaded-account-xbox',
+        fallbackEmoji: '•',
+        sortOrder: 2,
+        isActive: true,
+      },
+      staffActor,
+    );
+    const psnCat = await categoriesService.create(
+      {
+        parentId: loadedRoot.id,
+        name: 'PSN Loaded Account',
+        slug: 'loaded-account-psn',
+        fallbackEmoji: '•',
+        sortOrder: 3,
+        isActive: true,
+      },
+      staffActor,
+    );
+
+    const itunesProd = await productsService.create(
+      {
+        categoryId: itunesCat.id,
+        name: '9+ USA iTunes Account',
+        slug: 'itunes-loaded-account',
+        description: '',
+        fallbackEmoji: '•',
+        productType: ProductType.LOADED_ACCOUNT,
+        fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: true,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+
+    // 1. Tap iTunes Loaded Account -> Rules screen opens with Back (to Loaded Accounts) and Okay (catok)
+    await sendWebhook(makeCallbackUpdate(userATgId, `cat:${itunesCat.id}:1`));
+    const itunesRulesMsg = getLastMessageCall()!;
+    expect(String(itunesRulesMsg.payload.text)).toContain('12 hours');
+    expect(String(itunesRulesMsg.payload.text)).toContain('Do NOT remove 2FA');
+    const itunesRulesBtns = flattenKeyboardButtons(
+      itunesRulesMsg.payload.reply_markup as InlineKeyboardMarkup,
+    );
+    expect(itunesRulesBtns).toEqual([
+      { text: 'Back', callback_data: `cat:${loadedRoot.id}:1`, icon_custom_emoji_id: undefined },
+      { text: 'Okay', callback_data: `catok:${itunesCat.id}:1`, icon_custom_emoji_id: undefined },
+    ]);
+
+    // 2. Tap Okay -> iTunes variants list opens
+    await sendWebhook(makeCallbackUpdate(userATgId, `catok:${itunesCat.id}:1`));
+    const itunesVariantsMsg = getLastMessageCall()!;
+    const variantCallbacks = flattenCallbackData(
+      itunesVariantsMsg.payload.reply_markup as InlineKeyboardMarkup,
+    );
+    expect(variantCallbacks).toContain(`prod:${itunesProd.id}`);
+
+    // 3. Tap Xbox Loaded Account -> 48-HOUR WARRANTY rules screen opens
+    await sendWebhook(makeCallbackUpdate(userATgId, `cat:${xboxCat.id}:1`));
+    const xboxRulesMsg = getLastMessageCall()!;
+    expect(String(xboxRulesMsg.payload.text)).toContain('48-HOUR WARRANTY');
+    expect(
+      flattenCallbackData(xboxRulesMsg.payload.reply_markup as InlineKeyboardMarkup),
+    ).toEqual([`cat:${loadedRoot.id}:1`, `catok:${xboxCat.id}:1`]);
+
+    // 4. Tap PSN Loaded Account -> 72-HOUR WARRANTY rules screen opens
+    await sendWebhook(makeCallbackUpdate(userATgId, `cat:${psnCat.id}:1`));
+    const psnRulesMsg = getLastMessageCall()!;
+    expect(String(psnRulesMsg.payload.text)).toContain('72-HOUR WARRANTY');
+    expect(
+      flattenCallbackData(psnRulesMsg.payload.reply_markup as InlineKeyboardMarkup),
+    ).toEqual([`cat:${loadedRoot.id}:1`, `catok:${psnCat.id}:1`]);
+  });
 });

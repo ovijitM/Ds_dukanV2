@@ -7,6 +7,7 @@ import { escapeHtml } from '../../../notifications/telegram-html.util';
 import { UserView } from '../../../users/users.service';
 import { CustomerBotContext } from '../customer-bot.context';
 import { buildQuantityOptions } from './checkout.handlers';
+import { getLoadedAccountRulesHtml } from './loaded-account-rules';
 import { CATALOG_PAGE_SIZE, CustomerBotHandlerDeps } from './types';
 import {
   buildCatalogButton,
@@ -62,6 +63,7 @@ export async function showCategoryPage(
   deps: CustomerBotHandlerDeps,
   categoryId: string,
   requestedPage: number,
+  options?: { rulesAccepted?: boolean },
 ): Promise<void> {
   if (!(await guardStoreOpen(ctx, deps))) {
     return;
@@ -96,6 +98,16 @@ export async function showCategoryPage(
     return;
   }
 
+  const backTarget = category.parentId ? `cat:${category.parentId}:1` : 'cat:root';
+  const rulesHtml = getLoadedAccountRulesHtml(category.slug);
+  if (rulesHtml && !options?.rulesAccepted) {
+    const rulesKeyboard = new InlineKeyboard()
+      .text('Back', backTarget)
+      .text('Okay', `catok:${category.id}:1`);
+    await renderScreen(ctx, rulesHtml, rulesKeyboard);
+    return;
+  }
+
   const parentCategory = category.parentId
     ? allCategories.find((c) => c.id === category.parentId)
     : null;
@@ -123,7 +135,6 @@ export async function showCategoryPage(
     onlySubCategories: subCategories.length > 0 && activeProducts.length === 0,
   });
 
-  const backTarget = category.parentId ? `cat:${category.parentId}:1` : 'cat:root';
   if (entries.length === 0) {
     const emptyKb = new InlineKeyboard().text('Back', backTarget).text('Home', 'nav:home');
     await renderScreen(ctx, `${header}\n\n${CUSTOMER_COPY.catalogEmpty()}`, emptyKb);
@@ -155,11 +166,12 @@ export async function showCategoryPage(
       .row();
   }
   if (totalPages > 1) {
+    const pagePrefix = rulesHtml ? 'catok' : 'cat';
     if (safePage > 1) {
-      keyboard.text('Prev', `cat:${categoryId}:${safePage - 1}`);
+      keyboard.text('Prev', `${pagePrefix}:${categoryId}:${safePage - 1}`);
     }
     if (safePage < totalPages) {
-      keyboard.text('Next', `cat:${categoryId}:${safePage + 1}`);
+      keyboard.text('Next', `${pagePrefix}:${categoryId}:${safePage + 1}`);
     }
     keyboard.row();
   }
@@ -428,7 +440,7 @@ export async function showProductDetail(
       )
       .row();
   }
-  keyboard.text('Back', `cat:${product.categoryId}:1`).text('Home', 'nav:home');
+  keyboard.text('Back', `catok:${product.categoryId}:1`).text('Home', 'nav:home');
 
   const html =
     activePackages.length > 0
@@ -574,6 +586,18 @@ export function registerCatalogCallbacks(
     const categoryId = ctx.match[1]!;
     const page = Number.parseInt(ctx.match[2]!, 10) || 1;
     await showCategoryPage(ctx, deps, categoryId, page);
+  });
+
+  bot.callbackQuery(/^catok:([a-fA-F0-9]{24}):(\d+)$/, async (ctx) => {
+    await safeAnswerCallback(ctx);
+    resetSession(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) {
+      return;
+    }
+    const categoryId = ctx.match[1]!;
+    const page = Number.parseInt(ctx.match[2]!, 10) || 1;
+    await showCategoryPage(ctx, deps, categoryId, page, { rulesAccepted: true });
   });
 
   bot.callbackQuery(/^prod:([a-fA-F0-9]{24})$/, async (ctx) => {
