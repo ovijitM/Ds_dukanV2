@@ -116,6 +116,7 @@ export const CUSTOMER_COPY = {
     emoji: string;
     name: string;
     categoryName?: string | null;
+    categorySlug?: string | null;
     description?: string | null;
     fulfillmentMode: string;
     productType?: ProductType | string;
@@ -139,6 +140,57 @@ export const CUSTOMER_COPY = {
         '<b>Valid :</b> 1 Year Stockable Redeem Code',
         '',
         '<b>Note :</b> All code 1 year Stockable 100% Safe and Warranty',
+      ];
+      if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
+        lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
+      }
+      lines.push('', 'Select a package:');
+      return lines.join('\n');
+    }
+
+    if (params.productType === ProductType.LOADED_ACCOUNT) {
+      const haystack = `${params.categorySlug ?? ''} ${params.categoryName ?? ''} ${params.name}`.toLowerCase();
+      const warrantyHours = haystack.includes('xbox')
+        ? 48
+        : haystack.includes('psn')
+          ? 72
+          : 12;
+
+      const parenRegion = params.name.match(/\(([^)]+)\)/)?.[1]?.trim();
+      const tokenRegion = params.name.match(/\b(USA|AUD|SAR|UK|EUR|EURO|UAE)\b/i)?.[1]?.trim();
+      const rawRegion = params.regionLabel?.trim() || parenRegion || tokenRegion || 'USA';
+      const regionUpper = rawRegion.toUpperCase() === 'EURO' ? 'EUR' : rawRegion.toUpperCase();
+
+      const flagByRegion: Record<string, string> = {
+        USA: '🇺🇸',
+        AUD: '🇦🇺',
+        SAR: '🇸🇦',
+        UK: '🇬🇧',
+        EUR: '🇪🇺',
+        UAE: '🇦🇪',
+      };
+      const flag = flagByRegion[regionUpper] ?? '';
+
+      let title: string;
+      if (haystack.includes('itunes')) {
+        const prefix = params.name.match(/^\s*(9\+)\s/i)?.[1]?.toUpperCase();
+        title = `${prefix ? `${prefix} ` : ''}${regionUpper}${flag ? ` ${flag}` : ''} ITUNES LOADED ACCOUNT`;
+      } else if (haystack.includes('xbox')) {
+        title = `XBOX ${regionUpper}${flag ? ` ${flag}` : ''} LOADED ACCOUNT`;
+      } else if (haystack.includes('psn')) {
+        title = `PSN ${regionUpper}${flag ? ` ${flag}` : ''} LOADED ACCOUNT`;
+      } else {
+        title = `${params.name.toUpperCase()}${flag ? ` ${flag}` : ''}`;
+      }
+
+      const lines = [
+        `<b>${escapeHtml(title)}</b>`,
+        '',
+        `<b>REGION :</b> ${escapeHtml(regionUpper)}`,
+        '',
+        `<b>${warrantyHours} Hours Warranty After Sale</b>`,
+        '',
+        'Please review all rules carefully before purchasing any Loaded Account.',
       ];
       if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
         lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);

@@ -1112,13 +1112,69 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       { text: 'Okay', callback_data: `catok:${itunesCat.id}:1`, icon_custom_emoji_id: undefined },
     ]);
 
-    // 2. Tap Okay -> iTunes variants list opens
+    // 2. Tap Okay -> iTunes variants list opens -> Tap variant -> shows 12h warranty Loaded Account header + View Rules button
     await sendWebhook(makeCallbackUpdate(userATgId, `catok:${itunesCat.id}:1`));
     const itunesVariantsMsg = getLastMessageCall()!;
     const variantCallbacks = flattenCallbackData(
       itunesVariantsMsg.payload.reply_markup as InlineKeyboardMarkup,
     );
     expect(variantCallbacks).toContain(`prod:${itunesProd.id}`);
+
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${itunesProd.id}`));
+    const itunesProdMsg = getLastMessageCall()!;
+    expect(String(itunesProdMsg.payload.text)).toContain('9+ USA 🇺🇸 ITUNES LOADED ACCOUNT');
+    expect(String(itunesProdMsg.payload.text)).toContain('<b>REGION :</b> USA');
+    expect(String(itunesProdMsg.payload.text)).toContain('<b>12 Hours Warranty After Sale</b>');
+    expect(String(itunesProdMsg.payload.text)).toContain(
+      'Please review all rules carefully before purchasing any Loaded Account.',
+    );
+    expect(
+      flattenKeyboardTexts(itunesProdMsg.payload.reply_markup as InlineKeyboardMarkup),
+    ).toContain('View Rules');
+
+    // Verify Xbox (48h) and PSN (72h) Loaded Account product headers
+    const xboxProd = await productsService.create(
+      {
+        categoryId: xboxCat.id,
+        name: 'Xbox USA Account',
+        slug: 'xbox-loaded-account',
+        description: '',
+        fallbackEmoji: '•',
+        productType: ProductType.LOADED_ACCOUNT,
+        fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: true,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${xboxProd.id}`));
+    expect(String(getLastMessageCall()!.payload.text)).toContain('<b>48 Hours Warranty After Sale</b>');
+
+    const psnProd = await productsService.create(
+      {
+        categoryId: psnCat.id,
+        name: 'PSN Account (UK)',
+        slug: 'psn-loaded-account-uk',
+        description: '',
+        fallbackEmoji: '•',
+        productType: ProductType.LOADED_ACCOUNT,
+        fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: true,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${psnProd.id}`));
+    const psnProdText = String(getLastMessageCall()!.payload.text);
+    expect(psnProdText).toContain('PSN UK 🇬🇧 LOADED ACCOUNT');
+    expect(psnProdText).toContain('<b>REGION :</b> UK');
+    expect(psnProdText).toContain('<b>72 Hours Warranty After Sale</b>');
 
     // 3. Tap Xbox Loaded Account -> 48-HOUR WARRANTY rules screen opens
     await sendWebhook(makeCallbackUpdate(userATgId, `cat:${xboxCat.id}:1`));

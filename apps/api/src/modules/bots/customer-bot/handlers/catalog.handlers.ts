@@ -419,6 +419,7 @@ export async function showProductDetail(
     emoji: renderCustomEmojiOnly(product.customEmojiId, product.fallbackEmoji),
     name: product.name,
     categoryName: category?.name ?? null,
+    categorySlug: category?.slug ?? null,
     description: product.description,
     fulfillmentMode: product.fulfillmentMode,
     productType: product.productType,
@@ -441,6 +442,9 @@ export async function showProductDetail(
         }),
       )
       .row();
+  }
+  if (category && getLoadedAccountRulesHtml(category.slug)) {
+    keyboard.text('View Rules', `cat:${product.categoryId}:1`).row();
   }
   keyboard.text('Back', `catok:${product.categoryId}:1`).text('Home', 'nav:home');
 
