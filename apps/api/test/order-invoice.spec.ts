@@ -2,10 +2,24 @@ import { OrderStatus } from '@dsdukan/shared';
 import { describe, expect, it } from 'vitest';
 import {
   buildOrderInvoiceSvg,
+  isInvoiceEligibleProduct,
   renderOrderInvoicePng,
 } from '../src/modules/orders/order-invoice.renderer';
 
 describe('Order Invoice Screenshot Renderer', () => {
+  it('restricts invoice screenshot eligibility strictly to the 4 PUBG products', () => {
+    expect(isInvoiceEligibleProduct('pubg-auto-top-up')).toBe(true);
+    expect(isInvoiceEligibleProduct('pubg-cn-web')).toBe(true);
+    expect(isInvoiceEligibleProduct('pubg-card')).toBe(true);
+    expect(isInvoiceEligibleProduct('pubg-subscription')).toBe(true);
+
+    expect(isInvoiceEligibleProduct('pubg-wow-token')).toBe(false);
+    expect(isInvoiceEligibleProduct('pubg-mobile-login-qr-huawei')).toBe(false);
+    expect(isInvoiceEligibleProduct('mobile-legends-myanmar')).toBe(false);
+    expect(isInvoiceEligibleProduct('itunes-loaded-account')).toBe(false);
+    expect(isInvoiceEligibleProduct(null)).toBe(false);
+  });
+
   it('builds escaped dark-theme SVG markup with all order metadata', () => {
     const svg = buildOrderInvoiceSvg({
       orderCode: 'ORD-20261222-INV001',

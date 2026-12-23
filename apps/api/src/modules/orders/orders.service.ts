@@ -47,7 +47,7 @@ import { StockService } from '../stock/stock.service';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { WalletService } from '../wallet/wallet.service';
 import { Order, OrderDocument, OrderTimelineEntry } from './schemas/order.schema';
-import { renderOrderInvoicePng } from './order-invoice.renderer';
+import { isInvoiceEligibleProduct, renderOrderInvoicePng } from './order-invoice.renderer';
 import { escapeHtml } from '../notifications/telegram-html.util';
 import { FulfillmentGroupsService } from '../bots/order-bots/fulfillment-groups.service';
 import { TopupProviderRegistryService } from '../fulfillment/adapters/topup-provider-registry.service';
@@ -76,6 +76,8 @@ export interface OrderSummaryView {
   userUsername: string | null;
   productId: string;
   productName: string | null;
+  productSlug?: string | null;
+  invoiceEligible?: boolean;
   packageId: string;
   packageName: string | null;
   quantity: number;
@@ -128,6 +130,8 @@ export interface CustomerOrderView {
   userId: string;
   productId: string;
   productName: string | null;
+  productSlug?: string | null;
+  invoiceEligible?: boolean;
   packageId: string;
   packageName: string | null;
   quantity: number;
@@ -160,7 +164,7 @@ export interface OrdersListQuery {
 
 interface RelatedLookupMaps {
   users: Map<string, { telegramId: string; username: string | null }>;
-  products: Map<string, { name: string }>;
+  products: Map<string, { name: string; slug: string }>;
   packages: Map<string, { name: string }>;
 }
 
@@ -398,7 +402,7 @@ export class OrdersService {
 
     const [userDocs, productDocs, packageDocs] = await Promise.all([
       this.userModel.find({ _id: { $in: userIds } }).select('telegramId username').lean(),
-      this.productModel.find({ _id: { $in: productIds } }).select('name').lean(),
+      this.productModel.find({ _id: { $in: productIds } }).select('name slug').lean(),
       this.packageModel.find({ _id: { $in: packageIds } }).select('name').lean(),
     ]);
 
@@ -409,7 +413,9 @@ export class OrdersService {
           { telegramId: u.telegramId, username: u.username ?? null },
         ]),
       ),
-      products: new Map(productDocs.map((p) => [p._id.toString(), { name: p.name }])),
+      products: new Map(
+        productDocs.map((p) => [p._id.toString(), { name: p.name, slug: p.slug }]),
+      ),
       packages: new Map(packageDocs.map((p) => [p._id.toString(), { name: p.name }])),
     };
   }
@@ -428,6 +434,8 @@ export class OrdersService {
       userUsername: userMeta?.username ?? null,
       productId: doc.productId.toString(),
       productName: prodMeta?.name ?? null,
+      productSlug: prodMeta?.slug ?? null,
+      invoiceEligible: isInvoiceEligibleProduct(prodMeta?.slug),
       packageId: doc.packageId.toString(),
       packageName: pkgMeta?.name ?? null,
       quantity: doc.quantity,
@@ -482,7 +490,7 @@ export class OrdersService {
 
   private toCustomerOrderView(
     doc: OrderDocument,
-    names: { productName: string | null; packageName: string | null },
+    names: { productName: string | null; productSlug?: string | null; packageName: string | null },
   ): CustomerOrderView {
     return {
       id: doc._id.toString(),
@@ -491,6 +499,8 @@ export class OrdersService {
       userId: doc.userId.toString(),
       productId: doc.productId.toString(),
       productName: names.productName,
+      productSlug: names.productSlug ?? null,
+      invoiceEligible: isInvoiceEligibleProduct(names.productSlug),
       packageId: doc.packageId.toString(),
       packageName: names.packageName,
       quantity: doc.quantity,
@@ -617,8 +627,10 @@ export class OrdersService {
     if (existing) {
       this.assertMatchingIdempotentOrder(existing, input.userId, dto.packageId, dto.quantity);
       const maps = await this.loadRelatedMaps([existing]);
+      const prodMeta = maps.products.get(existing.productId.toString());
       const order = this.toCustomerOrderView(existing, {
-        productName: maps.products.get(existing.productId.toString())?.name ?? null,
+        productName: prodMeta?.name ?? null,
+        productSlug: prodMeta?.slug ?? null,
         packageName: maps.packages.get(existing.packageId.toString())?.name ?? null,
       });
       return { order, deliveredItems: order.deliveredItems, duplicateReplay: true };
@@ -720,7 +732,11 @@ export class OrdersService {
       return { document, duplicateReplay: false };
     });
 
-    const orderView = this.toCustomerOrderView(created.document, { productName: product.name, packageName: pkg.name });
+    const orderView = this.toCustomerOrderView(created.document, {
+      productName: product.name,
+      productSlug: product.slug,
+      packageName: pkg.name,
+    });
     if (!created.duplicateReplay) {
       if (product.fulfillmentMode === FulfillmentMode.AUTO_API) await this.fulfillmentQueue?.enqueueApiDispatch(orderView.id);
       else await this.fulfillmentQueue?.enqueueManualDispatch(orderView.id);
@@ -773,8 +789,10 @@ export class OrdersService {
     if (preExisting) {
       this.assertMatchingIdempotentOrder(preExisting, input.userId, dto.packageId, dto.quantity);
       const maps = await this.loadRelatedMaps([preExisting]);
+      const prodMeta = maps.products.get(preExisting.productId.toString());
       const orderView = this.toCustomerOrderView(preExisting, {
-        productName: maps.products.get(preExisting.productId.toString())?.name ?? null,
+        productName: prodMeta?.name ?? null,
+        productSlug: prodMeta?.slug ?? null,
         packageName: maps.packages.get(preExisting.packageId.toString())?.name ?? null,
       });
       return {
@@ -823,7 +841,7 @@ export class OrdersService {
 
     const unitPriceStr = fromDecimal128(pkg.price);
     const totalAmountStr = multiplyUsdt(unitPriceStr, dto.quantity);
-    const names = { productName: product.name, packageName: pkg.name };
+    const names = { productName: product.name, productSlug: product.slug, packageName: pkg.name };
     const orderNumbers = await this.allocateOrderNumbers(product._id.toString(), new Date());
 
     try {
@@ -981,7 +999,9 @@ export class OrdersService {
               extra: {
                 reply_markup: {
                   inline_keyboard: [
-                    [{ text: 'Send Screenshot', callback_data: `ord:invoice:${txResult.order.id}` }],
+                    ...(isInvoiceEligibleProduct(product.slug)
+                      ? [[{ text: 'Send Screenshot', callback_data: `ord:invoice:${txResult.order.id}` }]]
+                      : []),
                     [
                       { text: 'My Orders', callback_data: 'orders:1' },
                       { text: 'Home', callback_data: 'nav:home' },
@@ -1397,7 +1417,7 @@ export class OrdersService {
     if (completion.commission && this.notificationsService) {
       const [buyer, product, pkg] = await Promise.all([
         this.userModel.findById(completion.order.userId).select('telegramId').lean().exec(),
-        this.productModel.findById(completion.order.productId).select('name').lean().exec(),
+        this.productModel.findById(completion.order.productId).select('name slug').lean().exec(),
         this.packageModel.findById(completion.order.packageId).select('name').lean().exec(),
       ]);
       const deliveredItems = input.deliveryData ?? [];
@@ -1415,7 +1435,9 @@ export class OrdersService {
           extra: {
             reply_markup: {
               inline_keyboard: [
-                [{ text: 'Send Screenshot', callback_data: `ord:invoice:${completion.order.id}` }],
+                ...(isInvoiceEligibleProduct(product?.slug)
+                  ? [[{ text: 'Send Screenshot', callback_data: `ord:invoice:${completion.order.id}` }]]
+                  : []),
                 [
                   { text: 'My Orders', callback_data: 'orders:1' },
                   { text: 'Home', callback_data: 'nav:home' },
@@ -1785,7 +1807,7 @@ export class OrdersService {
     }
 
     const [product, pkg, user] = await Promise.all([
-      this.productModel.findById(order.productId).select('name').lean().exec(),
+      this.productModel.findById(order.productId).select('name slug').lean().exec(),
       this.packageModel.findById(order.packageId).select('name').lean().exec(),
       this.userModel
         .findById(order.userId)
@@ -1793,6 +1815,12 @@ export class OrdersService {
         .lean()
         .exec(),
     ]);
+
+    if (!isInvoiceEligibleProduct(product?.slug)) {
+      throw new BadRequestException(
+        'Invoice screenshot is only available for PUBG Auto Top-Up, PUBG CN Web / Razer, PUBG Via Card, and PUBG Subscription orders',
+      );
+    }
 
     const completedEntry = [...(order.statusTimeline ?? [])]
       .reverse()
@@ -1921,12 +1949,14 @@ export class OrdersService {
 
     const maps = await this.loadRelatedMaps(docs);
     return {
-      items: docs.map((doc) =>
-        this.toCustomerOrderView(doc, {
-          productName: maps.products.get(doc.productId.toString())?.name ?? null,
+      items: docs.map((doc) => {
+        const prodMeta = maps.products.get(doc.productId.toString());
+        return this.toCustomerOrderView(doc, {
+          productName: prodMeta?.name ?? null,
+          productSlug: prodMeta?.slug ?? null,
           packageName: maps.packages.get(doc.packageId.toString())?.name ?? null,
-        }),
-      ),
+        });
+      }),
       total,
       page: normalizedPage,
       limit: normalizedLimit,

@@ -58,6 +58,8 @@ export interface OrderSummaryView {
   userUsername: string | null;
   productId: string;
   productName: string | null;
+  productSlug?: string | null;
+  invoiceEligible?: boolean;
   packageId: string;
   packageName: string | null;
   quantity: number;
@@ -257,6 +259,7 @@ export function OrderDetailDrawer({
   const order = detailQuery.data;
   const isInvoiceReady = Boolean(
     order &&
+      order.invoiceEligible &&
       (order.status === OrderStatus.COMPLETED || order.status === OrderStatus.PARTIALLY_REFUNDED),
   );
   const isOpenManual = Boolean(

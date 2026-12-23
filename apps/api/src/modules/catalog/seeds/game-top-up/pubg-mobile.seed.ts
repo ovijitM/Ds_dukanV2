@@ -92,25 +92,7 @@ export const PUBG_MOBILE_PRODUCTS: SeedProductDef[] = [
     fallbackEmoji: '👑',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      {
-        key: 'player_id',
-        label: 'Player ID',
-        type: InputFieldType.NUMBER,
-        required: true,
-        validationRegex: '^[0-9]{7,12}$',
-        isSensitive: false,
-        stepOrder: 1,
-      },
-      {
-        key: 'login_credentials',
-        label: 'Login Email / Password',
-        type: InputFieldType.PASSWORD,
-        required: true,
-        isSensitive: true,
-        stepOrder: 2,
-      },
-    ],
+    inputSchema: PUBG_UID_SCHEMA,
     syncPackages: true,
     packages: [
       { name: 'First Purchase Pack (Growth 1)', price: '0.9500', costPrice: '0.8700' },

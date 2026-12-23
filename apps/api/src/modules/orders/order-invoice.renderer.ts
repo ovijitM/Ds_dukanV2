@@ -3,6 +3,19 @@ import { join, resolve } from 'node:path';
 import { OrderStatus } from '@dsdukan/shared';
 import { Resvg } from '@resvg/resvg-js';
 
+/** Product slugs eligible for Order Details invoice screenshot generation (`Send Screenshot`). */
+export const INVOICE_ELIGIBLE_PRODUCT_SLUGS: ReadonlySet<string> = new Set([
+  'pubg-auto-top-up',
+  'pubg-cn-web',
+  'pubg-card',
+  'pubg-subscription',
+]);
+
+export function isInvoiceEligibleProduct(productSlug?: string | null): boolean {
+  if (!productSlug) return false;
+  return INVOICE_ELIGIBLE_PRODUCT_SLUGS.has(productSlug.trim().toLowerCase());
+}
+
 export interface OrderInvoiceRenderData {
   orderCode: string;
   createdAt: Date | string;

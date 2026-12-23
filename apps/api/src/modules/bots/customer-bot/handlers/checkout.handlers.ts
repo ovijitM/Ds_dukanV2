@@ -532,11 +532,11 @@ export async function handleBuyConfirm(
       totalAmount: result.order.totalAmount,
       deliveredItems: result.deliveredItems,
     });
-    const receiptKb = new InlineKeyboard()
-      .text('Send Screenshot', `ord:invoice:${result.order.id}`)
-      .row()
-      .text('My Orders', 'orders:1')
-      .text('Home', 'nav:home');
+    const receiptKb = new InlineKeyboard();
+    if (result.order.invoiceEligible) {
+      receiptKb.text('Send Screenshot', `ord:invoice:${result.order.id}`).row();
+    }
+    receiptKb.text('My Orders', 'orders:1').text('Home', 'nav:home');
     const renderedMessageId = await renderScreen(ctx, receiptHtml, receiptKb);
     if (
       typeof renderedMessageId === 'number' &&

@@ -811,7 +811,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(receiptText).toContain('GOLD-CODE-1');
     expect(receiptText).toContain('GOLD-CODE-2');
 
-    // Persisted customerMessageId on the Order matches the single edited card & includes Send Screenshot button
+    // Persisted customerMessageId on the Order matches the single edited card & omits Send Screenshot for non-PUBG products
     const createdOrderDoc = await orderModel
       .findOne({ status: OrderStatus.COMPLETED })
       .sort({ createdAt: -1 })
@@ -821,18 +821,14 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     const receiptCallbacks = flattenCallbackData(
       confirmStepMsgs[0]!.payload.reply_markup as InlineKeyboardMarkup,
     );
-    expect(receiptCallbacks).toContain(`ord:invoice:${createdOrderDoc!._id.toString()}`);
+    expect(receiptCallbacks).not.toContain(`ord:invoice:${createdOrderDoc!._id.toString()}`);
 
-    // Clicking Send Screenshot generates PNG and sends photo to customer
-    const beforeInvoiceIdx = apiCalls.length;
+    // Direct ord:invoice callback for non-PUBG product does NOT send a photo
+    const beforeNonPubgInvoiceIdx = apiCalls.length;
     await sendWebhook(
       makeCallbackUpdate(userBTgId, `ord:invoice:${createdOrderDoc!._id.toString()}`, 7050),
     );
-    const photoCall = apiCalls
-      .slice(beforeInvoiceIdx)
-      .find((c) => c.method === 'sendPhoto');
-    expect(photoCall).toBeDefined();
-    expect(String(photoCall!.payload.caption)).toContain('ORDER DETAILS');
+    expect(apiCalls.slice(beforeNonPubgInvoiceIdx).find((c) => c.method === 'sendPhoto')).toBeUndefined();
 
     // Repeat buy:confirm double-tap does NOT double-charge
     const userBAfterOrder = (await usersService.findByTelegramId(String(userBTgId)))!;
@@ -878,6 +874,68 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(refText).toContain('Tier 1 – Starter');
     expect(refText).toContain('Tier 5 – Platinum');
     expect(refText).toContain('Successful Referrals:</b> 1');
+
+    // Eligible PUBG product (pubg-cn-web) DOES expose Send Screenshot and sends PNG photo
+    const staffActor = { staffId: seedStaffId, staffEmail: 'bot-seed@dsdukan.local' };
+    const pubgCnProd = await productsService.create(
+      {
+        categoryId: rootCatId,
+        name: 'PUBG CN Web / Razer',
+        slug: 'pubg-cn-web',
+        fallbackEmoji: '•',
+        description: '',
+        productType: ProductType.MANUAL_DIRECT,
+        fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+        referralCommissionEnabled: false,
+        autoRefundOnApiReject: true,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 50,
+      },
+      staffActor,
+    );
+    const pubgCnPkg = await packagesService.create(
+      {
+        productId: pubgCnProd.id,
+        name: '60 UC CN Web',
+        fallbackEmoji: '•',
+        price: '1.0000',
+        costPrice: '0.8000',
+        minQuantity: 1,
+        maxQuantity: 1,
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+    await stockService.bulkUpload(
+      { packageId: pubgCnPkg.id, items: ['PUBG-CN-ITEM-1'] },
+      staffActor,
+    );
+    await sendWebhook(makeCallbackUpdate(userBTgId, `qty:${pubgCnPkg.id}:1`));
+    const beforePubgConfirmIdx = apiCalls.length;
+    await sendWebhook(makeCallbackUpdate(userBTgId, 'buy:confirm', 7060));
+    const pubgReceiptMsg = apiCalls
+      .slice(beforePubgConfirmIdx)
+      .find((c) => c.method === 'sendMessage' || c.method === 'editMessageText')!;
+    const pubgOrderDoc = await orderModel
+      .findOne({ productId: new Types.ObjectId(pubgCnProd.id), status: OrderStatus.COMPLETED })
+      .lean()
+      .exec();
+    expect(pubgOrderDoc).not.toBeNull();
+    expect(
+      flattenCallbackData(pubgReceiptMsg.payload.reply_markup as InlineKeyboardMarkup),
+    ).toContain(`ord:invoice:${pubgOrderDoc!._id.toString()}`);
+
+    const beforeInvoiceIdx = apiCalls.length;
+    await sendWebhook(
+      makeCallbackUpdate(userBTgId, `ord:invoice:${pubgOrderDoc!._id.toString()}`, 7060),
+    );
+    const photoCall = apiCalls
+      .slice(beforeInvoiceIdx)
+      .find((c) => c.method === 'sendPhoto');
+    expect(photoCall).toBeDefined();
+    expect(String(photoCall!.payload.caption)).toContain('ORDER DETAILS');
   });
 
   it('initializes gracefully with bot=null when CUSTOMER_BOT_TOKEN is missing and RedisSessionStorage preserves 1h EX TTL', async () => {

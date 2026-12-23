@@ -294,8 +294,9 @@ export function registerAccountCallbacks(
     }
     const kb = new InlineKeyboard();
     if (
-      order.status === OrderStatus.COMPLETED ||
-      order.status === OrderStatus.PARTIALLY_REFUNDED
+      order.invoiceEligible &&
+      (order.status === OrderStatus.COMPLETED ||
+        order.status === OrderStatus.PARTIALLY_REFUNDED)
     ) {
       kb.text('Send Screenshot', `ord:invoice:${order.id}`).row();
     }
@@ -329,8 +330,12 @@ export function registerAccountCallbacks(
       if (typeof sent?.message_id === 'number') {
         await deps.ordersService.setCustomerMessageId(orderId, sent.message_id);
       }
-    } catch {
-      await safeAnswerCallback(ctx, 'Invoice screenshot is only available for completed orders.');
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message.trim()
+          ? err.message.trim().slice(0, 180)
+          : 'Invoice screenshot is not available for this order.';
+      await safeAnswerCallback(ctx, msg);
     }
   });
 
