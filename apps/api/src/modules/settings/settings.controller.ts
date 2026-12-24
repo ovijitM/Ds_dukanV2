@@ -8,6 +8,7 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   IntegrationsStatusService,
   IntegrationsStatusSnapshot,
+  SparkDiagnosticsSnapshot,
 } from './integrations-status.service';
 import { SettingsService, SystemSettingsView } from './settings.service';
 
@@ -35,6 +36,11 @@ export class SettingsController {
   async getIntegrationsStatus(): Promise<IntegrationsStatusSnapshot> {
     const settings = await this.settingsService.getSettings();
     return this.integrationsStatus.collect(settings);
+  }
+
+  @Get('spark-diagnostics')
+  async getSparkDiagnostics(): Promise<SparkDiagnosticsSnapshot> {
+    return this.integrationsStatus.collectSparkDiagnostics();
   }
 
   @Patch()

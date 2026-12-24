@@ -3,6 +3,21 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { toDecimal128 } from '../../../common/db/decimal128.util';
 
+export interface OrderFulfillmentMeta {
+  providerKey?: string;
+  sparkJobId?: string;
+  sparkPicks?: Record<string, number>;
+  apiJobStartedAt?: string;
+  midasbuyOrderNumbers?: string[];
+  characName?: string;
+  targetUc?: number;
+  expectedCodes?: number;
+  creditedUc?: number;
+  remainingUc?: number;
+  errorCodes?: string[];
+  fallbackReason?: string;
+}
+
 @Schema({ _id: false })
 export class OrderTimelineEntry {
   @Prop({ type: String, enum: Object.values(OrderStatus), required: true })
@@ -132,6 +147,9 @@ export class Order {
   // Omit when absent (never default to null) so { externalApiRef: 1 } sparse index remains sparse.
   @Prop({ type: String, required: false })
   externalApiRef?: string;
+
+  @Prop({ type: MongooseSchema.Types.Mixed, default: null })
+  fulfillmentMeta!: OrderFulfillmentMeta | null;
 
   @Prop({ type: String, default: null })
   failureReason!: string | null;

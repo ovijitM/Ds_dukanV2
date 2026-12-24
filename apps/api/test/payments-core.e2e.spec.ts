@@ -179,7 +179,8 @@ describe('Payments Core: Deposits Schema, Replay Locks, ACID Credit Engine & RBA
     expect(d1.requestedAmount).toBeNull();
     expect(d1.expiresAt).not.toBeNull();
     expect(d2.requestedAmount).toBe('25.5000');
-    expect(d2.expiresAt).toBeNull();
+    expect(d2.expiresAt).not.toBeNull();
+    expect(d3.expiresAt).not.toBeNull();
     expect(d3.network).toBe('BSC');
 
     // Sparse-unique fields MUST be completely omitted on raw MongoDB documents when unset.

@@ -142,6 +142,14 @@ export class CatalogSeedService {
         if (prodDoc.fulfillmentMode !== prod.fulfillmentMode) {
           prodPatch.fulfillmentMode = prod.fulfillmentMode;
         }
+        if (
+          prod.apiProviderConfig &&
+          (!prodDoc.apiProviderConfig ||
+            (prod.slug === 'pubg-auto-top-up' &&
+              prodDoc.apiProviderConfig.providerKey === 'pubg_mock'))
+        ) {
+          prodPatch.apiProviderConfig = prod.apiProviderConfig;
+        }
         if (prod.inputSchema && prod.inputSchema.length > 0) {
           const existingSchemaSig = JSON.stringify(
             (prodDoc.inputSchema ?? []).map((f) => ({

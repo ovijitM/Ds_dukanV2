@@ -308,7 +308,7 @@ async function handleTopupMethodSelection(
   }
 
   if (method === DepositMethod.BINANCE_PAY_RO) {
-    const graceMins = settings.binanceNoteGraceMinutes;
+    const graceMins = Math.min(settings.binanceNoteGraceMinutes, 60);
     const graceLabel = graceMins % 60 === 0 ? `${graceMins / 60}h` : `${graceMins} min`;
     const html = [
       '🟡 <b>Binance Pay Deposit</b>',
@@ -342,7 +342,7 @@ async function handleTopupMethodSelection(
       `🆔 <b>Bybit UID:</b> <code>${escapeHtml(bybitUid)}</code>`,
       '💵 <b>Asset:</b> <code>USDT</code> (Internal Transfer)',
       `📉 <b>Minimum Deposit:</b> <code>${escapeHtml(settings.minDepositUsdt)} USDT</code>`,
-      `⏱ <b>Lookback Window:</b> Transfers within the last <b>${settings.depositLookbackHours}h</b> are eligible.`,
+      '⏱ <b>Payment Window:</b> <b>1 hour</b> (unpaid deposits close automatically)',
       '',
       "Send an internal USDT transfer to the Bybit UID above, then tap <b>I've Sent — Submit TxID</b>.",
     ].join('\n');
@@ -367,6 +367,7 @@ async function handleTopupMethodSelection(
     `📬 <b>Receiving Address:</b> <code>${escapeHtml(bep20Address)}</code>`,
     `📉 <b>Minimum Deposit:</b> <code>${escapeHtml(settings.minDepositUsdt)} USDT</code>`,
     `🛡 <b>Confirmations Required:</b> <b>${BSC_MIN_CONFIRMATIONS}</b> confirmations`,
+    '⏱ <b>Payment Window:</b> <b>1 hour</b> (unpaid deposits close automatically)',
     '',
     '⚠️ Send only <b>USDT</b> on <b>BSC (BEP-20)</b>. After sending, tap <b>Submit TxHash</b>.',
   ].join('\n');

@@ -63,6 +63,7 @@ import { Deposit, DepositDocument } from './schemas/deposit.schema';
 
 const BEP20_RECHECK_DELAY_MS = 15_000;
 export const MAX_BEP20_UNMINED_POLLS = 120;
+export const DEPOSIT_WINDOW_MS = 60 * 60 * 1000; // 1-hour deposit window for all methods
 export const BINANCE_LOOKBACK_MAX_PAGES = 50;
 
 export type { BinancePollSummary } from './payments.types';
@@ -528,13 +529,16 @@ export class PaymentsService {
 
     if (method === DepositMethod.BINANCE_PAY_RO) {
       receivingAddress = settings.binancePayId.trim() || null;
-      expiresAt = new Date(now.getTime() + settings.binanceNoteGraceMinutes * 60_000);
+      const binanceWindowMs = Math.min(settings.binanceNoteGraceMinutes * 60_000, DEPOSIT_WINDOW_MS);
+      expiresAt = new Date(now.getTime() + binanceWindowMs);
     } else if (method === DepositMethod.BYBIT_PAY_RO) {
       receivingAddress = settings.bybitUid.trim() || null;
+      expiresAt = new Date(now.getTime() + DEPOSIT_WINDOW_MS);
     } else if (method === DepositMethod.BEP20_USDT) {
       network = 'BSC';
       tokenContract = BSC_USDT_CONTRACT;
       receivingAddress = settings.bep20ReceivingAddress.trim() || null;
+      expiresAt = new Date(now.getTime() + DEPOSIT_WINDOW_MS);
     }
 
     const maxAttempts = 5;
@@ -882,6 +886,36 @@ export class PaymentsService {
     return view;
   }
 
+  /** Returns true when a PENDING deposit has exceeded its 1-hour payment window. */
+  private isDepositWindowExpired(
+    deposit: Pick<DepositDocument, 'expiresAt' | 'createdAt'>,
+    now = new Date(),
+  ): boolean {
+    if (deposit.expiresAt) {
+      return deposit.expiresAt.getTime() <= now.getTime();
+    }
+    return deposit.createdAt.getTime() + DEPOSIT_WINDOW_MS <= now.getTime();
+  }
+
+  /** Expires all unpaid PENDING deposits across every method once their 1-hour window elapses. */
+  async expireStalePendingDeposits(now?: Date): Promise<number> {
+    const cutoff = now ?? new Date();
+    const legacyCutoff = new Date(cutoff.getTime() - DEPOSIT_WINDOW_MS);
+    const res = await this.depositModel
+      .updateMany(
+        {
+          status: DepositStatus.PENDING,
+          $or: [
+            { expiresAt: { $ne: null, $lte: cutoff } },
+            { expiresAt: null, createdAt: { $lte: legacyCutoff } },
+          ],
+        },
+        { $set: { status: DepositStatus.EXPIRED } },
+      )
+      .exec();
+    return res.modifiedCount ?? 0;
+  }
+
   /** Expires PENDING Binance Pay deposits whose note-matching grace window has elapsed. */
   async expireStaleBinanceDeposits(now?: Date): Promise<number> {
     const cutoff = now ?? new Date();
@@ -1119,7 +1153,7 @@ export class PaymentsService {
   async pollBinancePayDeposits(now?: Date): Promise<BinancePollSummary> {
     const pollNow = now ?? new Date();
     const settings = await this.settingsService.getFreshSettings();
-    const expiredCount = await this.expireStaleBinanceDeposits(pollNow);
+    const expiredCount = await this.expireStalePendingDeposits(pollNow);
 
     if (!this.binancePayClient || !this.binancePayClient.isConfigured()) {
       return {
@@ -1343,6 +1377,21 @@ export class PaymentsService {
         }
         throw new ConflictException('Deposit is already verified and credited');
       }
+      if (
+        existingTarget.status === DepositStatus.PENDING &&
+        existingTarget.method !== DepositMethod.BINANCE_PAY_RO &&
+        this.isDepositWindowExpired(existingTarget, new Date())
+      ) {
+        await this.depositModel
+          .updateOne(
+            { _id: existingTarget._id, status: DepositStatus.PENDING },
+            { $set: { status: DepositStatus.EXPIRED } },
+          )
+          .exec();
+        throw new ConflictException(
+          'This deposit window (1 hour) has expired. Please create a new deposit.',
+        );
+      }
       if (existingTarget.status === DepositStatus.EXPIRED) {
         const isGenuineBinanceGraceExpiry =
           existingTarget.method === DepositMethod.BINANCE_PAY_RO &&
@@ -1350,7 +1399,10 @@ export class PaymentsService {
           existingTarget.providerMeta?.reconciliationAction !== 'MARK_EXPIRED';
         if (!isGenuineBinanceGraceExpiry) {
           throw new ConflictException(
-            'This deposit was closed by Finance and cannot be re-verified',
+            existingTarget.reconciledByStaffId ||
+              existingTarget.providerMeta?.reconciliationAction === 'MARK_EXPIRED'
+              ? 'This deposit was closed by Finance and cannot be re-verified'
+              : 'This deposit window (1 hour) has expired. Please create a new deposit.',
           );
         }
       } else if (existingTarget.status !== DepositStatus.PENDING) {
@@ -1881,9 +1933,26 @@ export class PaymentsService {
       }
     }
 
+    if (
+      deposit.status === DepositStatus.PENDING &&
+      this.isDepositWindowExpired(deposit, new Date())
+    ) {
+      await this.depositModel
+        .updateOne(
+          { _id: deposit._id, status: DepositStatus.PENDING },
+          { $set: { status: DepositStatus.EXPIRED } },
+        )
+        .exec();
+      throw new ConflictException(
+        'This deposit window (1 hour) has expired. Please create a new deposit.',
+      );
+    }
+
     if (deposit.status !== DepositStatus.PENDING) {
       throw new ConflictException(
-        `Deposit in status ${deposit.status} cannot accept a transaction hash`,
+        deposit.status === DepositStatus.EXPIRED
+          ? 'This deposit window (1 hour) has expired. Please create a new deposit.'
+          : `Deposit in status ${deposit.status} cannot accept a transaction hash`,
       );
     }
     if (deposit.txHash && deposit.txHash !== normalizedTxHash) {
@@ -2342,6 +2411,7 @@ export class PaymentsService {
 
   /** Searches and paginates deposits for the Admin Payments console along with global status KPIs. */
   async listDeposits(query: ListDepositsQuery): Promise<DepositsPageResult> {
+    await this.expireStalePendingDeposits();
     const page = Math.max(1, Math.trunc(Number.isFinite(query.page) ? (query.page as number) : 1));
     const limit = Math.min(
       100,
@@ -2420,6 +2490,7 @@ export class PaymentsService {
     if (!Types.ObjectId.isValid(userId)) {
       throw new BadRequestException('Invalid userId');
     }
+    await this.expireStalePendingDeposits();
 
     const normalizedPage = Math.max(1, Math.trunc(Number.isFinite(page) ? page : 1));
     const normalizedLimit = Math.min(

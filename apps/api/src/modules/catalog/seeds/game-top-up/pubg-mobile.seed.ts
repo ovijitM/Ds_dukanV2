@@ -10,7 +10,7 @@ export const PUBG_MOBILE_PRODUCTS: SeedProductDef[] = [
     productType: ProductType.API_TOPUP,
     fulfillmentMode: FulfillmentMode.AUTO_API,
     apiProviderConfig: {
-      providerKey: 'pubg_mock',
+      providerKey: 'spark_pubg',
       externalProductId: 'pubg_global_uc',
       region: 'Global',
       supportsNicknameCheck: true,

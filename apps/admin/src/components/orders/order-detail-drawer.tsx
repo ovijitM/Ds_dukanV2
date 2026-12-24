@@ -85,15 +85,31 @@ export interface OrderSummaryView {
   updatedAt: string;
 }
 
+export interface OrderFulfillmentMeta {
+  providerKey?: string;
+  sparkJobId?: string;
+  sparkPicks?: Record<string, number>;
+  apiJobStartedAt?: string;
+  midasbuyOrderNumbers?: string[];
+  characName?: string;
+  targetUc?: number;
+  expectedCodes?: number;
+  creditedUc?: number;
+  remainingUc?: number;
+  errorCodes?: string[];
+  fallbackReason?: string;
+}
+
 export interface OrderDetailView extends OrderSummaryView {
   customerInputsPlain: Record<string, string>;
   hasSensitiveInputs: boolean;
   awaitingCustomerInfo: boolean;
-  customerInfoRequestedAt: string | null;
+  customerInfoRequestedAt: Date | string | null;
   customerInfoPromptType: CustomerInfoPromptType | null;
   slaPausedDurationMs: number;
   slaWarnedAt: string | null;
   externalApiRef: string | null;
+  fulfillmentMeta?: OrderFulfillmentMeta | null;
   statusTimeline: OrderTimelineView[];
   stockItems: OrderStockItemSummary[];
 }
@@ -267,7 +283,12 @@ export function OrderDetailDrawer({
       order.fulfillmentMode === FulfillmentMode.MANUAL_GROUP &&
       [OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL].includes(order.status),
   );
-  const showCompleteButton = Boolean(isOpenManual && canCompleteManual);
+  const isEscalatedAutoApi = Boolean(
+    order &&
+      order.fulfillmentMode === FulfillmentMode.AUTO_API &&
+      order.status === OrderStatus.FAILED_PENDING_REFUND,
+  );
+  const showCompleteButton = Boolean((isOpenManual || isEscalatedAutoApi) && canCompleteManual);
   const showReassignButton = Boolean(isOpenManual && canReassignManual);
   const showRefundButton = Boolean(order && canRefund && isOrderRefundable(order));
   const showRejectButton = Boolean(
@@ -407,6 +428,86 @@ export function OrderDetailDrawer({
                     <p className="mt-0.5 text-amber-300/90">{order.failureReason}</p>
                   </div>
                 </div>
+              )}
+
+              {order.fulfillmentMeta && (
+                <section className="space-y-3 rounded-xl border border-cyan-500/30 bg-cyan-950/20 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-cyan-200">
+                      Spark Auto-Redeem Details
+                    </h4>
+                    {order.fulfillmentMeta.providerKey && (
+                      <Badge variant="info">{order.fulfillmentMeta.providerKey}</Badge>
+                    )}
+                  </div>
+
+                  {typeof order.fulfillmentMeta.creditedUc === 'number' &&
+                    order.fulfillmentMeta.creditedUc > 0 &&
+                    typeof order.fulfillmentMeta.remainingUc === 'number' &&
+                    order.fulfillmentMeta.remainingUc > 0 && (
+                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3.5 py-2.5 text-xs text-amber-100">
+                        <p className="font-semibold text-amber-200">
+                          Partial Combo Credit — Manual Completion Required
+                        </p>
+                        <p className="mt-1 font-mono tabular-nums">
+                          Already Credited: <strong>{order.fulfillmentMeta.creditedUc} UC</strong> ·
+                          Remaining to Top-Up:{' '}
+                          <strong>{order.fulfillmentMeta.remainingUc} UC</strong>
+                          {order.fulfillmentMeta.targetUc
+                            ? ` (Target: ${order.fulfillmentMeta.targetUc} UC)`
+                            : ''}
+                        </p>
+                      </div>
+                    )}
+
+                  <dl className="grid gap-2 text-xs sm:grid-cols-2">
+                    {order.fulfillmentMeta.sparkJobId && (
+                      <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                        <dt className="text-[11px] text-muted">Spark Job ID</dt>
+                        <dd className="mt-0.5 break-all font-mono text-ink">
+                          {order.fulfillmentMeta.sparkJobId}
+                        </dd>
+                      </div>
+                    )}
+                    {order.fulfillmentMeta.characName && (
+                      <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                        <dt className="text-[11px] text-muted">Character Name</dt>
+                        <dd className="mt-0.5 font-mono text-ink">
+                          {order.fulfillmentMeta.characName}
+                        </dd>
+                      </div>
+                    )}
+                    {order.fulfillmentMeta.midasbuyOrderNumbers &&
+                      order.fulfillmentMeta.midasbuyOrderNumbers.length > 0 && (
+                        <div className="rounded-lg border border-border/70 bg-surface px-3 py-2 sm:col-span-2">
+                          <dt className="text-[11px] text-muted">Midasbuy Order Number(s)</dt>
+                          <dd className="mt-0.5 break-all font-mono text-ink">
+                            {order.fulfillmentMeta.midasbuyOrderNumbers.join(', ')}
+                          </dd>
+                        </div>
+                      )}
+                    {order.fulfillmentMeta.sparkPicks &&
+                      Object.keys(order.fulfillmentMeta.sparkPicks).length > 0 && (
+                        <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                          <dt className="text-[11px] text-muted">Voucher Picks</dt>
+                          <dd className="mt-0.5 font-mono text-ink">
+                            {Object.entries(order.fulfillmentMeta.sparkPicks)
+                              .map(([denom, qty]) => `${denom} UC × ${qty}`)
+                              .join(', ')}
+                          </dd>
+                        </div>
+                      )}
+                    {order.fulfillmentMeta.errorCodes &&
+                      order.fulfillmentMeta.errorCodes.length > 0 && (
+                        <div className="rounded-lg border border-border/70 bg-surface px-3 py-2">
+                          <dt className="text-[11px] text-muted">Spark Error Code(s)</dt>
+                          <dd className="mt-0.5 break-all font-mono text-rose-300">
+                            {order.fulfillmentMeta.errorCodes.join(', ')}
+                          </dd>
+                        </div>
+                      )}
+                  </dl>
+                </section>
               )}
 
               {(order.fulfillmentMode === FulfillmentMode.MANUAL_GROUP ||

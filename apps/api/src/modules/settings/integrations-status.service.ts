@@ -7,6 +7,7 @@ import { Connection } from 'mongoose';
 import { REDIS_CLIENT } from '../../common/redis/redis.module';
 import { CustomerBotService } from '../bots/customer-bot/customer-bot.service';
 import { OrderBotRegistryService } from '../bots/order-bots/order-bot-registry.service';
+import { SparkApiClient } from '../fulfillment/adapters/spark/spark-api.client';
 import { TopupProviderRegistryService } from '../fulfillment/adapters/topup-provider-registry.service';
 import { WorkerHeartbeatService } from '../observability/worker-heartbeat.service';
 import { BscRpcClient } from '../payments/clients/bsc-rpc.client';
@@ -34,6 +35,31 @@ export interface IntegrationStatusItem {
 export interface IntegrationsStatusSnapshot {
   checkedAt: string;
   items: IntegrationStatusItem[];
+}
+
+export interface SparkDiagnosticsSnapshot {
+  configured: boolean;
+  reachable: boolean;
+  baseUrl: string;
+  checkedAt: string;
+  latencyMs: number | null;
+  error: string | null;
+  account: {
+    usdtBalance: string | null;
+    apiAccess: string | null;
+    hasApiSubscription: boolean;
+  } | null;
+  quota: {
+    dailyLimitCombined: number;
+    usageToday: number;
+    dailyLeftSubscription: number;
+    trialRemaining: number;
+    totalRequestsLeftApprox: number;
+  } | null;
+  stock: {
+    byDenominationUc: Record<string, number>;
+    denominations: number[];
+  } | null;
 }
 
 @Injectable()
@@ -83,6 +109,92 @@ export class IntegrationsStatusService {
       checkedAt: new Date().toISOString(),
       items,
     };
+  }
+
+  /** Queries Spark GET /v1/me, /v1/quota, and /v1/stock/summary in parallel (0 quota cost). */
+  async collectSparkDiagnostics(): Promise<SparkDiagnosticsSnapshot> {
+    const checkedAt = new Date().toISOString();
+    const sparkClient = this.resolveOptional(SparkApiClient);
+    const baseUrl = sparkClient?.getBaseUrl() ?? (this.envTrim('SPARK_API_URL') || 'https://api.pubgredeemerbot.com');
+    const configured = sparkClient ? sparkClient.isConfigured() : Boolean(this.envTrim('SPARK_API_KEY'));
+
+    if (!configured || !sparkClient) {
+      return {
+        configured: false,
+        reachable: false,
+        baseUrl,
+        checkedAt,
+        latencyMs: null,
+        error: 'SPARK_API_KEY is not configured in server environment',
+        account: null,
+        quota: null,
+        stock: null,
+      };
+    }
+
+    const start = Date.now();
+    try {
+      const [me, quota, stock] = await Promise.all([
+        sparkClient.getMe(),
+        sparkClient.getQuota(),
+        sparkClient.getStockSummary(),
+      ]);
+
+      const rawBalance = me.usdt_balance ?? me.balance;
+      const usdtBalance =
+        rawBalance !== undefined && rawBalance !== null && String(rawBalance).trim() !== ''
+          ? String(rawBalance)
+          : null;
+
+      const byDenominationUc: Record<string, number> = {};
+      for (const [denom, count] of Object.entries(stock.by_denomination_uc ?? {})) {
+        const parsed = Number(count);
+        byDenominationUc[String(denom)] = Number.isFinite(parsed) ? parsed : 0;
+      }
+      const denominations = Array.isArray(stock.denominations)
+        ? stock.denominations.map((d) => Number(d)).filter((d) => Number.isFinite(d))
+        : Object.keys(byDenominationUc)
+            .map((d) => Number(d))
+            .filter((d) => Number.isFinite(d))
+            .sort((a, b) => a - b);
+
+      return {
+        configured: true,
+        reachable: true,
+        baseUrl,
+        checkedAt,
+        latencyMs: Date.now() - start,
+        error: null,
+        account: {
+          usdtBalance,
+          apiAccess: typeof me.api_access === 'string' ? me.api_access : null,
+          hasApiSubscription: Boolean(me.has_api_subscription),
+        },
+        quota: {
+          dailyLimitCombined: Number(quota.daily_limit_combined ?? 0) || 0,
+          usageToday: Number(quota.usage_today ?? 0) || 0,
+          dailyLeftSubscription: Number(quota.daily_left_subscription ?? 0) || 0,
+          trialRemaining: Number(quota.trial_remaining ?? 0) || 0,
+          totalRequestsLeftApprox: Number(quota.total_requests_left_approx ?? 0) || 0,
+        },
+        stock: {
+          byDenominationUc,
+          denominations,
+        },
+      };
+    } catch (error) {
+      return {
+        configured: true,
+        reachable: false,
+        baseUrl,
+        checkedAt,
+        latencyMs: Date.now() - start,
+        error: error instanceof Error ? error.message.slice(0, 200) : 'Spark API unreachable',
+        account: null,
+        quota: null,
+        stock: null,
+      };
+    }
   }
 
   private async checkMongo(): Promise<IntegrationStatusItem> {
@@ -490,13 +602,18 @@ export class IntegrationsStatusService {
       };
     }
     const allMock = keys.every((k) => k.includes('mock'));
+    const hasSparkKey = Boolean(this.envTrim('SPARK_API_KEY'));
+    const hasSparkAdapter = keys.includes('spark_pubg');
+    const sparkNote = hasSparkAdapter
+      ? `Spark PUBG: ${hasSparkKey ? 'API key configured' : 'SPARK_API_KEY missing (Admin fallback active)'}`
+      : 'Spark PUBG: Not registered';
     return {
       id: 'topup_providers',
       name: 'Auto Top-Up API Providers',
       category: 'apis',
-      status: 'CONFIGURED',
-      summary: `${keys.length} adapter(s) loaded${allMock ? ' (Sandbox/Mock)' : ''}`,
-      details: [`Providers: ${keys.join(', ')}`],
+      status: hasSparkAdapter && !hasSparkKey ? 'DEGRADED' : 'CONFIGURED',
+      summary: `${keys.length} adapter(s) loaded${allMock ? ' (Sandbox/Mock)' : hasSparkKey ? ' (Spark Live)' : ''}`,
+      details: [`Providers: ${keys.join(', ')}`, sparkNote],
       latencyMs: null,
     };
   }

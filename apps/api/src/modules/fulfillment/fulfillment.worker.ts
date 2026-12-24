@@ -6,6 +6,7 @@ import {
   FULFILLMENT_API_DISPATCH,
   FULFILLMENT_API_POLL,
   FULFILLMENT_API_QUEUE,
+  FULFILLMENT_API_RECONCILE,
   FULFILLMENT_CREDENTIAL_PURGE,
   FULFILLMENT_MANUAL_DISPATCH,
   FULFILLMENT_OTP_REMINDER,
@@ -39,15 +40,21 @@ export class FulfillmentWorker implements OnModuleInit, OnModuleDestroy {
       { every: 24 * 60 * 60 * 1000 },
       { name: FULFILLMENT_CREDENTIAL_PURGE, data: {} },
     );
+    await this.slaQueue.upsertJobScheduler(
+      FULFILLMENT_API_RECONCILE,
+      { every: 2 * 60 * 1000 },
+      { name: FULFILLMENT_API_RECONCILE, data: {} },
+    );
     this.apiWorker = new Worker<FulfillmentJob>(FULFILLMENT_API_QUEUE, async (job) => {
       if (job.name === FULFILLMENT_API_DISPATCH && job.data.orderId) {
         await this.fulfillment.processApiOrder(job.data.orderId);
       } else if (job.name === FULFILLMENT_API_POLL && job.data.orderId) {
         await this.fulfillment.pollApiOrder(job.data.orderId, job.data.attempt ?? 1);
       }
-    }, { connection, concurrency: 5 });
+    }, { connection, concurrency: 5, lockDuration: 90_000, stalledInterval: 60_000 });
     this.slaWorker = new Worker<FulfillmentJob>(FULFILLMENT_SLA_QUEUE, async (job) => {
       if (job.name === FULFILLMENT_CREDENTIAL_PURGE) await this.fulfillment.purgeExpiredCustomerInputs();
+      else if (job.name === FULFILLMENT_API_RECONCILE) await this.fulfillment.reconcileStuckApiOrders();
       else if (job.name === FULFILLMENT_MANUAL_DISPATCH && job.data.orderId) await this.manual.dispatchManualOrder(job.data.orderId);
       else if (job.name === FULFILLMENT_SLA_WARNING && job.data.orderId) await this.manual.processSlaWarningJob(job.data.orderId);
       else if (job.name === FULFILLMENT_OTP_REMINDER && job.data.orderId && job.data.requestedAtMs) {

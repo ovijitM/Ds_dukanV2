@@ -3,29 +3,73 @@ export type NicknameCheckResult =
   | { status: 'NOT_FOUND'; message: string }
   | { status: 'UNAVAILABLE'; reason: string };
 
+export interface TopupJobMeta {
+  sparkJobId?: string;
+  sparkPicks?: Record<string, number>;
+  targetUc?: number;
+  expectedCodes?: number;
+}
+
 export type TopupSubmitResult =
-  | { status: 'SUCCESS'; externalApiRef: string; deliveredNote?: string }
+  | {
+      status: 'SUCCESS';
+      externalApiRef: string;
+      deliveredNote?: string;
+      midasbuyOrderNumbers?: string[];
+      characName?: string;
+      creditedUc?: number;
+    }
+  | {
+      status: 'PENDING_JOB';
+      externalApiRef: string;
+      reason?: string;
+      meta?: TopupJobMeta;
+    }
+  | {
+      status: 'FALLBACK_MANUAL';
+      reason: string;
+      externalApiRef?: string;
+      errorCodes?: string[];
+    }
+  | {
+      status: 'PARTIAL_MANUAL';
+      externalApiRef: string;
+      targetUc: number;
+      creditedUc: number;
+      remainingUc: number;
+      midasbuyOrderNumbers: string[];
+      characName?: string;
+      errorCodes?: string[];
+      reason: string;
+    }
   | { status: 'REJECTED'; reason: string }
   | { status: 'AMBIGUOUS'; reason: string };
 
-export type TopupStatusResult =
-  | { status: 'SUCCESS'; externalApiRef: string; deliveredNote?: string }
-  | { status: 'REJECTED'; reason: string }
-  | { status: 'AMBIGUOUS'; reason: string };
+export type TopupStatusResult = TopupSubmitResult;
 
 export interface TopupParams {
   orderCode: string;
   playerId: string;
   externalProductId: string;
   packageCode: string | null;
+  packageName?: string | null;
+  quantity?: number;
   region?: string;
+  externalApiRef?: string | null;
+}
+
+export interface TopupPollContext {
+  externalApiRef?: string | null;
+  targetUc?: number;
+  expectedCodes?: number;
+  waitSeconds?: number;
 }
 
 export interface ITopupProviderAdapter {
   readonly providerKey: string;
   checkNickname(params: TopupParams): Promise<NicknameCheckResult>;
   submitTopup(params: TopupParams): Promise<TopupSubmitResult>;
-  pollStatus(orderCode: string): Promise<TopupStatusResult>;
+  pollStatus(orderCode: string, context?: TopupPollContext): Promise<TopupStatusResult>;
 }
 
 export const TOPUP_PROVIDER_ADAPTERS = 'TOPUP_PROVIDER_ADAPTERS';

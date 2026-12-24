@@ -70,11 +70,24 @@ export class BullMqFulfillmentQueueTransport implements FulfillmentQueueTranspor
 export class FulfillmentQueueService {
   constructor(@Inject(FULFILLMENT_QUEUE_TRANSPORT) private readonly transport: FulfillmentQueueTransport) {}
 
-  enqueueApiDispatch(orderId: string): Promise<void> {
-    return this.transport.enqueue('api', FULFILLMENT_API_DISPATCH, { orderId });
+  enqueueApiDispatch(orderId: string, scheduleKey?: string | number): Promise<void> {
+    return this.transport.enqueue('api', FULFILLMENT_API_DISPATCH, {
+      orderId,
+      ...(scheduleKey !== undefined ? { scheduleKey } : {}),
+    });
   }
-  enqueueApiStatusPoll(orderId: string, attempt: number, delayMs: number): Promise<void> {
-    return this.transport.enqueue('api', FULFILLMENT_API_POLL, { orderId, attempt }, delayMs);
+  enqueueApiStatusPoll(
+    orderId: string,
+    attempt: number,
+    delayMs: number,
+    scheduleKey?: string | number,
+  ): Promise<void> {
+    return this.transport.enqueue(
+      'api',
+      FULFILLMENT_API_POLL,
+      { orderId, attempt, ...(scheduleKey !== undefined ? { scheduleKey } : {}) },
+      delayMs,
+    );
   }
   enqueueManualDispatch(orderId: string): Promise<void> {
     return this.transport.enqueue('sla', FULFILLMENT_MANUAL_DISPATCH, { orderId });

@@ -4,6 +4,7 @@ import {
   NicknameCheckResult,
   TOPUP_PROVIDER_ADAPTERS,
   TopupParams,
+  TopupPollContext,
 } from './topup-adapter.interface';
 
 @Injectable()
@@ -30,8 +31,8 @@ export class TopupProviderRegistryService {
     return this.requireAdapter(providerKey).submitTopup(params);
   }
 
-  pollStatus(providerKey: string, orderCode: string) {
-    return this.requireAdapter(providerKey).pollStatus(orderCode);
+  pollStatus(providerKey: string, orderCode: string, context?: TopupPollContext) {
+    return this.requireAdapter(providerKey).pollStatus(orderCode, context);
   }
 
   private requireAdapter(providerKey: string): ITopupProviderAdapter {

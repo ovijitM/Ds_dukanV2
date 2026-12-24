@@ -3,6 +3,7 @@ export const FULFILLMENT_API_QUEUE = 'fulfillment-api';
 export const FULFILLMENT_SLA_QUEUE = 'fulfillment-sla';
 export const FULFILLMENT_API_DISPATCH = 'api-dispatch';
 export const FULFILLMENT_API_POLL = 'api-poll';
+export const FULFILLMENT_API_RECONCILE = 'api-reconcile';
 export const FULFILLMENT_MANUAL_DISPATCH = 'manual-dispatch';
 export const FULFILLMENT_SLA_WARNING = 'manual-sla-warning';
 export const FULFILLMENT_OTP_REMINDER = 'otp-reminder';

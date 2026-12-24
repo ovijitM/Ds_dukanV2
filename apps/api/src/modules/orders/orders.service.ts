@@ -46,7 +46,13 @@ import { StaffService } from '../staff/staff.service';
 import { StockService } from '../stock/stock.service';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { WalletService } from '../wallet/wallet.service';
-import { Order, OrderDocument, OrderTimelineEntry } from './schemas/order.schema';
+import {
+  Order,
+  OrderDocument,
+  OrderFulfillmentMeta,
+  OrderTimelineEntry,
+} from './schemas/order.schema';
+import { OpsAlertsService } from '../observability/ops-alerts.service';
 import { isInvoiceEligibleProduct, renderOrderInvoicePng } from './order-invoice.renderer';
 import { escapeHtml } from '../notifications/telegram-html.util';
 import { FulfillmentGroupsService } from '../bots/order-bots/fulfillment-groups.service';
@@ -112,6 +118,7 @@ export interface OrderDetailView extends OrderSummaryView {
   slaPausedDurationMs: number;
   slaWarnedAt: Date | null;
   externalApiRef: string | null;
+  fulfillmentMeta: OrderFulfillmentMeta | null;
   statusTimeline: OrderTimelineView[];
   stockItems: OrderStockItemSummary[];
 }
@@ -280,6 +287,7 @@ export class OrdersService {
     @Optional() private readonly fulfillmentGroups?: FulfillmentGroupsService,
     @Optional() private readonly topupProviders?: TopupProviderRegistryService,
     @Optional() private readonly fulfillmentQueue?: FulfillmentQueueService,
+    @Optional() private readonly opsAlerts?: OpsAlertsService,
   ) {}
 
   /** Registers a callback to keep Telegram Order Bot group cards synced when orders change via Admin API. */
@@ -478,6 +486,7 @@ export class OrdersService {
       slaPausedDurationMs: doc.slaPausedDurationMs,
       slaWarnedAt: doc.slaWarnedAt ?? null,
       externalApiRef: doc.externalApiRef ?? null,
+      fulfillmentMeta: (doc.fulfillmentMeta ?? null) as OrderFulfillmentMeta | null,
       statusTimeline: mapTimeline(doc.statusTimeline),
       stockItems: stockResult.items.map((item) => ({
         id: item.id,
@@ -1372,6 +1381,8 @@ export class OrdersService {
     actor: string;
     deliveryData?: string[];
     externalApiRef?: string;
+    fulfillmentMeta?: Partial<OrderFulfillmentMeta>;
+    allowFailedPendingCompletion?: boolean;
     note: string;
   }): Promise<OrderDetailView> {
     if (!Types.ObjectId.isValid(input.orderId)) throw new BadRequestException('Invalid order id');
@@ -1379,7 +1390,13 @@ export class OrdersService {
       const order = await this.orderModel.findById(input.orderId).session(session).exec();
       if (!order) throw new NotFoundException('Order not found');
       if (order.status === OrderStatus.COMPLETED) return { order, commission: null };
-      if (![OrderStatus.PROCESSING_API, OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL].includes(order.status)) {
+      const allowedStatuses: OrderStatus[] = [
+        OrderStatus.PROCESSING_API,
+        OrderStatus.QUEUED_MANUAL,
+        OrderStatus.IN_PROGRESS_MANUAL,
+        ...(input.allowFailedPendingCompletion ? [OrderStatus.FAILED_PENDING_REFUND] : []),
+      ];
+      if (!allowedStatuses.includes(order.status)) {
         throw new BadRequestException(`Order in status ${order.status} cannot be completed`);
       }
       const product = await this.productModel.findById(order.productId).session(session).exec();
@@ -1394,6 +1411,9 @@ export class OrdersService {
       const commissionPaid = Boolean(
         commission.referrerId && compareUsdt(commission.commissionAmount, '0.0000') > 0,
       );
+      const mergedMeta = input.fulfillmentMeta
+        ? { ...(order.fulfillmentMeta ?? {}), ...input.fulfillmentMeta }
+        : order.fulfillmentMeta;
       const updated = await this.orderModel.findOneAndUpdate(
         { _id: order._id, status: order.status },
         {
@@ -1401,6 +1421,7 @@ export class OrdersService {
             status: OrderStatus.COMPLETED,
             ...(input.deliveryData ? { deliveryDataEncrypted: this.aesGcmService.encrypt(JSON.stringify(input.deliveryData)) } : {}),
             ...(input.externalApiRef ? { externalApiRef: input.externalApiRef } : {}),
+            ...(input.fulfillmentMeta ? { fulfillmentMeta: mergedMeta } : {}),
             referralCommissionPaid: commissionPaid,
             referralCommissionRatePct: commissionPaid ? commission.ratePct : 0,
             referralCommissionAmount: toDecimal128(
@@ -1487,6 +1508,7 @@ export class OrdersService {
       orderId,
       actor: `staff:${actor.staffId}`,
       deliveryData,
+      allowFailedPendingCompletion: order.status === OrderStatus.FAILED_PENDING_REFUND,
       note,
     });
     await this.syncOrderGroupCard(orderId, `Completed by ${staff.name}`);
@@ -1519,6 +1541,128 @@ export class OrdersService {
     await this.auditService.record({ ...actor, action: 'ORDER_FORCE_REASSIGNED', module: 'orders', targetId: order.id, beforeSnapshot: before, afterSnapshot: { claimedByStaffId: targetStaffId, claimedByOperatorTelegramId: target.telegramUserId, reason } });
     await this.syncOrderGroupCard(order.id, `Order reassigned to ${target.name}.`);
     return this.toDetailView(order);
+  }
+
+  async recordApiJobStarted(
+    orderId: string,
+    externalApiRef: string,
+    meta: Partial<OrderFulfillmentMeta>,
+  ): Promise<boolean> {
+    if (!Types.ObjectId.isValid(orderId)) return false;
+    const existing = await this.orderModel.findById(orderId).exec();
+    if (!existing || existing.status !== OrderStatus.PROCESSING_API) return false;
+    if (existing.externalApiRef) return false;
+
+    const mergedMeta: OrderFulfillmentMeta = {
+      ...(existing.fulfillmentMeta ?? {}),
+      ...meta,
+      sparkJobId: meta.sparkJobId ?? externalApiRef,
+      apiJobStartedAt: meta.apiJobStartedAt ?? new Date().toISOString(),
+    };
+
+    const updated = await this.orderModel
+      .findOneAndUpdate(
+        {
+          _id: existing._id,
+          status: OrderStatus.PROCESSING_API,
+          $or: [{ externalApiRef: { $exists: false } }, { externalApiRef: null }, { externalApiRef: '' }],
+        },
+        {
+          $set: {
+            externalApiRef,
+            fulfillmentMeta: mergedMeta,
+          },
+          $push: {
+            statusTimeline: {
+              status: OrderStatus.PROCESSING_API,
+              actor: 'system:auto_api',
+              note: `Submitted provider job ${externalApiRef}`,
+              at: new Date(),
+            },
+          },
+        },
+        { new: true },
+      )
+      .exec();
+    return Boolean(updated);
+  }
+
+  async escalateApiOrderToAdmin(
+    orderId: string,
+    input: {
+      reason: string;
+      externalApiRef?: string;
+      fulfillmentMeta?: Partial<OrderFulfillmentMeta>;
+    },
+  ): Promise<OrderDetailView> {
+    const order = await this.orderModel.findById(orderId).exec();
+    if (!order) throw new NotFoundException('Order not found');
+    if (order.status === OrderStatus.FAILED_PENDING_REFUND) return this.toDetailView(order);
+    if (order.status !== OrderStatus.PROCESSING_API) return this.toDetailView(order);
+
+    const mergedMeta: OrderFulfillmentMeta = {
+      ...(order.fulfillmentMeta ?? {}),
+      ...(input.fulfillmentMeta ?? {}),
+      ...(input.externalApiRef ? { sparkJobId: input.externalApiRef } : {}),
+      fallbackReason: input.reason,
+    };
+
+    const updated = await this.orderModel
+      .findOneAndUpdate(
+        { _id: order._id, status: OrderStatus.PROCESSING_API },
+        {
+          $set: {
+            status: OrderStatus.FAILED_PENDING_REFUND,
+            failureReason: input.reason,
+            fulfillmentMeta: mergedMeta,
+            ...(input.externalApiRef ? { externalApiRef: input.externalApiRef } : {}),
+          },
+          $push: {
+            statusTimeline: {
+              status: OrderStatus.FAILED_PENDING_REFUND,
+              actor: 'system:auto_api',
+              note: input.reason,
+              at: new Date(),
+            },
+          },
+        },
+        { new: true },
+      )
+      .exec();
+    if (!updated) throw new ConflictException('Concurrent AUTO_API escalation conflict');
+
+    if (this.opsAlerts) {
+      const isPartial =
+        typeof mergedMeta.creditedUc === 'number' &&
+        mergedMeta.creditedUc > 0 &&
+        typeof mergedMeta.remainingUc === 'number' &&
+        mergedMeta.remainingUc > 0;
+      const alertLines = [
+        `Order: ${updated.orderCode}`,
+        `Reason: ${input.reason}`,
+        ...(isPartial
+          ? [
+              `Credited UC: ${mergedMeta.creditedUc} UC`,
+              `Remaining UC: ${mergedMeta.remainingUc} UC`,
+            ]
+          : []),
+        ...(input.externalApiRef ? [`Spark Job: ${input.externalApiRef}`] : []),
+        'Action: Review in Admin Panel (Complete Manually or Refund).',
+      ];
+      await this.opsAlerts
+        .sendAlert({
+          dedupKey: `auto_api_admin_fallback:${updated.id}`,
+          title: isPartial
+            ? 'PUBG Auto-Redeem Partial Credit (Admin Action Required)'
+            : 'PUBG Auto-Redeem Fallback (Admin Action Required)',
+          detail: alertLines.join('\n'),
+          severity: isPartial ? 'critical' : 'warning',
+          cooldownSeconds: 300,
+        })
+        .catch(() => undefined);
+    }
+
+    return this.toDetailView(updated);
   }
 
   async markApiOrderFailed(orderId: string, reason: string, externalApiRef?: string): Promise<OrderDetailView> {
@@ -1831,6 +1975,7 @@ export class OrdersService {
       : user?.firstName?.trim() || (user?.telegramId ? `TG ${user.telegramId}` : null);
 
     const buffer = renderOrderInvoicePng({
+      productSlug: product?.slug ?? null,
       orderCode: order.orderCode,
       createdAt: order.createdAt,
       completedAt: completedEntry?.at ?? order.updatedAt ?? order.createdAt,
@@ -1841,7 +1986,8 @@ export class OrdersService {
       totalAmount: fromDecimal128(order.totalAmount),
       customerLabel,
       customerInputsPlain: (order.customerInputsPlain ?? {}) as Record<string, string>,
-      paymentLabel: 'Wallet (USDT)',
+      characName: order.fulfillmentMeta?.characName ?? null,
+      midasbuyOrderNumber: order.fulfillmentMeta?.midasbuyOrderNumbers?.[0] ?? null,
     });
 
     return {

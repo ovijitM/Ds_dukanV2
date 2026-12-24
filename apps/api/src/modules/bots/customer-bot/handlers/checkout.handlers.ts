@@ -225,7 +225,8 @@ async function enterConfirmationStep(
             field: checkedField,
             stepIndex: draft.inputStepIndex,
             totalSteps: sortedSchema.length,
-            errorNote: 'Player Not Found. Please check the ID and try again.',
+            errorNote:
+              nickname.message || 'Player Not Found. Please check the ID and try again.',
           });
           await renderScreen(ctx, prompt.html, prompt.keyboard, { forceNewMessage });
           return;
