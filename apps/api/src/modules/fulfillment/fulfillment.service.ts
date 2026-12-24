@@ -1,5 +1,5 @@
 import { FulfillmentMode, OrderStatus } from '@dsdukan/shared';
-import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { randomUUID } from 'node:crypto';
 import Redis from 'ioredis';
@@ -31,7 +31,7 @@ end
 `;
 
 @Injectable()
-export class FulfillmentService {
+export class FulfillmentService implements OnModuleInit {
   private readonly logger = new Logger(FulfillmentService.name);
   private readonly inProcessLocks = new Set<string>();
 
@@ -45,6 +45,25 @@ export class FulfillmentService {
     private readonly aesGcmService: AesGcmService,
     @Optional() @Inject(REDIS_CLIENT) private readonly redis?: Redis,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    if (process.env.NODE_ENV === 'test') return;
+    try {
+      const res = await this.productModel
+        .updateOne(
+          { slug: 'pubg-auto-top-up', 'apiProviderConfig.providerKey': 'pubg_mock' },
+          { $set: { 'apiProviderConfig.providerKey': 'spark_pubg' } },
+        )
+        .exec();
+      if (res.modifiedCount > 0) {
+        this.logger.log('Migrated pubg-auto-top-up apiProviderConfig.providerKey from pubg_mock to spark_pubg');
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Unable to auto-migrate pubg-auto-top-up providerKey: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
 
   async checkProductNickname(
     product: Pick<Product, 'apiProviderConfig'>,

@@ -361,6 +361,21 @@ export const CUSTOMER_COPY = {
       return lines.join('\n');
     }
 
+    if (params.categorySlug === 'login-call-of-duty') {
+      const lines = [
+        '🎖️ <b>Call of Duty Login</b>',
+        '',
+        '⏱ <b>Delivery Time :</b> 5-20 Minute',
+        '',
+        '📌 <b>Note :</b> Some time delivery 5-40 Minutes ( 100% Safe and Guaranteed )',
+      ];
+      if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
+        lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
+      }
+      lines.push('', 'Select a package:');
+      return lines.join('\n');
+    }
+
     const emojiPrefix = params.emoji ? `${params.emoji} ` : '';
     const title = params.categoryName
       ? `<i>${escapeHtml(params.categoryName)}</i> › ${emojiPrefix}<b>${escapeHtml(params.name)}</b>`

@@ -45,7 +45,17 @@ export class SparkPubgAdapter implements ITopupProviderAdapter {
 
     try {
       const res = await this.sparkClient.lookupPlayer(playerId);
-      const name = (res.player_name ?? res.charac_name ?? '').trim();
+      const nested =
+        res.data && typeof res.data === 'object' ? (res.data as Record<string, unknown>) : null;
+      const rawName =
+        res.player_name ??
+        res.charac_name ??
+        (typeof res.nickname === 'string' ? res.nickname : undefined) ??
+        (typeof res.name === 'string' ? res.name : undefined) ??
+        (typeof nested?.player_name === 'string' ? nested.player_name : undefined) ??
+        (typeof nested?.charac_name === 'string' ? nested.charac_name : undefined) ??
+        '';
+      const name = String(rawName).trim();
       if (!name) {
         return {
           status: 'UNAVAILABLE',

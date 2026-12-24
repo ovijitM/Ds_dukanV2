@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { PubgMockAdapter } from '../src/modules/fulfillment/adapters/pubg-mock.adapter';
 import {
   SparkApiClient,
   SparkHttpError,
 } from '../src/modules/fulfillment/adapters/spark/spark-api.client';
 import { SparkPubgAdapter } from '../src/modules/fulfillment/adapters/spark/spark-pubg.adapter';
+import { TopupProviderRegistryService } from '../src/modules/fulfillment/adapters/topup-provider-registry.service';
 
 function createMockSparkClient(overrides: Partial<SparkApiClient> = {}): SparkApiClient {
   return {
@@ -279,6 +281,34 @@ describe('SparkPubgAdapter', () => {
       });
 
       expect(res.status).toBe('FALLBACK_MANUAL');
+    });
+  });
+
+  describe('TopupProviderRegistryService live routing safety', () => {
+    it('routes legacy pubg_mock providerKey to SparkPubgAdapter outside NODE_ENV=test', async () => {
+      const prevEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      try {
+        const sparkClient = createMockSparkClient({
+          lookupPlayer: vi.fn(async () => ({ player_name: 'REAL_SPARK_IGN', openid: 'oid-9' })),
+        });
+        const registry = new TopupProviderRegistryService([
+          new SparkPubgAdapter(sparkClient),
+          new PubgMockAdapter(),
+        ]);
+
+        const res = await registry.checkNickname('pubg_mock', {
+          orderCode: 'nickname-check',
+          playerId: '51964452344',
+          externalProductId: 'pubg_global_uc',
+          packageCode: null,
+        });
+
+        expect(res).toEqual({ status: 'FOUND', nickname: 'REAL_SPARK_IGN' });
+        expect(sparkClient.lookupPlayer).toHaveBeenCalledWith('51964452344');
+      } finally {
+        process.env.NODE_ENV = prevEnv;
+      }
     });
   });
 });

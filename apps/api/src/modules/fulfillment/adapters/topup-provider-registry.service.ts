@@ -16,7 +16,8 @@ export class TopupProviderRegistryService {
   }
 
   hasProvider(providerKey: string | undefined): boolean {
-    return Boolean(providerKey && this.adaptersByKey.has(providerKey));
+    const resolved = this.resolveProviderKey(providerKey);
+    return Boolean(resolved && this.adaptersByKey.has(resolved));
   }
 
   listProviderKeys(): string[] {
@@ -35,8 +36,22 @@ export class TopupProviderRegistryService {
     return this.requireAdapter(providerKey).pollStatus(orderCode, context);
   }
 
+  private resolveProviderKey(providerKey: string | undefined): string | undefined {
+    if (!providerKey) return undefined;
+    // Never run the mock PUBG activator outside automated tests — route legacy DB records to Spark.
+    if (
+      providerKey === 'pubg_mock' &&
+      process.env.NODE_ENV !== 'test' &&
+      this.adaptersByKey.has('spark_pubg')
+    ) {
+      return 'spark_pubg';
+    }
+    return providerKey;
+  }
+
   private requireAdapter(providerKey: string): ITopupProviderAdapter {
-    const adapter = this.adaptersByKey.get(providerKey);
+    const resolvedKey = this.resolveProviderKey(providerKey) ?? providerKey;
+    const adapter = this.adaptersByKey.get(resolvedKey);
     if (!adapter) throw new BadRequestException(`Unknown AUTO_API provider: ${providerKey}`);
     return adapter;
   }
