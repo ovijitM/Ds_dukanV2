@@ -1396,5 +1396,34 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(efMsg).toContain('⚽ <b>eFOOTBALL LOGIN (iOS)</b>');
     expect(efMsg).toContain('📱 <b>Method:</b> iOS');
     expect(efMsg).toContain('Provide the correct KONAMI ID email and password.');
+
+    // 10. Login Top-Up Yalla Ludo renders formatted delivery time / safe service / delay notice
+    const loginYallaCat = await categoriesService.create(
+      { name: 'Yalla Ludo Login', slug: 'login-yalla-ludo', fallbackEmoji: '•', sortOrder: 17, isActive: true },
+      staffActor,
+    );
+    const loginYallaProd = await productsService.create(
+      {
+        categoryId: loginYallaCat.id,
+        name: 'Yalla Ludo Login (Google)',
+        slug: 'yalla-ludo-mail-login',
+        description: 'Coming Soon',
+        fallbackEmoji: '•',
+        productType: ProductType.MANUAL_DIRECT,
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: false,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${loginYallaProd.id}`));
+    const yallaMsg = String(getLastMessageCall()!.payload.text);
+    expect(yallaMsg).toContain('🎮 <b>YALLA LUDO – GOOGLE LOGIN</b>');
+    expect(yallaMsg).toContain('⏳ <b>Delivery Time:</b> 5–20 Minutes');
+    expect(yallaMsg).toContain('🛡 <b>100% Safe &amp; Guaranteed Service</b>');
+    expect(yallaMsg).toContain('stock availability or staff-related issues.');
   });
 });

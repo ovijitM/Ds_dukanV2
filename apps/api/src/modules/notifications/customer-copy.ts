@@ -323,6 +323,24 @@ export const CUSTOMER_COPY = {
       return lines.join('\n');
     }
 
+    if (params.categorySlug === 'login-yalla-ludo') {
+      const methodLabel = /huawei/i.test(params.name) ? 'HUAWEI LOGIN' : 'GOOGLE LOGIN';
+      const lines = [
+        `🎮 <b>YALLA LUDO – ${escapeHtml(methodLabel)}</b>`,
+        '',
+        '⏳ <b>Delivery Time:</b> 5–20 Minutes',
+        '',
+        '🛡 <b>100% Safe &amp; Guaranteed Service</b>',
+        '',
+        '⚠️ Delivery may occasionally be delayed due to stock availability or staff-related issues.',
+      ];
+      if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
+        lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
+      }
+      lines.push('', 'Select a package:');
+      return lines.join('\n');
+    }
+
     const emojiPrefix = params.emoji ? `${params.emoji} ` : '';
     const title = params.categoryName
       ? `<i>${escapeHtml(params.categoryName)}</i> › ${emojiPrefix}<b>${escapeHtml(params.name)}</b>`
