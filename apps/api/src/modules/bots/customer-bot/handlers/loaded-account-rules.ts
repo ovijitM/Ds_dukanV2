@@ -1,4 +1,37 @@
+function buildEmailPasswordLoginRulesHtml(currencyLabel: string): string {
+  return [
+    '📌 <b>IMPORTANT RULES &amp; INSTRUCTIONS:</b>',
+    '',
+    'Must provide the correct Email &amp; Password.',
+    '',
+    'Double-check your Email &amp; Password before submitting your order.',
+    '',
+    'Your client must NOT log in to the game during the processing period.',
+    '',
+    `If your client logs in during processing and the ${currencyLabel} are not received, DS DUKAN will not be responsible.`,
+    '',
+    'We cannot provide any assistance or compensation for such issues.',
+    '',
+    '🔐 <b>ACCOUNT SECURITY NOTICE:</b>',
+    '',
+    'After the purchase is completed, you must immediately change your account password.',
+    '',
+    'Make sure to enable 2-Step Verification to keep your account secure.',
+    '',
+    'We handle the entire process ourselves; however, these steps are mandatory for your account\'s safety and security.',
+    '',
+    '⚠️ <b>Please inform your client about all rules before placing an order.</b>',
+    '',
+    '❤️ <b>Thank you for choosing DS DUKAN!</b>',
+  ].join('\n');
+}
+
 const LOADED_ACCOUNT_RULES_BY_SLUG: Readonly<Record<string, string>> = {
+  'login-efootball': buildEmailPasswordLoginRulesHtml('Coins'),
+  'login-yalla-ludo': buildEmailPasswordLoginRulesHtml('Diamonds'),
+  'login-call-of-duty': buildEmailPasswordLoginRulesHtml('CP'),
+  'login-tiktok-coins': buildEmailPasswordLoginRulesHtml('Coins'),
+
   'loaded-account-itunes': [
     '📣 <b>DS DUKAN – Important Notice</b> 📣',
     '❗❗❗',

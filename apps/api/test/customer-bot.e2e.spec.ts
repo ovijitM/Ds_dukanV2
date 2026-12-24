@@ -1425,5 +1425,20 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(yallaMsg).toContain('⏳ <b>Delivery Time:</b> 5–20 Minutes');
     expect(yallaMsg).toContain('🛡 <b>100% Safe &amp; Guaranteed Service</b>');
     expect(yallaMsg).toContain('stock availability or staff-related issues.');
+
+    // 11. Email + Password login categories show rules confirmation screen (Back / Okay) before variants
+    await sendWebhook(makeCallbackUpdate(userATgId, `cat:${loginYallaCat.id}:1`));
+    const yallaRulesMsg = getLastMessageCall()!;
+    expect(String(yallaRulesMsg.payload.text)).toContain('IMPORTANT RULES &amp; INSTRUCTIONS:');
+    expect(String(yallaRulesMsg.payload.text)).toContain('Must provide the correct Email &amp; Password.');
+    expect(String(yallaRulesMsg.payload.text)).toContain('ACCOUNT SECURITY NOTICE:');
+    expect(
+      flattenCallbackData(yallaRulesMsg.payload.reply_markup as InlineKeyboardMarkup),
+    ).toEqual(['cat:root', `catok:${loginYallaCat.id}:1`]);
+
+    await sendWebhook(makeCallbackUpdate(userATgId, `catok:${loginYallaCat.id}:1`));
+    expect(
+      flattenCallbackData(getLastMessageCall()!.payload.reply_markup as InlineKeyboardMarkup),
+    ).toContain(`prod:${loginYallaProd.id}`);
   });
 });
