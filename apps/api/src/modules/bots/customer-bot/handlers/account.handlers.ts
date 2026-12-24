@@ -281,7 +281,80 @@ export async function showReferralHomeScreen(
     'Thank you for being a part of DS DUKAN.',
   );
 
-  await renderScreen(ctx, lines.join('\n'), homeOnlyKeyboard(), options);
+  const keyboard = new InlineKeyboard()
+    .text('My Refer', 'ref:list:1')
+    .row()
+    .text('Home', 'nav:home');
+
+  await renderScreen(ctx, lines.join('\n'), keyboard, options);
+}
+
+const REFERRALS_PAGE_SIZE = 8;
+
+async function showMyReferralsScreen(
+  ctx: CustomerBotContext,
+  deps: CustomerBotHandlerDeps,
+  user: UserView,
+  requestedPage: number,
+): Promise<void> {
+  const firstPass = await deps.ordersService.listReferralsWithCommission(
+    user.id,
+    requestedPage,
+    REFERRALS_PAGE_SIZE,
+  );
+  const totalPages = Math.max(1, Math.ceil(firstPass.total / REFERRALS_PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, requestedPage), totalPages);
+  const pageData =
+    safePage === requestedPage
+      ? firstPass
+      : await deps.ordersService.listReferralsWithCommission(
+          user.id,
+          safePage,
+          REFERRALS_PAGE_SIZE,
+        );
+
+  const lines = [
+    `👥 <b>My Referrals</b> (Page ${safePage}/${totalPages} · Total: ${pageData.total})`,
+    '━━━━━━━━━━━━━━',
+    `💰 <b>Total Commission Earned:</b> <code>${escapeHtml(pageData.totalCommissionEarned)} USDT</code>`,
+    '',
+  ];
+
+  if (pageData.items.length === 0) {
+    lines.push(
+      '<i>You have not referred anyone yet. Share your invite link to start earning commissions!</i>',
+    );
+  } else {
+    const startIndex = (safePage - 1) * REFERRALS_PAGE_SIZE;
+    for (let i = 0; i < pageData.items.length; i += 1) {
+      const ref = pageData.items[i]!;
+      const displayName = ref.username
+        ? `@${ref.username.replace(/^@/, '')}`
+        : ref.firstName?.trim() || `User ${ref.telegramId}`;
+      const statusBadge = ref.isQualified ? '✅ Active' : '⏳ Pending';
+      lines.push(
+        `<b>${startIndex + i + 1}. ${escapeHtml(displayName)}</b> — ${statusBadge}`,
+        `   Orders: <b>${ref.completedOrders}</b> · Commission: <code>${escapeHtml(ref.commissionEarned)} USDT</code>`,
+      );
+      if (i < pageData.items.length - 1) {
+        lines.push('');
+      }
+    }
+  }
+
+  const kb = new InlineKeyboard();
+  if (totalPages > 1) {
+    if (safePage > 1) {
+      kb.text('Prev', `ref:list:${safePage - 1}`);
+    }
+    if (safePage < totalPages) {
+      kb.text('Next', `ref:list:${safePage + 1}`);
+    }
+    kb.row();
+  }
+  kb.text('Back', 'ref:home').text('Home', 'nav:home');
+
+  await renderScreen(ctx, lines.join('\n'), kb);
 }
 
 export function registerAccountCallbacks(
@@ -509,5 +582,16 @@ export function registerAccountCallbacks(
       return;
     }
     await showReferralHomeScreen(ctx, deps, user);
+  });
+
+  bot.callbackQuery(/^ref:list:(\d+)$/, async (ctx) => {
+    await safeAnswerCallback(ctx);
+    resetSession(ctx);
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) {
+      return;
+    }
+    const requestedPage = Math.max(1, Number.parseInt(ctx.match[1]!, 10) || 1);
+    await showMyReferralsScreen(ctx, deps, user, requestedPage);
   });
 }

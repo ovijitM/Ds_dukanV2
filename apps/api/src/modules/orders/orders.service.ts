@@ -159,6 +159,25 @@ export interface CustomerOrderView {
   updatedAt: Date;
 }
 
+export interface ReferredUserCommissionItem {
+  userId: string;
+  username: string | null;
+  firstName: string | null;
+  telegramId: string;
+  isQualified: boolean;
+  completedOrders: number;
+  commissionEarned: string;
+  joinedAt: Date;
+}
+
+export interface ReferredUsersPageResult {
+  items: ReferredUserCommissionItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalCommissionEarned: string;
+}
+
 export interface OrdersListQuery {
   search?: string;
   status?: OrderStatus;
@@ -2117,6 +2136,89 @@ export class OrdersService {
       total,
       page: normalizedPage,
       limit: normalizedLimit,
+    };
+  }
+
+  /** Lists paginated referred users for a referrer along with per-user completed orders and commission earned. */
+  async listReferralsWithCommission(
+    referrerUserId: string,
+    page = 1,
+    limit = 8,
+  ): Promise<ReferredUsersPageResult> {
+    if (!Types.ObjectId.isValid(referrerUserId)) {
+      throw new BadRequestException('Invalid referrerUserId');
+    }
+
+    const normalizedPage = Math.max(1, Math.trunc(Number.isFinite(page) ? page : 1));
+    const normalizedLimit = Math.min(
+      50,
+      Math.max(1, Math.trunc(Number.isFinite(limit) ? limit : 8)),
+    );
+
+    const referrerObjectId = new Types.ObjectId(referrerUserId);
+    const [referrerDoc, referredUsers, total] = await Promise.all([
+      this.userModel.findById(referrerObjectId).select('referralStats').lean().exec(),
+      this.userModel
+        .find({ referredBy: referrerObjectId })
+        .select('telegramId username firstName referralQualifiedAt createdAt')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((normalizedPage - 1) * normalizedLimit)
+        .limit(normalizedLimit)
+        .lean()
+        .exec(),
+      this.userModel.countDocuments({ referredBy: referrerObjectId }),
+    ]);
+
+    const referredIds = referredUsers.map((u) => u._id);
+    const statsByUserId = new Map<string, { completedOrders: number; commissionEarned: string }>();
+
+    if (referredIds.length > 0) {
+      const commissionOrders = await this.orderModel
+        .find({
+          userId: { $in: referredIds },
+          status: { $in: [OrderStatus.COMPLETED, OrderStatus.PARTIALLY_REFUNDED] },
+        })
+        .select('userId referralCommissionPaid referralCommissionAmount referralCommissionClawedBack')
+        .lean()
+        .exec();
+
+      for (const ord of commissionOrders) {
+        const uid = ord.userId.toString();
+        const entry = statsByUserId.get(uid) ?? { completedOrders: 0, commissionEarned: '0.0000' };
+        entry.completedOrders += 1;
+        if (ord.referralCommissionPaid && !ord.referralCommissionClawedBack) {
+          const amt = fromDecimal128(ord.referralCommissionAmount);
+          if (compareUsdt(amt, '0.0000') > 0) {
+            entry.commissionEarned = addUsdt(entry.commissionEarned, amt);
+          }
+        }
+        statsByUserId.set(uid, entry);
+      }
+    }
+
+    const totalCommissionEarned = referrerDoc?.referralStats?.totalEarned
+      ? fromDecimal128(referrerDoc.referralStats.totalEarned)
+      : '0.0000';
+
+    return {
+      items: referredUsers.map((u) => {
+        const uid = u._id.toString();
+        const stats = statsByUserId.get(uid) ?? { completedOrders: 0, commissionEarned: '0.0000' };
+        return {
+          userId: uid,
+          username: u.username ?? null,
+          firstName: u.firstName ?? null,
+          telegramId: u.telegramId,
+          isQualified: Boolean(u.referralQualifiedAt),
+          completedOrders: stats.completedOrders,
+          commissionEarned: stats.commissionEarned,
+          joinedAt: u.createdAt,
+        };
+      }),
+      total,
+      page: normalizedPage,
+      limit: normalizedLimit,
+      totalCommissionEarned,
     };
   }
 }
