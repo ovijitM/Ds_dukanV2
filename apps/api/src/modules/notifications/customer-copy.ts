@@ -341,6 +341,26 @@ export const CUSTOMER_COPY = {
       return lines.join('\n');
     }
 
+    if (params.categorySlug === 'login-tiktok-coins') {
+      const lines = [
+        '🎵 <b>TIKTOK COINS – LOGIN</b>',
+        '',
+        '⏳ <b>Processing Time:</b> 5–15 Minutes (Maximum).',
+        '',
+        '⚠️ Processing may occasionally take longer due to login-related issues.',
+        '',
+        '📌 <b>IMPORTANT NOTE:</b>',
+        '',
+        '• Make sure to provide the correct login information.',
+        '• Double-check your login credentials before submitting your order.',
+      ];
+      if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
+        lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
+      }
+      lines.push('', 'Select a package:');
+      return lines.join('\n');
+    }
+
     const emojiPrefix = params.emoji ? `${params.emoji} ` : '';
     const title = params.categoryName
       ? `<i>${escapeHtml(params.categoryName)}</i> › ${emojiPrefix}<b>${escapeHtml(params.name)}</b>`

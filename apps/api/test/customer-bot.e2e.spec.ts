@@ -1446,5 +1446,34 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(
       flattenCallbackData(getLastMessageCall()!.payload.reply_markup as InlineKeyboardMarkup),
     ).toContain(`prod:${loginEfProd.id}`);
+
+    // 12. Login Top-Up TikTok Coins renders formatted processing time & important note
+    const loginTikTokCat = await categoriesService.create(
+      { name: 'TikTok Coins', slug: 'login-tiktok-coins', fallbackEmoji: '•', sortOrder: 18, isActive: true },
+      staffActor,
+    );
+    const loginTikTokProd = await productsService.create(
+      {
+        categoryId: loginTikTokCat.id,
+        name: 'TikTok Coins Login (Visa Card)',
+        slug: 'tiktok-coins-login-visa',
+        description: '',
+        fallbackEmoji: '•',
+        productType: ProductType.MANUAL_DIRECT,
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        referralCommissionEnabled: true,
+        autoRefundOnApiReject: false,
+        inputSchema: [],
+        isActive: true,
+        sortOrder: 1,
+      },
+      staffActor,
+    );
+    await sendWebhook(makeCallbackUpdate(userATgId, `prod:${loginTikTokProd.id}`));
+    const tikTokMsg = String(getLastMessageCall()!.payload.text);
+    expect(tikTokMsg).toContain('🎵 <b>TIKTOK COINS – LOGIN</b>');
+    expect(tikTokMsg).toContain('⏳ <b>Processing Time:</b> 5–15 Minutes (Maximum).');
+    expect(tikTokMsg).toContain('📌 <b>IMPORTANT NOTE:</b>');
+    expect(tikTokMsg).toContain('Double-check your login credentials before submitting your order.');
   });
 });
