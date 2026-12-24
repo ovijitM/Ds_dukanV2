@@ -681,7 +681,6 @@ describe('Phase 3 Verification Gate 3 (Read-Only Crypto Gateways + Bot Top-Up + 
     ).find((c) => c.startsWith('topup:bep20:submit:'))!;
     const depDId = bepSubmitCb.split(':')[3]!;
     await sendWebhook(makeCallbackUpdate(customerDTgId, bepSubmitCb, 'Diana'));
-    await sendWebhook(makeTextUpdate(customerDTgId, senderWalletD, 'Diana'));
     await sendWebhook(makeTextUpdate(customerDTgId, bepHashMixed, 'Diana'));
 
     queueTransport.clear();

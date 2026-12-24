@@ -1802,7 +1802,7 @@ export class PaymentsService {
     userId: string;
     depositId: string;
     txHash: string;
-    senderAddress: string;
+    senderAddress?: string;
   }): Promise<DepositView> {
     if (!Types.ObjectId.isValid(params.userId)) {
       throw new BadRequestException('Invalid user id');
@@ -1811,7 +1811,7 @@ export class PaymentsService {
     const parsed = submitBep20TxHashSchema.safeParse({
       depositId: params.depositId,
       txHash: params.txHash,
-      senderAddress: params.senderAddress,
+      ...(params.senderAddress !== undefined ? { senderAddress: params.senderAddress } : {}),
     });
     if (!parsed.success) {
       throw new BadRequestException({
@@ -1855,7 +1855,7 @@ export class PaymentsService {
     }
 
     const normalizedTxHash = parsed.data.txHash;
-    const normalizedSenderAddress = parsed.data.senderAddress;
+    const normalizedSenderAddress = parsed.data.senderAddress ?? null;
     const existingClaim = await this.depositModel.findOne({ txHash: normalizedTxHash }).exec();
     if (existingClaim && existingClaim._id.toString() !== deposit._id.toString()) {
       throw new ConflictException({
@@ -1866,6 +1866,7 @@ export class PaymentsService {
 
     if (deposit.txHash === normalizedTxHash) {
       if (
+        normalizedSenderAddress &&
         deposit.senderAccountId &&
         deposit.senderAccountId.trim().toLowerCase() !== normalizedSenderAddress
       ) {
@@ -1903,17 +1904,21 @@ export class PaymentsService {
           {
             $set: {
               txHash: normalizedTxHash,
-              senderAccountId: normalizedSenderAddress,
+              ...(normalizedSenderAddress ? { senderAccountId: normalizedSenderAddress } : {}),
               status: DepositStatus.CONFIRMING,
               network: deposit.network ?? 'BSC',
               tokenContract: deposit.tokenContract ?? BSC_USDT_CONTRACT,
               receivingAddress:
                 deposit.receivingAddress ?? (settings.bep20ReceivingAddress.trim() || null),
               confirmations: 0,
-              providerMeta: mergeProviderMeta(deposit.providerMeta, {
-                source: 'bep20_bsc',
-                submittedSenderAddress: normalizedSenderAddress,
-              }),
+              ...(normalizedSenderAddress
+                ? {
+                    providerMeta: mergeProviderMeta(deposit.providerMeta, {
+                      source: 'bep20_bsc',
+                      submittedSenderAddress: normalizedSenderAddress,
+                    }),
+                  }
+                : {}),
             },
           },
           { new: true },
@@ -1933,6 +1938,7 @@ export class PaymentsService {
       const raced = await this.depositModel.findById(deposit._id).exec();
       if (raced && raced.txHash === normalizedTxHash) {
         if (
+          normalizedSenderAddress &&
           raced.senderAccountId &&
           raced.senderAccountId.trim().toLowerCase() !== normalizedSenderAddress
         ) {

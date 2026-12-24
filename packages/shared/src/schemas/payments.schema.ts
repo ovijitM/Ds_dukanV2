@@ -48,11 +48,11 @@ export const verifyBybitDepositSchema = z.object({
   senderBybitUid: z.string().trim().min(1).max(128),
 });
 
-/** Validation schema for submitting a BEP-20 USDT transaction hash and sender wallet address against a deposit intent. */
+/** Validation schema for submitting a BEP-20 USDT transaction hash (with optional sender wallet address) against a deposit intent. */
 export const submitBep20TxHashSchema = z.object({
   depositId: z.string().regex(objectIdRegex, 'Invalid depositId'),
   txHash: txHashSchema,
-  senderAddress: evmAddressSchema,
+  senderAddress: evmAddressSchema.optional(),
 });
 
 /** Validation schema for Finance manual deposit reconciliation (`CREDIT` or `MARK_EXPIRED`). */

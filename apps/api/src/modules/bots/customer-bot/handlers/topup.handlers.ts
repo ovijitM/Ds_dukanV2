@@ -672,12 +672,12 @@ export async function handleTopupTextInput(
     }
 
     try {
-      const senderAddress = draft.senderAccountId ?? '';
+      const senderAddress = draft.senderAccountId?.trim() || undefined;
       const deposit = await deps.paymentsService.submitBep20TxHash({
         userId: user.id,
         depositId: draft.depositId,
         txHash: parsedHash.data,
-        senderAddress,
+        ...(senderAddress ? { senderAddress } : {}),
       });
       resetSession(ctx);
 
@@ -689,7 +689,6 @@ export async function handleTopupTextInput(
               '',
               `🔖 <b>Deposit:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
               `💵 <b>Credited:</b> <code>+${escapeHtml(deposit.creditedAmount)} USDT</code>`,
-              `👛 <b>Sender Wallet:</b> <code>${escapeHtml(deposit.senderAccountId ?? senderAddress)}</code>`,
               `🔗 <b>TxHash:</b> <code>${escapeHtml(deposit.txHash ?? parsedHash.data)}</code>`,
             ].join('\n')
           : [
@@ -697,7 +696,6 @@ export async function handleTopupTextInput(
               '',
               `🔖 <b>Deposit:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
               `📌 <b>Status:</b> <b>${escapeHtml(deposit.status)}</b>`,
-              `👛 <b>Sender Wallet:</b> <code>${escapeHtml(deposit.senderAccountId ?? senderAddress)}</code>`,
               `🔗 <b>TxHash:</b> <code>${escapeHtml(deposit.txHash ?? parsedHash.data)}</code>`,
               `🛡 <b>Confirmations:</b> ${confs}/${BSC_MIN_CONFIRMATIONS}`,
               '',
@@ -869,7 +867,7 @@ export function registerTopupCallbacks(
     }
     const depositId = ctx.match[1]!;
     setSessionState(ctx, {
-      step: 'TOPUP_BEP20_SENDER_ADDRESS',
+      step: 'TOPUP_BEP20_TX_HASH',
       pendingDeposit: {
         depositId,
         method: DepositMethod.BEP20_USDT,
@@ -878,9 +876,9 @@ export function registerTopupCallbacks(
     await renderScreen(
       ctx,
       [
-        '⛓ <b>BEP-20 Verification (1/2)</b>',
+        '⛓ <b>BEP-20 Transaction Hash</b>',
         '',
-        'Please enter your <b>Sender BSC Wallet Address</b> (<code>0x...</code>):',
+        'Please enter your BSC (BEP-20) transaction hash / TxID (<code>0x...</code>):',
       ].join('\n'),
       topupCancelKeyboard(),
     );
