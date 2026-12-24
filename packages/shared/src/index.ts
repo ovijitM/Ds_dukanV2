@@ -1,6 +1,7 @@
 export * from './enums';
 export * from './rbac';
 export * from './usdt';
+export * from './loaded-account-stock';
 export * from './schemas/auth.schema';
 export * from './schemas/staff.schema';
 export * from './schemas/settings.schema';

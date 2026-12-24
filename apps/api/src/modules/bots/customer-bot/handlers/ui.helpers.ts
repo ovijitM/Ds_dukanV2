@@ -193,7 +193,7 @@ export function buildPersistentMenuMarkup(): ReplyKeyboardMarkup {
       ],
       [
         buildEmojiReplyButton({ text: 'My Orders', fallbackEmoji: '' }),
-        buildEmojiReplyButton({ text: 'Game Top-Up', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'PUBG UC ( AUTO )', fallbackEmoji: '' }),
       ],
       [
         buildEmojiReplyButton({ text: 'Search Games', fallbackEmoji: '' }),
@@ -221,6 +221,7 @@ export type PersistentMenuAction =
   | 'discover_products'
   | 'my_wallet'
   | 'my_orders'
+  | 'pubg_auto'
   | 'game_top_up'
   | 'search_games'
   | 'player_check'
@@ -243,6 +244,10 @@ export function matchPersistentMenuAction(rawText: string): PersistentMenuAction
       return 'my_wallet';
     case 'my orders':
       return 'my_orders';
+    case 'pubg uc ( auto )':
+    case 'pubg uc (auto)':
+    case 'pubg auto':
+      return 'pubg_auto';
     case 'game top-up':
     case 'topup games':
       return 'game_top_up';

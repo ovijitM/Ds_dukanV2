@@ -1442,6 +1442,15 @@ export class OrdersService {
         this.packageModel.findById(completion.order.packageId).select('name').lean().exec(),
       ]);
       const deliveredItems = input.deliveryData ?? [];
+      const plainInputs = (completion.order.customerInputsPlain ?? {}) as Record<string, string>;
+      const isAutoApi = completion.order.fulfillmentMode === FulfillmentMode.AUTO_API;
+      const playerUidEntry = isAutoApi
+        ? Object.entries(plainInputs).find(([key, val]) => /player|account|uid|id/i.test(key) && Boolean(val?.trim()))
+        : undefined;
+      const playerUid = playerUidEntry?.[1]?.trim() ?? null;
+      const playerName = isAutoApi
+        ? (completion.order.fulfillmentMeta?.characName?.trim() || null)
+        : null;
       if (buyer?.telegramId) {
         await this.enqueuePostCommitNotification(`complete:${completion.order.id}`, () => this.notificationsService!.enqueueCustomerMessage({
           chatId: buyer.telegramId,
@@ -1452,6 +1461,8 @@ export class OrdersService {
             quantity: completion.order.quantity,
             totalAmount: fromDecimal128(completion.order.totalAmount),
             deliveredItems,
+            playerUid,
+            playerName,
           }),
           extra: {
             reply_markup: {

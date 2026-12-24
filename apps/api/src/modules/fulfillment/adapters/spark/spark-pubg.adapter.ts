@@ -276,15 +276,9 @@ export class SparkPubgAdapter implements ITopupProviderAdapter {
     });
 
     if (evaluation.outcome === 'FULL_SUCCESS') {
-      const noteParts: string[] = [`Spark Job: ${jobId}`];
-      if (evaluation.characName) noteParts.push(`Player: ${evaluation.characName}`);
-      if (evaluation.midasbuyOrderNumbers.length > 0) {
-        noteParts.push(`Midasbuy Ref: ${evaluation.midasbuyOrderNumbers.join(', ')}`);
-      }
       return {
         status: 'SUCCESS',
         externalApiRef: jobId,
-        deliveredNote: noteParts.join(' | '),
         midasbuyOrderNumbers: evaluation.midasbuyOrderNumbers,
         ...(evaluation.characName ? { characName: evaluation.characName } : {}),
         creditedUc: evaluation.creditedUc,

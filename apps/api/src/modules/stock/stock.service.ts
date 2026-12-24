@@ -4,6 +4,11 @@ import {
   FulfillmentMode,
   StockItemStatus,
   UpdateStockStatusDto,
+  maskLoadedAccountPayload,
+  parseLoadedAccountLine,
+  parseLoadedAccountPayload,
+  resolveLoadedAccountKind,
+  serializeLoadedAccountPayload,
 } from '@dsdukan/shared';
 import {
   BadRequestException,
@@ -133,6 +138,10 @@ export class StockService {
 
   /** Produces a non-reversible masked preview suitable for list tables and logs. */
   maskPayload(normalized: string): string {
+    const loadedAccount = parseLoadedAccountPayload(normalized);
+    if (loadedAccount) {
+      return maskLoadedAccountPayload(loadedAccount);
+    }
     if (normalized.length <= 4) {
       return '****';
     }
@@ -180,12 +189,32 @@ export class StockService {
       rawLines.push(...dto.items);
     }
 
-    const normalizedLines = rawLines
+    const rawNonEmpty = rawLines
       .map((line) => this.normalizePayload(line))
       .filter((line) => line.length > 0);
 
-    if (normalizedLines.length === 0) {
+    if (rawNonEmpty.length === 0) {
       throw new BadRequestException('At least one non-empty stock line or item is required');
+    }
+
+    const loadedKind = resolveLoadedAccountKind({
+      productType: product.productType,
+      slug: product.slug,
+      name: product.name,
+    });
+
+    const normalizedLines: string[] = [];
+    for (let i = 0; i < rawNonEmpty.length; i += 1) {
+      const line = rawNonEmpty[i]!;
+      if (loadedKind) {
+        const parsed = parseLoadedAccountLine(loadedKind, line);
+        if (!parsed.ok) {
+          throw new BadRequestException(`Line ${i + 1}: ${parsed.error}`);
+        }
+        normalizedLines.push(serializeLoadedAccountPayload(parsed.payload));
+      } else {
+        normalizedLines.push(line);
+      }
     }
 
     const seenInBatch = new Map<string, PreparedBatchEntry>();

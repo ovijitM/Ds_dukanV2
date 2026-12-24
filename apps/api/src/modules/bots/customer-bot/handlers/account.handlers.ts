@@ -1,4 +1,10 @@
-import { compareUsdt, getReferralTier, OrderStatus, REFERRAL_TIERS } from '@dsdukan/shared';
+import {
+  compareUsdt,
+  getReferralTier,
+  OrderStatus,
+  parseLoadedAccountPayload,
+  REFERRAL_TIERS,
+} from '@dsdukan/shared';
 import { Bot, InlineKeyboard, InputFile } from 'grammy';
 import { escapeHtml } from '../../../notifications/telegram-html.util';
 import { CustomerOrderView, OrdersService } from '../../../orders/orders.service';
@@ -116,9 +122,27 @@ function formatOrderDetailHtml(ord: CustomerOrderView): string {
     lines.push('', '<b>Delivered Items:</b>');
     for (let i = 0; i < ord.deliveredItems.length; i += 1) {
       const item = ord.deliveredItems[i]!;
-      const escaped = escapeHtml(item);
-      const formatted = item.includes('\n') ? `<pre>${escaped}</pre>` : `<code>${escaped}</code>`;
-      lines.push(`${i + 1}. ${formatted}`);
+      const loaded = parseLoadedAccountPayload(item);
+      if (loaded) {
+        const prefix = ord.deliveredItems.length > 1 ? `<b>#${i + 1}</b>\n` : '';
+        if (loaded.__loadedAccount === 'itunes') {
+          lines.push(
+            `${prefix}<b>iCloud Mail :</b> <code>${escapeHtml(loaded.email)}</code>\n<b>Password  :</b> <code>${escapeHtml(loaded.password)}</code>\n<b>Code Collect Link :</b> ${escapeHtml(loaded.codeCollectLink)}`,
+          );
+        } else if (loaded.__loadedAccount === 'xbox') {
+          lines.push(
+            `${prefix}<b>Email :</b> <code>${escapeHtml(loaded.email)}</code>\n<b>Password :</b> <code>${escapeHtml(loaded.password)}</code>\n<b>2nd Mail Login Link :</b> ${escapeHtml(loaded.secondMailLink)}`,
+          );
+        } else {
+          lines.push(
+            `${prefix}<b>Email :</b> <code>${escapeHtml(loaded.email)}</code>\n<b>Verification Key :</b> <code>${escapeHtml(loaded.verificationKey)}</code>`,
+          );
+        }
+      } else {
+        const escaped = escapeHtml(item);
+        const formatted = item.includes('\n') ? `<pre>${escaped}</pre>` : `<code>${escaped}</code>`;
+        lines.push(`${i + 1}. ${formatted}`);
+      }
     }
   }
 

@@ -16,6 +16,7 @@ import {
   showCatalogRoot,
   showCategoryPage,
   showNicknameCheckMenu,
+  showProductDetail,
   showSearchPrompt,
 } from './handlers/catalog.handlers';
 import { advanceInputStep, registerCheckoutCallbacks } from './handlers/checkout.handlers';
@@ -144,6 +145,18 @@ export function registerCustomerBotHandlers(
         case 'discover_products':
           await showCatalogRoot(ctx, deps, user);
           return;
+        case 'pubg_auto': {
+          const allProducts = await deps.productsService.findAll();
+          const pubgAuto = allProducts.find(
+            (p) => p.isActive && p.slug === 'pubg-auto-top-up',
+          );
+          if (pubgAuto) {
+            await showProductDetail(ctx, deps, pubgAuto.id);
+          } else {
+            await showCatalogRoot(ctx, deps, user);
+          }
+          return;
+        }
         case 'game_top_up': {
           const allCats = await deps.categoriesService.findAll();
           const topupCat = allCats.find(

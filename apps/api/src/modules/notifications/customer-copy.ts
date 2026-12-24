@@ -1,4 +1,12 @@
-import { DepositExceptionCode, DepositMethod, FulfillmentMode, ProductType } from '@dsdukan/shared';
+import {
+  DepositExceptionCode,
+  DepositMethod,
+  FulfillmentMode,
+  LoadedAccountPayload,
+  ProductType,
+  getLoadedAccountWarrantyHours,
+  parseLoadedAccountPayload,
+} from '@dsdukan/shared';
 import { escapeHtml } from './telegram-html.util';
 
 const DIVIDER = '━━━━━━━━━━━━━━';
@@ -39,6 +47,33 @@ export function formatDisplayUsdt(raw: string): string {
   if (!Number.isFinite(num)) return raw;
   const fixed4 = num.toFixed(4);
   return fixed4.endsWith('00') ? num.toFixed(2) : fixed4.replace(/0+$/, '');
+}
+
+function formatLoadedAccountHtmlBlock(payload: LoadedAccountPayload): string {
+  switch (payload.__loadedAccount) {
+    case 'itunes':
+      return [
+        `<b>iCloud Mail :</b> <code>${escapeHtml(payload.email)}</code>`,
+        '',
+        `<b>Password  :</b> <code>${escapeHtml(payload.password)}</code>`,
+        '',
+        `<b>Code Collect Link :</b> ${escapeHtml(payload.codeCollectLink)}`,
+      ].join('\n');
+    case 'xbox':
+      return [
+        `<b>Email :</b> <code>${escapeHtml(payload.email)}</code>`,
+        '',
+        `<b>Password :</b> <code>${escapeHtml(payload.password)}</code>`,
+        '',
+        `<b>2nd Mail Login Link :</b> ${escapeHtml(payload.secondMailLink)}`,
+      ].join('\n');
+    case 'psn':
+      return [
+        `<b>Email :</b> <code>${escapeHtml(payload.email)}</code>`,
+        '',
+        `<b>Verification Key :</b> <code>${escapeHtml(payload.verificationKey)}</code>`,
+      ].join('\n');
+  }
 }
 
 export const CUSTOMER_COPY = {
@@ -473,7 +508,35 @@ export const CUSTOMER_COPY = {
     quantity: number;
     totalAmount: string;
     deliveredItems: string[];
+    playerUid?: string | null;
+    playerName?: string | null;
   }): string {
+    const parsedLoaded = params.deliveredItems
+      .map((item) => parseLoadedAccountPayload(item))
+      .filter((item): item is LoadedAccountPayload => item !== null);
+
+    if (parsedLoaded.length > 0 && parsedLoaded.length === params.deliveredItems.length) {
+      const warrantyHours = getLoadedAccountWarrantyHours(parsedLoaded[0]!.__loadedAccount);
+      const headerPkg =
+        params.quantity > 1
+          ? `${escapeHtml(params.packageName)} (x${params.quantity})`
+          : escapeHtml(params.packageName);
+      const lines = [
+        '<b>Your Order Delivery ✅</b>',
+        '',
+        `<b>${headerPkg}</b>`,
+        '',
+        `⚠️ <b>${warrantyHours} Hour's Warranty</b>`,
+      ];
+      for (let i = 0; i < parsedLoaded.length; i += 1) {
+        if (parsedLoaded.length > 1) {
+          lines.push('', `<b>Account #${i + 1}</b>`);
+        }
+        lines.push('', formatLoadedAccountHtmlBlock(parsedLoaded[i]!));
+      }
+      return lines.join('\n');
+    }
+
     const pkgText =
       params.quantity > 1
         ? `${escapeHtml(params.packageName)} (x${params.quantity})`
@@ -483,6 +546,12 @@ export const CUSTOMER_COPY = {
       DIVIDER,
       `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
       `<b>Product:</b> ${escapeHtml(params.productName)}`,
+      ...(params.playerUid?.trim()
+        ? [`<b>Player UID:</b> <code>${escapeHtml(params.playerUid.trim())}</code>`]
+        : []),
+      ...(params.playerName?.trim()
+        ? [`<b>Player Name:</b> ${escapeHtml(params.playerName.trim())}`]
+        : []),
       `<b>Package:</b> ${pkgText}`,
       `<b>Total Paid:</b> <code>${escapeHtml(params.totalAmount)} USDT</code>`,
     ];

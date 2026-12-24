@@ -1,6 +1,11 @@
 'use client';
 
-import { Permission, StockItemStatus } from '@dsdukan/shared';
+import {
+  Permission,
+  StockItemStatus,
+  formatLoadedAccountPlaintext,
+  parseLoadedAccountPayload,
+} from '@dsdukan/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Copy, ShieldAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -63,9 +68,16 @@ export function SecretRevealDialog({
       apiFetch<{ id: string; plaintext: string }>(`/stock/${item?.id}/reveal`),
   });
 
+  const parsedLoadedAccount = revealQuery.data
+    ? parseLoadedAccountPayload(revealQuery.data.plaintext)
+    : null;
+
   const handleCopy = async () => {
-    const secret = revealQuery.data?.plaintext;
-    if (!secret) return;
+    const rawSecret = revealQuery.data?.plaintext;
+    if (!rawSecret) return;
+    const secret = parsedLoadedAccount
+      ? formatLoadedAccountPlaintext(parsedLoadedAccount)
+      : rawSecret;
     clearCopyTimer();
     setCopyError(null);
     if (!navigator.clipboard?.writeText) {
@@ -118,16 +130,11 @@ export function SecretRevealDialog({
           </div>
         ) : (
           <div className="space-y-2">
-            <p className="text-xs font-medium text-ink">Plaintext secret</p>
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-[#070B14] px-3.5 py-3">
-              <code className="select-all break-all font-mono text-sm text-emerald-300">
-                {revealQuery.data.plaintext}
-              </code>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void handleCopy()}
-              >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-ink">
+                {parsedLoadedAccount ? 'Loaded Account Credentials' : 'Plaintext secret'}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => void handleCopy()}>
                 {copied ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -141,6 +148,56 @@ export function SecretRevealDialog({
                 )}
               </Button>
             </div>
+            {parsedLoadedAccount ? (
+              <dl className="space-y-2 rounded-xl border border-emerald-500/30 bg-[#070B14] p-3.5 text-xs">
+                <div>
+                  <dt className="text-[11px] text-muted">
+                    {parsedLoadedAccount.__loadedAccount === 'itunes' ? 'iCloud Mail' : 'Email'}
+                  </dt>
+                  <dd className="mt-0.5 select-all break-all font-mono text-sm text-emerald-300">
+                    {parsedLoadedAccount.email}
+                  </dd>
+                </div>
+                {parsedLoadedAccount.__loadedAccount !== 'psn' && (
+                  <div>
+                    <dt className="text-[11px] text-muted">Password</dt>
+                    <dd className="mt-0.5 select-all break-all font-mono text-sm text-emerald-300">
+                      {parsedLoadedAccount.password}
+                    </dd>
+                  </div>
+                )}
+                {parsedLoadedAccount.__loadedAccount === 'itunes' && (
+                  <div>
+                    <dt className="text-[11px] text-muted">Code Collect Link</dt>
+                    <dd className="mt-0.5 select-all break-all font-mono text-xs text-cyan-300">
+                      {parsedLoadedAccount.codeCollectLink}
+                    </dd>
+                  </div>
+                )}
+                {parsedLoadedAccount.__loadedAccount === 'xbox' && (
+                  <div>
+                    <dt className="text-[11px] text-muted">2nd Mail Login Link</dt>
+                    <dd className="mt-0.5 select-all break-all font-mono text-xs text-cyan-300">
+                      {parsedLoadedAccount.secondMailLink}
+                    </dd>
+                  </div>
+                )}
+                {parsedLoadedAccount.__loadedAccount === 'psn' && (
+                  <div>
+                    <dt className="text-[11px] text-muted">Verification Key</dt>
+                    <dd className="mt-0.5 select-all break-all font-mono text-sm text-emerald-300">
+                      {parsedLoadedAccount.verificationKey}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            ) : (
+              <div className="rounded-xl border border-emerald-500/30 bg-[#070B14] px-3.5 py-3">
+                <code className="select-all break-all font-mono text-sm text-emerald-300">
+                  {revealQuery.data.plaintext}
+                </code>
+              </div>
+            )}
             {copyError && <p className="text-xs text-rose-400">{copyError}</p>}
           </div>
         )}
