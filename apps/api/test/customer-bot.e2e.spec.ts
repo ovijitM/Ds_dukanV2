@@ -1440,5 +1440,11 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     expect(
       flattenCallbackData(getLastMessageCall()!.payload.reply_markup as InlineKeyboardMarkup),
     ).toContain(`prod:${loginYallaProd.id}`);
+
+    // eFootball does NOT trigger the Yalla Ludo rules gate
+    await sendWebhook(makeCallbackUpdate(userATgId, `cat:${loginEfCat.id}:1`));
+    expect(
+      flattenCallbackData(getLastMessageCall()!.payload.reply_markup as InlineKeyboardMarkup),
+    ).toContain(`prod:${loginEfProd.id}`);
   });
 });
