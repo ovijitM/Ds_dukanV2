@@ -2,7 +2,7 @@
 
 import { UserStatus, WalletTxType } from '@dsdukan/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Check, Copy, GitBranch, Receipt, Users, X } from 'lucide-react';
+import { AlertTriangle, Check, Copy, GitBranch, Receipt, ShieldBan, ShieldCheck, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -39,6 +39,8 @@ export interface AdminReferrerRowView {
   lastName: string | null;
   referralCode: string;
   status: UserStatus;
+  referralCommissionRestricted?: boolean;
+  referralCommissionRestrictedReason?: string | null;
   totalReferred: number;
   qualifiedReferred: number;
   totalEarned: string;
@@ -92,14 +94,18 @@ export interface AdminReferralTreeResult {
 
 interface ReferralDetailDrawerProps {
   userId: string | null;
+  canRestrict?: boolean;
   onClose: () => void;
   onSelectUser: (nextUserId: string) => void;
+  onToggleCommissionRestriction?: (referrer: AdminReferrerRowView) => void;
 }
 
 export function ReferralDetailDrawer({
   userId,
+  canRestrict = false,
   onClose,
   onSelectUser,
+  onToggleCommissionRestriction,
 }: ReferralDetailDrawerProps) {
   const [page, setPage] = useState(1);
   const [activeTab, setActiveTab] = useState<'members' | 'ledger'>('members');
@@ -173,6 +179,9 @@ export function ReferralDetailDrawer({
                     {referrer.tier.emoji} Tier {referrer.tier.tier} · {referrer.tier.name} (
                     {referrer.tier.ratePct}%)
                   </Badge>
+                  {referrer.referralCommissionRestricted && (
+                    <Badge variant="danger">Commission Restricted</Badge>
+                  )}
                 </>
               )}
             </div>
@@ -202,14 +211,35 @@ export function ReferralDetailDrawer({
             )}
           </div>
 
-          <button
-            type="button"
-            aria-label="Close referral drawer"
-            onClick={onClose}
-            className="rounded-lg p-1 text-muted transition-colors hover:bg-slate-800 hover:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {referrer && canRestrict && onToggleCommissionRestriction && (
+              <Button
+                size="sm"
+                variant={referrer.referralCommissionRestricted ? 'outline' : 'danger'}
+                onClick={() => onToggleCommissionRestriction(referrer)}
+              >
+                {referrer.referralCommissionRestricted ? (
+                  <>
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                    Allow Commission
+                  </>
+                ) : (
+                  <>
+                    <ShieldBan className="h-3.5 w-3.5" />
+                    Restrict Commission
+                  </>
+                )}
+              </Button>
+            )}
+            <button
+              type="button"
+              aria-label="Close referral drawer"
+              onClick={onClose}
+              className="rounded-lg p-1 text-muted transition-colors hover:bg-slate-800 hover:text-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
@@ -223,6 +253,19 @@ export function ReferralDetailDrawer({
             </div>
           ) : (
             <>
+              {referrer.referralCommissionRestricted && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                  <div>
+                    <p className="font-semibold">Referral Commission Restricted</p>
+                    <p className="mt-0.5 text-rose-300/90">
+                      {referrer.referralCommissionRestrictedReason ||
+                        'This user is blocked from earning referral commissions.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
                   <p className="text-[11px] uppercase tracking-wider text-muted">Total Invited</p>

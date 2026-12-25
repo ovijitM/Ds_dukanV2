@@ -53,6 +53,7 @@ interface MonthlyLeaderboardSummary {
   vipCustomers: number;
   totalRevenueUsdt: string;
   totalProfitUsdt: string;
+  totalReferralCommissionUsdt?: string;
   fulfilledOrders: number;
   monthlyAvgUsdt: string;
 }
@@ -68,6 +69,7 @@ interface MonthlyLeaderboardEntry {
   isVip: boolean;
   totalSpentUsdt: string;
   netProfitUsdt: string;
+  referralCommissionUsdt?: string;
   totalOrders: number;
   completedOrders: number;
   accountUids: string[];
@@ -595,6 +597,7 @@ export default function LeaderboardPage() {
                 <TableHead>Tier</TableHead>
                 <TableHead>Total Spent</TableHead>
                 <TableHead>Profit</TableHead>
+                <TableHead>Ref Commission</TableHead>
                 <TableHead>Orders</TableHead>
                 <TableHead>Account / UIDs</TableHead>
                 <TableHead>Last Order</TableHead>
@@ -706,6 +709,18 @@ export default function LeaderboardPage() {
                       >
                         {formatUsdtDisplay(entry.netProfitUsdt)} USDT
                       </span>
+                    </TableCell>
+
+                    <TableCell>
+                      {compareUsdt(entry.referralCommissionUsdt ?? '0', '0') > 0 ? (
+                        <span className="whitespace-nowrap font-mono text-xs font-semibold tabular-nums text-rose-400">
+                          -{formatUsdtDisplay(entry.referralCommissionUsdt ?? '0')} USDT
+                        </span>
+                      ) : (
+                        <span className="whitespace-nowrap font-mono text-xs tabular-nums text-slate-500">
+                          0.00 USDT
+                        </span>
+                      )}
                     </TableCell>
 
                     <TableCell>

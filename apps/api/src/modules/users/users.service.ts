@@ -75,6 +75,7 @@ export interface MonthlyLeaderboardSummary {
   vipCustomers: number;
   totalRevenueUsdt: string;
   totalProfitUsdt: string;
+  totalReferralCommissionUsdt: string;
   fulfilledOrders: number;
   monthlyAvgUsdt: string;
 }
@@ -90,6 +91,7 @@ export interface MonthlyLeaderboardEntry {
   isVip: boolean;
   totalSpentUsdt: string;
   netProfitUsdt: string;
+  referralCommissionUsdt: string;
   totalOrders: number;
   completedOrders: number;
   accountUids: string[];
@@ -697,6 +699,7 @@ export class UsersService {
           vipCustomers: 0,
           totalRevenueUsdt: '0.0000',
           totalProfitUsdt: '0.0000',
+          totalReferralCommissionUsdt: '0.0000',
           fulfilledOrders: 0,
           monthlyAvgUsdt: '0.0000',
         },
@@ -751,6 +754,7 @@ export class UsersService {
         userId: string;
         totalSpentUsdt: string;
         netProfitUsdt: string;
+        referralCommissionUsdt: string;
         totalOrders: number;
         completedOrders: number;
         uidSet: Set<string>;
@@ -769,6 +773,7 @@ export class UsersService {
           userId: uidStr,
           totalSpentUsdt: '0.0000',
           netProfitUsdt: '0.0000',
+          referralCommissionUsdt: '0.0000',
           totalOrders: 0,
           completedOrders: 0,
           uidSet: new Set<string>(),
@@ -832,6 +837,7 @@ export class UsersService {
 
       const orderProfitStr = subUsdt(subUsdt(netSaleStr, orderCogsStr), orderRefStr);
       acc.netProfitUsdt = addUsdt(acc.netProfitUsdt, orderProfitStr);
+      acc.referralCommissionUsdt = addUsdt(acc.referralCommissionUsdt, orderRefStr);
     }
 
     const unsortedEntries: Array<Omit<MonthlyLeaderboardEntry, 'rank'>> = [];
@@ -847,6 +853,7 @@ export class UsersService {
         isVip: Boolean(userDoc?.isVip),
         totalSpentUsdt: acc.totalSpentUsdt,
         netProfitUsdt: acc.netProfitUsdt,
+        referralCommissionUsdt: acc.referralCommissionUsdt,
         totalOrders: acc.totalOrders,
         completedOrders: acc.completedOrders,
         accountUids: acc.accountUids,
@@ -869,12 +876,17 @@ export class UsersService {
 
     let totalRevenueUsdt = '0.0000';
     let totalProfitUsdt = '0.0000';
+    let totalReferralCommissionUsdt = '0.0000';
     let fulfilledOrders = 0;
     let vipCustomers = 0;
 
     for (const item of items) {
       totalRevenueUsdt = addUsdt(totalRevenueUsdt, item.totalSpentUsdt);
       totalProfitUsdt = addUsdt(totalProfitUsdt, item.netProfitUsdt);
+      totalReferralCommissionUsdt = addUsdt(
+        totalReferralCommissionUsdt,
+        item.referralCommissionUsdt,
+      );
       fulfilledOrders += item.completedOrders;
       if (item.isVip) vipCustomers += 1;
     }
@@ -891,6 +903,7 @@ export class UsersService {
         vipCustomers,
         totalRevenueUsdt,
         totalProfitUsdt,
+        totalReferralCommissionUsdt,
         fulfilledOrders,
         monthlyAvgUsdt,
       },

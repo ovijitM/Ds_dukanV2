@@ -65,6 +65,12 @@ export class User {
   @Prop({ type: String, default: null })
   restrictionReason!: string | null;
 
+  @Prop({ type: Boolean, default: false })
+  referralCommissionRestricted!: boolean;
+
+  @Prop({ type: String, default: null })
+  referralCommissionRestrictedReason!: string | null;
+
   @Prop({ type: Date, default: () => new Date() })
   lastActiveAt!: Date;
 

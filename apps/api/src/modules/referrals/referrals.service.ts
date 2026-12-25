@@ -15,6 +15,7 @@ import { BadRequestException, Injectable, NotFoundException, Optional } from '@n
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
 import { fromDecimal128 } from '../../common/db/decimal128.util';
+import { AuditActorMeta, AuditService } from '../audit/audit.service';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { WalletTransaction, WalletTransactionDocument } from '../wallet/schemas/wallet-transaction.schema';
@@ -47,6 +48,8 @@ export interface AdminReferrerRowView {
   lastName: string | null;
   referralCode: string;
   status: UserStatus;
+  referralCommissionRestricted: boolean;
+  referralCommissionRestrictedReason: string | null;
   totalReferred: number;
   qualifiedReferred: number;
   totalEarned: string;
@@ -152,6 +155,7 @@ export class ReferralsService {
     @Optional()
     @InjectModel(WalletTransaction.name)
     private readonly walletTxModel?: Model<WalletTransactionDocument>,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   private computePositiveProfit(sellAmount: string, costAmount: string, label: string): string {
@@ -259,6 +263,17 @@ export class ReferralsService {
 
     const referrerId = await this.resolveReferrerId(input.buyerUserId, session);
     if (!referrerId) {
+      return { commissionAmount: '0.0000', ratePct: 0, tierName: null, referrerId: null };
+    }
+
+    // Block referral commission payout & tier qualification if Admin manually restricted this referrer (anti-abuse)
+    const referrerDoc = await this.userModel
+      .findById(referrerId)
+      .session(session)
+      .select('referralCommissionRestricted')
+      .lean()
+      .exec();
+    if (referrerDoc?.referralCommissionRestricted) {
       return { commissionAmount: '0.0000', ratePct: 0, tierName: null, referrerId: null };
     }
 
@@ -479,6 +494,8 @@ export class ReferralsService {
         lastName: doc.lastName ?? null,
         referralCode: doc.referralCode,
         status: doc.status,
+        referralCommissionRestricted: Boolean(doc.referralCommissionRestricted),
+        referralCommissionRestrictedReason: doc.referralCommissionRestrictedReason ?? null,
         totalReferred: doc.referralStats?.totalReferred ?? 0,
         qualifiedReferred: qualified,
         totalEarned: doc.referralStats?.totalEarned
@@ -587,6 +604,8 @@ export class ReferralsService {
       lastName: referrerDoc.lastName ?? null,
       referralCode: referrerDoc.referralCode,
       status: referrerDoc.status,
+      referralCommissionRestricted: Boolean(referrerDoc.referralCommissionRestricted),
+      referralCommissionRestrictedReason: referrerDoc.referralCommissionRestrictedReason ?? null,
       totalReferred: referrerDoc.referralStats?.totalReferred ?? 0,
       qualifiedReferred: qualified,
       totalEarned: referrerDoc.referralStats?.totalEarned
@@ -700,5 +719,54 @@ export class ReferralsService {
       totalCommissionPaidUsdt,
       totalClawbacksUsdt,
     };
+  }
+
+  /** Manually restricts or restores a user's ability to earn referral commissions (anti-fake-referral control). */
+  async setReferralCommissionRestriction(
+    userId: string,
+    input: { restricted: boolean; reason?: string | null },
+    actor: AuditActorMeta,
+  ): Promise<AdminReferrerRowView> {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new BadRequestException('Invalid userId');
+    }
+    const restricted = Boolean(input.restricted);
+    const trimmedReason = input.reason?.trim() || null;
+    if (restricted && !trimmedReason) {
+      throw new BadRequestException('A reason is required when restricting referral commissions');
+    }
+
+    const existing = await this.userModel.findById(userId).exec();
+    if (!existing) {
+      throw new NotFoundException('User not found');
+    }
+
+    const beforeSnapshot = {
+      referralCommissionRestricted: Boolean(existing.referralCommissionRestricted),
+      referralCommissionRestrictedReason: existing.referralCommissionRestrictedReason ?? null,
+    };
+
+    existing.referralCommissionRestricted = restricted;
+    existing.referralCommissionRestrictedReason = restricted ? trimmedReason : null;
+    await existing.save();
+
+    if (this.auditService) {
+      await this.auditService.record({
+        ...actor,
+        action: restricted
+          ? 'REFERRAL_COMMISSION_RESTRICTED'
+          : 'REFERRAL_COMMISSION_UNRESTRICTED',
+        module: 'referrals',
+        targetId: existing.id,
+        beforeSnapshot,
+        afterSnapshot: {
+          referralCommissionRestricted: existing.referralCommissionRestricted,
+          referralCommissionRestrictedReason: existing.referralCommissionRestrictedReason,
+        },
+      });
+    }
+
+    const tree = await this.getAdminReferralTree(existing.id, 1, 1);
+    return tree.referrer;
   }
 }

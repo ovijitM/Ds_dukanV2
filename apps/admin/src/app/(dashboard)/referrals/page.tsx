@@ -1,8 +1,8 @@
 'use client';
 
 import { Permission, REFERRAL_TIERS } from '@dsdukan/shared';
-import { useQuery } from '@tanstack/react-query';
-import { Award, GitBranch, Search, TrendingDown, Users, Wallet } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Award, CheckCircle2, GitBranch, Search, ShieldBan, ShieldCheck, TrendingDown, Users, Wallet } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import {
@@ -13,9 +13,11 @@ import { AccessDenied } from '@/components/ui/access-denied';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Table,
   TableBody,
@@ -28,7 +30,7 @@ import {
   formatUserDisplayName,
   userStatusBadgeVariant,
 } from '@/components/users/user-detail-drawer';
-import { apiFetch } from '@/lib/api-client';
+import { ApiError, apiFetch } from '@/lib/api-client';
 import { usePermissions } from '@/lib/auth-context';
 
 interface AdminReferralsSummary {
@@ -50,6 +52,8 @@ interface AdminReferralsPageResponse {
 function ReferralsPageContent() {
   const { can } = usePermissions();
   const allowed = can(Permission.USERS_VIEW);
+  const canRestrict = can(Permission.USERS_RESTRICT);
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const initialUserId = searchParams.get('userId');
 
@@ -59,6 +63,53 @@ function ReferralsPageContent() {
   const [hasReferralsOnly, setHasReferralsOnly] = useState(true);
   const [page, setPage] = useState(1);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(initialUserId);
+  const [restrictTarget, setRestrictTarget] = useState<AdminReferrerRowView | null>(null);
+  const [restrictReason, setRestrictReason] = useState('');
+  const [restrictError, setRestrictError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const restrictionMutation = useMutation({
+    mutationFn: ({
+      userId,
+      restricted,
+      reason,
+    }: {
+      userId: string;
+      restricted: boolean;
+      reason?: string | null;
+    }) =>
+      apiFetch<AdminReferrerRowView>(`/referrals/${userId}/commission-restriction`, {
+        method: 'PATCH',
+        body: JSON.stringify({ restricted, reason: reason ?? null }),
+      }),
+    onSuccess: (updated) => {
+      setRestrictTarget(null);
+      setRestrictReason('');
+      setRestrictError(null);
+      setNotice(
+        updated.referralCommissionRestricted
+          ? `Restricted referral commissions for ${formatUserDisplayName(updated)}.`
+          : `Restored referral commissions for ${formatUserDisplayName(updated)}.`,
+      );
+      void queryClient.invalidateQueries({ queryKey: ['referrals-admin'] });
+      void queryClient.invalidateQueries({ queryKey: ['referral-tree', updated.id] });
+    },
+    onError: (err) => {
+      setRestrictError(
+        err instanceof ApiError ? err.message : 'Unable to update referral commission restriction',
+      );
+    },
+  });
+
+  const handleToggleRestriction = (row: AdminReferrerRowView) => {
+    setRestrictError(null);
+    if (row.referralCommissionRestricted) {
+      restrictionMutation.mutate({ userId: row.id, restricted: false, reason: null });
+    } else {
+      setRestrictTarget(row);
+      setRestrictReason('Suspected bulk fake referrals');
+    }
+  };
 
   useEffect(() => {
     if (initialUserId) {
@@ -103,6 +154,13 @@ function ReferralsPageContent() {
           Matched referrers: <span className="font-mono font-semibold text-ink">{total}</span>
         </div>
       </div>
+
+      {notice && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+          <span>{notice}</span>
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Card className="p-4">
@@ -269,6 +327,9 @@ function ReferralsPageContent() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <p className="text-xs font-medium text-ink">{formatUserDisplayName(row)}</p>
                         <Badge variant={userStatusBadgeVariant(row.status)}>{row.status}</Badge>
+                        {row.referralCommissionRestricted && (
+                          <Badge variant="danger">Commission Restricted</Badge>
+                        )}
                       </div>
                       <p className="font-mono text-[11px] text-muted">
                         TG {row.telegramId}
@@ -305,14 +366,36 @@ function ReferralsPageContent() {
                     </p>
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setSelectedUserId(row.id)}
-                    >
-                      <GitBranch className="h-3.5 w-3.5" />
-                      View Tree
-                    </Button>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {canRestrict && (
+                        <Button
+                          size="sm"
+                          variant={row.referralCommissionRestricted ? 'outline' : 'danger'}
+                          disabled={restrictionMutation.isPending}
+                          onClick={() => handleToggleRestriction(row)}
+                        >
+                          {row.referralCommissionRestricted ? (
+                            <>
+                              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                              Allow
+                            </>
+                          ) : (
+                            <>
+                              <ShieldBan className="h-3.5 w-3.5" />
+                              Restrict
+                            </>
+                          )}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSelectedUserId(row.id)}
+                      >
+                        <GitBranch className="h-3.5 w-3.5" />
+                        View Tree
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -349,9 +432,83 @@ function ReferralsPageContent() {
 
       <ReferralDetailDrawer
         userId={selectedUserId}
+        canRestrict={canRestrict}
         onClose={() => setSelectedUserId(null)}
         onSelectUser={(nextId) => setSelectedUserId(nextId)}
+        onToggleCommissionRestriction={handleToggleRestriction}
       />
+
+      <Dialog
+        open={Boolean(restrictTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRestrictTarget(null);
+            setRestrictError(null);
+          }
+        }}
+        title="Restrict Referral Commission"
+        description="Blocks this user from earning referral commissions or advancing referral tiers (their normal purchases continue unaffected)."
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!restrictTarget) return;
+            const trimmed = restrictReason.trim();
+            if (!trimmed) {
+              setRestrictError('Please provide a reason for restricting referral commissions.');
+              return;
+            }
+            restrictionMutation.mutate({
+              userId: restrictTarget.id,
+              restricted: true,
+              reason: trimmed,
+            });
+          }}
+          className="space-y-4"
+        >
+          {restrictTarget && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+              Target: <strong>{formatUserDisplayName(restrictTarget)}</strong> (TG{' '}
+              <span className="font-mono">{restrictTarget.telegramId}</span> · Code{' '}
+              <span className="font-mono">{restrictTarget.referralCode}</span>)
+            </div>
+          )}
+
+          {restrictError && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-950/40 px-3 py-2 text-xs text-rose-300">
+              {restrictError}
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="restrict-ref-reason" className="mb-1 block text-xs font-medium text-ink">
+              Reason
+            </label>
+            <Textarea
+              id="restrict-ref-reason"
+              rows={3}
+              placeholder="e.g. Bulk fake referral signups / self-referral abuse"
+              value={restrictReason}
+              onChange={(e) => setRestrictReason(e.target.value)}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={restrictionMutation.isPending}
+              onClick={() => setRestrictTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" disabled={restrictionMutation.isPending}>
+              <ShieldBan className="h-3.5 w-3.5" />
+              {restrictionMutation.isPending ? 'Saving...' : 'Restrict Commission'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

@@ -610,4 +610,60 @@ export class StockService {
     await this.packagesService.setStockCountCached(packageId, availableCount, session);
     return availableCount;
   }
+
+  /** Permanently deletes an unallocated AVAILABLE or INVALID stock item and updates cached stock count. */
+  async deleteItem(
+    id: string,
+    actor: AuditActorMeta,
+  ): Promise<{ deleted: true; id: string; stockCountCached: number }> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid stock item id');
+    }
+
+    const existing = await this.stockItemModel.findById(id).exec();
+    if (!existing) {
+      throw new NotFoundException('Stock item not found');
+    }
+
+    if (
+      existing.status !== StockItemStatus.AVAILABLE &&
+      existing.status !== StockItemStatus.INVALID
+    ) {
+      throw new BadRequestException(
+        `Cannot delete stock item in ${existing.status} status (only AVAILABLE or INVALID items can be deleted)`,
+      );
+    }
+
+    const deleted = await this.stockItemModel
+      .findOneAndDelete({
+        _id: existing._id,
+        status: { $in: [StockItemStatus.AVAILABLE, StockItemStatus.INVALID] },
+      })
+      .exec();
+
+    if (!deleted) {
+      throw new ConflictException(
+        'Stock item status changed concurrently and could not be deleted',
+      );
+    }
+
+    const packageId = deleted.packageId.toString();
+    const stockCountCached = await this.syncPackageStockCount(packageId);
+
+    await this.auditService.record({
+      ...actor,
+      action: 'STOCK_ITEM_DELETED',
+      module: 'stock',
+      targetId: deleted._id.toString(),
+      beforeSnapshot: {
+        productId: deleted.productId.toString(),
+        packageId,
+        maskedPreview: deleted.maskedPreview,
+        status: deleted.status,
+      },
+      afterSnapshot: { deleted: true, stockCountCached },
+    });
+
+    return { deleted: true, id: deleted._id.toString(), stockCountCached };
+  }
 }

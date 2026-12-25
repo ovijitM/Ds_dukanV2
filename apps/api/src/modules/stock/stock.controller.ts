@@ -10,6 +10,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -120,5 +121,14 @@ export class StockController {
     @Body(new ZodValidationPipe(updateStockStatusSchema)) dto: UpdateStockStatusDto,
   ): Promise<StockItemView> {
     return this.stockService.updateStatus(id, dto, this.toActor(staff));
+  }
+
+  @Delete(':id')
+  @RequirePermissions(Permission.STOCK_UPLOAD)
+  async deleteItem(
+    @CurrentStaff() staff: AuthenticatedStaff,
+    @Param('id') id: string,
+  ): Promise<{ deleted: true; id: string; stockCountCached: number }> {
+    return this.stockService.deleteItem(id, this.toActor(staff));
   }
 }

@@ -39,6 +39,8 @@ export interface WalletTxView {
   balanceAfter: string;
   referenceType: WalletReferenceType;
   referenceId: string;
+  referenceCode?: string | null;
+  referenceDetail?: string | null;
   idempotencyKey: string;
   performedByStaffId: string | null;
   note: string;
@@ -622,8 +624,94 @@ export class WalletService {
       this.walletTxModel.countDocuments(filter),
     ]);
 
+    const depositIds = Array.from(
+      new Set(
+        docs
+          .filter(
+            (d) =>
+              d.referenceType === WalletReferenceType.DEPOSIT &&
+              Types.ObjectId.isValid(d.referenceId),
+          )
+          .map((d) => d.referenceId),
+      ),
+    ).map((id) => new Types.ObjectId(id));
+
+    const orderIds = Array.from(
+      new Set(
+        docs
+          .filter(
+            (d) =>
+              (d.referenceType === WalletReferenceType.ORDER ||
+                d.referenceType === WalletReferenceType.REFERRAL) &&
+              Types.ObjectId.isValid(d.referenceId),
+          )
+          .map((d) => d.referenceId),
+      ),
+    ).map((id) => new Types.ObjectId(id));
+
+    const [depositRows, orderRows] = await Promise.all([
+      depositIds.length > 0
+        ? this.connection
+            .collection<{
+              _id: Types.ObjectId;
+              depositCode?: string;
+              providerOrderId?: string;
+              providerTxId?: string;
+              txHash?: string;
+            }>('deposits')
+            .find(
+              { _id: { $in: depositIds } },
+              {
+                projection: {
+                  depositCode: 1,
+                  providerOrderId: 1,
+                  providerTxId: 1,
+                  txHash: 1,
+                },
+              },
+            )
+            .toArray()
+        : Promise.resolve([]),
+      orderIds.length > 0
+        ? this.connection
+            .collection<{ _id: Types.ObjectId; orderCode?: string }>('orders')
+            .find({ _id: { $in: orderIds } }, { projection: { orderCode: 1 } })
+            .toArray()
+        : Promise.resolve([]),
+    ]);
+
+    const depositMap = new Map(depositRows.map((row) => [row._id.toString(), row]));
+    const orderMap = new Map(orderRows.map((row) => [row._id.toString(), row]));
+
     return {
-      items: docs.map((doc) => this.toView(doc)),
+      items: docs.map((doc) => {
+        const view = this.toView(doc);
+        if (doc.referenceType === WalletReferenceType.DEPOSIT) {
+          const dep = depositMap.get(doc.referenceId);
+          const externalRef = dep?.providerOrderId || dep?.providerTxId || dep?.txHash || null;
+          return {
+            ...view,
+            referenceCode: dep?.depositCode ?? null,
+            referenceDetail: externalRef,
+          };
+        }
+        if (
+          doc.referenceType === WalletReferenceType.ORDER ||
+          doc.referenceType === WalletReferenceType.REFERRAL
+        ) {
+          const ord = orderMap.get(doc.referenceId);
+          return {
+            ...view,
+            referenceCode: ord?.orderCode ?? null,
+            referenceDetail: null,
+          };
+        }
+        return {
+          ...view,
+          referenceCode: doc.txCode,
+          referenceDetail: null,
+        };
+      }),
       total,
       page,
       limit,

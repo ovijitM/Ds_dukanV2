@@ -81,6 +81,8 @@ export interface WalletTxView {
   balanceAfter: string;
   referenceType: WalletReferenceType;
   referenceId: string;
+  referenceCode?: string | null;
+  referenceDetail?: string | null;
   idempotencyKey: string;
   performedByStaffId: string | null;
   note: string;
@@ -443,18 +445,31 @@ export function UserDetailDrawer({
                       <TableHead>Type</TableHead>
                       <TableHead>Amount</TableHead>
                       <TableHead>Before → After</TableHead>
-                      <TableHead>Order ID</TableHead>
+                      <TableHead>Reference ID</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {txQuery.data?.items.map((tx) => {
-                      const orderCode = extractLedgerOrderCode(tx.note);
-                      const copyId = `ord:${tx.id}`;
+                      const refCode =
+                        tx.referenceCode ||
+                        extractLedgerOrderCode(tx.note) ||
+                        (tx.referenceId && tx.referenceId.length <= 24 ? tx.referenceId : null);
+                      const copyId = `ref:${tx.id}`;
                       const isCopied = copiedKey === copyId;
+                      const detailCopyId = `refd:${tx.id}`;
+                      const isDetailCopied = copiedKey === detailCopyId;
                       const isDebit = tx.amount.startsWith('-');
                       const signedAmount = isDebit
                         ? `${formatCompactUsdt(tx.amount)} USDT`
                         : `+${formatCompactUsdt(tx.amount)} USDT`;
+                      const refPillColor =
+                        tx.referenceType === WalletReferenceType.DEPOSIT
+                          ? 'text-emerald-300 border-emerald-500/35'
+                          : tx.referenceType === WalletReferenceType.REFERRAL
+                            ? 'text-amber-300 border-amber-500/35'
+                            : tx.referenceType === WalletReferenceType.ADMIN_ADJUSTMENT
+                              ? 'text-violet-300 border-violet-500/35'
+                              : 'text-cyan-300 border-border';
                       return (
                         <TableRow key={tx.id}>
                           <TableCell className="whitespace-nowrap">
@@ -493,39 +508,78 @@ export function UserDetailDrawer({
                               {formatCompactUsdt(tx.balanceAfter)}
                             </span>
                           </TableCell>
-                          <TableCell className="whitespace-nowrap text-xs">
-                            {orderCode ? (
-                              <div
-                                title={tx.note}
-                                className="inline-flex items-center gap-1.5"
-                              >
-                                <span className="select-all rounded border border-border bg-surfaceElevated px-2 py-0.5 font-mono text-[11px] font-medium text-cyan-300">
-                                  {orderCode}
-                                </span>
-                                <button
-                                  type="button"
-                                  aria-label={`Copy ${orderCode}`}
-                                  onClick={() => void handleCopyCode(copyId, orderCode)}
-                                  className="inline-flex h-6 items-center gap-1 rounded border border-border/80 bg-surface px-1.5 text-[10px] text-muted transition-colors hover:border-cyan-500/50 hover:text-ink"
+                          <TableCell className="text-xs">
+                            <div className="space-y-1">
+                              {refCode ? (
+                                <div
+                                  title={tx.note}
+                                  className="inline-flex items-center gap-1.5"
                                 >
-                                  {isCopied ? (
-                                    <>
+                                  <span
+                                    className={cn(
+                                      'select-all whitespace-nowrap rounded border bg-surfaceElevated px-2 py-0.5 font-mono text-[11px] font-medium',
+                                      refPillColor,
+                                    )}
+                                  >
+                                    {refCode}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Copy ${refCode}`}
+                                    onClick={() => void handleCopyCode(copyId, refCode)}
+                                    className="inline-flex h-6 items-center gap-1 rounded border border-border/80 bg-surface px-1.5 text-[10px] text-muted transition-colors hover:border-cyan-500/50 hover:text-ink"
+                                  >
+                                    {isCopied ? (
+                                      <>
+                                        <Check className="h-3 w-3 text-emerald-400" />
+                                        <span className="text-emerald-400">Copied</span>
+                                      </>
+                                    ) : (
+                                      <Copy className="h-3 w-3" />
+                                    )}
+                                  </button>
+                                </div>
+                              ) : null}
+                              {tx.referenceDetail ? (
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    title={tx.referenceDetail}
+                                    className="max-w-[180px] truncate font-mono text-[10px] text-muted"
+                                  >
+                                    Tx: {tx.referenceDetail}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Copy ${tx.referenceDetail}`}
+                                    onClick={() =>
+                                      void handleCopyCode(detailCopyId, tx.referenceDetail!)
+                                    }
+                                    className="text-slate-500 hover:text-ink"
+                                  >
+                                    {isDetailCopied ? (
                                       <Check className="h-3 w-3 text-emerald-400" />
-                                      <span className="text-emerald-400">Copied</span>
-                                    </>
-                                  ) : (
-                                    <Copy className="h-3 w-3" />
-                                  )}
-                                </button>
-                              </div>
-                            ) : (
-                              <span
-                                title={tx.note}
-                                className="block max-w-[200px] truncate text-xs text-muted"
-                              >
-                                {tx.note || '—'}
-                              </span>
-                            )}
+                                    ) : (
+                                      <Copy className="h-3 w-3" />
+                                    )}
+                                  </button>
+                                </div>
+                              ) : tx.referenceType === WalletReferenceType.ADMIN_ADJUSTMENT &&
+                                tx.note ? (
+                                <p
+                                  title={tx.note}
+                                  className="max-w-[220px] truncate text-[11px] text-muted"
+                                >
+                                  {tx.note}
+                                </p>
+                              ) : !refCode ? (
+                                <span
+                                  title={tx.note}
+                                  className="block max-w-[200px] truncate text-xs text-muted"
+                                >
+                                  {tx.note || '—'}
+                                </span>
+                              ) : null}
+                            </div>
                           </TableCell>
                         </TableRow>
                       );
