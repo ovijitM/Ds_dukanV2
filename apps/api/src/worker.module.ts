@@ -20,6 +20,8 @@ import { OrdersModule } from './modules/orders/orders.module';
 import { OrdersService } from './modules/orders/orders.service';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PaymentsWorker } from './modules/payments/payments.worker';
+import { ReferralsModule } from './modules/referrals/referrals.module';
+import { ReferralsWorker } from './modules/referrals/referrals.worker';
 import { SettingsModule } from './modules/settings/settings.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { UsersModule } from './modules/users/users.module';
@@ -67,12 +69,14 @@ import { WalletModule } from './modules/wallet/wallet.module';
     OrdersModule,
     FulfillmentModule,
     AnnouncementsModule,
+    ReferralsModule,
   ],
   providers: [
     NotificationsWorker,
     PaymentsWorker,
     FulfillmentWorker,
     AnnouncementsWorker,
+    ReferralsWorker,
     {
       provide: 'ORDER_BOTS_NOTIFICATIONS_BINDING',
       inject: [OrderBotRegistryService, NotificationsWorker, OrdersService],

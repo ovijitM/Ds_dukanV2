@@ -7,6 +7,7 @@ import {
   OrderBotStatus,
   OrderStatus,
   OverviewRange,
+  ReferralCommissionStatus,
   ReportQueryDto,
   ReportType,
   StaffRole,
@@ -176,7 +177,7 @@ export class ReportsService {
       this.orderModel
         .find({})
         .select(
-          'status fulfillmentMode quantity refundedQuantity totalAmount refundedAmount unitCostPrice referralCommissionAmount referralCommissionPaid referralCommissionClawedBack packageId productId slaWarnedAt createdAt',
+          'status fulfillmentMode quantity refundedQuantity totalAmount refundedAmount unitCostPrice referralCommissionAmount referralCommissionPaid referralCommissionStatus referralCommissionClawedBack packageId productId slaWarnedAt createdAt',
         )
         .lean(),
       this.depositModel
@@ -283,7 +284,11 @@ export class ReportsService {
         orderCogsStr = multiplyUsdt(unitCost, netQty);
       }
       const orderRefStr =
-        order.referralCommissionPaid && !order.referralCommissionClawedBack && order.referralCommissionAmount
+        (order.referralCommissionPaid ||
+          order.referralCommissionStatus === ReferralCommissionStatus.PENDING) &&
+        !order.referralCommissionClawedBack &&
+        order.referralCommissionStatus !== ReferralCommissionStatus.CANCELLED &&
+        order.referralCommissionAmount
           ? fromDecimal128(order.referralCommissionAmount)
           : '0.0000';
       const orderProfitStr = isRevenueStatus ? subUsdt(subUsdt(netSaleStr, orderCogsStr), orderRefStr) : '0.0000';

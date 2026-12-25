@@ -13,6 +13,9 @@ export class UserReferralStats {
 
   @Prop({ type: MongooseSchema.Types.Decimal128, default: () => toDecimal128('0.0000') })
   totalEarned!: Types.Decimal128;
+
+  @Prop({ type: MongooseSchema.Types.Decimal128, default: () => toDecimal128('0.0000') })
+  pendingEarned!: Types.Decimal128;
 }
 
 export const UserReferralStatsSchema = SchemaFactory.createForClass(UserReferralStats);
@@ -52,6 +55,7 @@ export class User {
       totalReferred: 0,
       qualifiedReferred: 0,
       totalEarned: toDecimal128('0.0000'),
+      pendingEarned: toDecimal128('0.0000'),
     }),
   })
   referralStats!: UserReferralStats;

@@ -75,6 +75,14 @@ export enum OrderStatus {
   REJECTED_NO_REFUND = 'REJECTED_NO_REFUND',
 }
 
+export enum ReferralCommissionStatus {
+  NONE = 'NONE',
+  PENDING = 'PENDING',
+  PAID = 'PAID',
+  CANCELLED = 'CANCELLED',
+  CLAWED_BACK = 'CLAWED_BACK',
+}
+
 export enum CustomerInfoPromptType {
   OTP = 'OTP',
   CREDENTIALS = 'CREDENTIALS',

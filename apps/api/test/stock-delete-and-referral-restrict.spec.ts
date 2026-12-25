@@ -1,4 +1,4 @@
-import { StockItemStatus } from '@dsdukan/shared';
+import { ReferralCommissionStatus, StockItemStatus } from '@dsdukan/shared';
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { ReferralsService } from '../src/modules/referrals/referrals.service';
@@ -122,6 +122,7 @@ describe('Stock Voucher Deletion & Referral Commission Restriction', () => {
       ratePct: 0,
       tierName: null,
       referrerId: null,
+      status: ReferralCommissionStatus.NONE,
     });
     expect(walletService.credit).not.toHaveBeenCalled();
     expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();

@@ -261,7 +261,8 @@ export async function showReferralHomeScreen(
     `<b>Total Referred Users:</b> ${detail.referralStats.totalReferred}`,
     `<b>Successful Referrals:</b> ${qualifiedCount}`,
     `<b>Current Tier:</b> ${currentTier.emoji} Tier ${currentTier.tier} – ${escapeHtml(currentTier.name)} (${currentTier.ratePct}% Profit Commission)`,
-    `<b>Total Rewards Earned:</b> <code>${escapeHtml(detail.referralStats.totalEarned)} USDT</code>`,
+    `<b>Pending Rewards (Weekly):</b> <code>${escapeHtml(detail.referralStats.pendingEarned)} USDT</code>`,
+    `<b>Total Rewards Paid:</b> <code>${escapeHtml(detail.referralStats.totalEarned)} USDT</code>`,
     '',
     '🏆 <b>Referral Tier System</b>',
     '',
@@ -274,6 +275,7 @@ export async function showReferralHomeScreen(
     '• Share your unique referral link with friends.',
     '• Friends must register using your referral link.',
     '• Earn tiered rewards from order profit when your referred users complete eligible orders.',
+    '• Rewards stay <b>Pending</b> and are automatically distributed to your wallet every week (Mondays 00:00 UTC).',
     '• Reach higher successful referral milestones to unlock better rewards.',
     '',
     '🚀 <b>Start Inviting Today &amp; Turn Your Network Into Rewards!</b>',
@@ -316,7 +318,8 @@ async function showMyReferralsScreen(
   const lines = [
     `👥 <b>My Referrals</b> (Page ${safePage}/${totalPages} · Total: ${pageData.total})`,
     '━━━━━━━━━━━━━━',
-    `💰 <b>Total Commission Earned:</b> <code>${escapeHtml(pageData.totalCommissionEarned)} USDT</code>`,
+    `⏳ <b>Pending (Weekly Payout):</b> <code>${escapeHtml(pageData.totalCommissionPending)} USDT</code>`,
+    `💰 <b>Total Paid Commission:</b> <code>${escapeHtml(pageData.totalCommissionEarned)} USDT</code>`,
     '',
   ];
 
@@ -332,9 +335,13 @@ async function showMyReferralsScreen(
         ? `@${ref.username.replace(/^@/, '')}`
         : ref.firstName?.trim() || `User ${ref.telegramId}`;
       const statusBadge = ref.isQualified ? '✅ Active' : '⏳ Pending';
+      const hasPending = Number(ref.commissionPending) > 0;
+      const commissionLine = hasPending
+        ? `   Orders: <b>${ref.completedOrders}</b> · ⏳ Pending: <code>${escapeHtml(ref.commissionPending)} USDT</code> · Paid: <code>${escapeHtml(ref.commissionEarned)} USDT</code>`
+        : `   Orders: <b>${ref.completedOrders}</b> · Paid: <code>${escapeHtml(ref.commissionEarned)} USDT</code>`;
       lines.push(
         `<b>${startIndex + i + 1}. ${escapeHtml(displayName)}</b> — ${statusBadge}`,
-        `   Orders: <b>${ref.completedOrders}</b> · Commission: <code>${escapeHtml(ref.commissionEarned)} USDT</code>`,
+        commissionLine,
       );
       if (i < pageData.items.length - 1) {
         lines.push('');

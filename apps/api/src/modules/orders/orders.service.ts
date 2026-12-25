@@ -10,6 +10,7 @@ import {
   InputSchemaFieldDto,
   multiplyUsdt,
   OrderStatus,
+  ReferralCommissionStatus,
   RefundOrderDto,
   refundOrderSchema,
   RejectOrderNoRefundDto,
@@ -101,6 +102,8 @@ export interface OrderSummaryView {
   claimedAt: Date | null;
   failureReason: string | null;
   referralCommissionPaid: boolean;
+  referralCommissionStatus: ReferralCommissionStatus;
+  referralCommissionPaidAt: Date | null;
   referralCommissionRatePct: number;
   referralCommissionAmount: string;
   referralCommissionClawedBack: boolean;
@@ -167,6 +170,7 @@ export interface ReferredUserCommissionItem {
   isQualified: boolean;
   completedOrders: number;
   commissionEarned: string;
+  commissionPending: string;
   joinedAt: Date;
 }
 
@@ -176,6 +180,7 @@ export interface ReferredUsersPageResult {
   page: number;
   limit: number;
   totalCommissionEarned: string;
+  totalCommissionPending: string;
 }
 
 export interface OrdersListQuery {
@@ -480,6 +485,16 @@ export class OrdersService {
       claimedAt: doc.claimedAt ?? null,
       failureReason: doc.failureReason ?? null,
       referralCommissionPaid: doc.referralCommissionPaid,
+      referralCommissionStatus:
+        doc.referralCommissionStatus &&
+        doc.referralCommissionStatus !== ReferralCommissionStatus.NONE
+          ? doc.referralCommissionStatus
+          : doc.referralCommissionClawedBack
+            ? ReferralCommissionStatus.CLAWED_BACK
+            : doc.referralCommissionPaid
+              ? ReferralCommissionStatus.PAID
+              : ReferralCommissionStatus.NONE,
+      referralCommissionPaidAt: doc.referralCommissionPaidAt ?? null,
       referralCommissionRatePct: doc.referralCommissionRatePct ?? 0,
       referralCommissionAmount: fromDecimal128(doc.referralCommissionAmount),
       referralCommissionClawedBack: doc.referralCommissionClawedBack,
@@ -931,8 +946,10 @@ export class OrdersService {
           session,
         );
 
-        const referralCommissionPaid =
-          comm.referrerId !== null && compareUsdt(comm.commissionAmount, '0.0000') > 0;
+        const hasPendingCommission =
+          comm.referrerId !== null &&
+          comm.status === ReferralCommissionStatus.PENDING &&
+          compareUsdt(comm.commissionAmount, '0.0000') > 0;
 
         const [createdOrder] = await this.orderModel.create(
           [
@@ -971,10 +988,15 @@ export class OrdersService {
               slaWarnedAt: null,
               deliveryDataEncrypted,
               failureReason: null,
-              referralCommissionPaid,
-              referralCommissionRatePct: referralCommissionPaid ? comm.ratePct : 0,
+              referralCommissionPaid: false,
+              referralCommissionStatus: hasPendingCommission
+                ? ReferralCommissionStatus.PENDING
+                : ReferralCommissionStatus.NONE,
+              referralReferrerId: hasPendingCommission ? new Types.ObjectId(comm.referrerId!) : null,
+              referralCommissionPaidAt: null,
+              referralCommissionRatePct: hasPendingCommission ? comm.ratePct : 0,
               referralCommissionAmount: toDecimal128(
-                referralCommissionPaid ? comm.commissionAmount : '0.0000',
+                hasPendingCommission ? comm.commissionAmount : '0.0000',
               ),
               referralCommissionClawedBack: false,
               statusTimeline: [
@@ -1051,22 +1073,22 @@ export class OrdersService {
           if (comm?.referrerId && compareUsdt(comm.commissionAmount, '0.0000') > 0) {
             const referrer = await this.userModel
               .findById(comm.referrerId)
-              .select('telegramId walletBalance')
+              .select('telegramId referralStats')
               .lean()
               .exec();
             if (referrer?.telegramId) {
               await notifications.enqueueCustomerMessage({
                 chatId: referrer.telegramId,
-                html: CUSTOMER_COPY.referralCommissionEarned({
+                html: CUSTOMER_COPY.referralCommissionPending({
                   orderCode: txResult.order.orderCode,
                   commissionAmount: comm.commissionAmount,
                   ratePct: comm.ratePct,
                   tierName: comm.tierName,
-                  newBalance: fromDecimal128(referrer.walletBalance),
+                  pendingTotal: fromDecimal128(referrer.referralStats?.pendingEarned),
                 }),
-                jobId: `ref_comm_${txResult.order.id}`,
+                jobId: `ref_comm_pending_${txResult.order.id}`,
                 metadata: {
-                  kind: 'REFERRAL_COMMISSION',
+                  kind: 'REFERRAL_COMMISSION_PENDING',
                   orderId: txResult.order.id,
                   userId: comm.referrerId,
                 },
@@ -1244,6 +1266,7 @@ export class OrdersService {
       );
 
       const refundCostAmount = multiplyUsdt(fromDecimal128(order.unitCostPrice), refundQty);
+      const currentCommissionAmt = fromDecimal128(order.referralCommissionAmount);
       const clawbackRes = await this.referralsService.clawbackForRefundedOrder(
         {
           orderId: order._id.toString(),
@@ -1253,6 +1276,10 @@ export class OrdersService {
           ratePct: order.referralCommissionRatePct > 0 ? order.referralCommissionRatePct : 1,
           refundSeq,
           alreadyPaid: order.referralCommissionPaid,
+          commissionStatus: order.referralCommissionStatus,
+          pendingCommissionAmount: currentCommissionAmt,
+          isFullRefund: nextStatus === OrderStatus.REFUNDED,
+          referrerId: order.referralReferrerId?.toString() ?? null,
         },
         session,
       );
@@ -1260,6 +1287,20 @@ export class OrdersService {
       const clawedBack =
         order.referralCommissionClawedBack ||
         compareUsdt(clawbackRes.clawbackAmount, '0.0000') > 0;
+
+      const commissionUpdateFields: Record<string, unknown> = {
+        referralCommissionClawedBack: clawedBack,
+      };
+      if (compareUsdt(clawbackRes.pendingReducedAmount, '0.0000') > 0) {
+        const rawRem = subUsdt(currentCommissionAmt, clawbackRes.pendingReducedAmount);
+        const clampedRem = compareUsdt(rawRem, '0.0000') > 0 ? rawRem : '0.0000';
+        commissionUpdateFields.referralCommissionAmount = toDecimal128(clampedRem);
+        if (compareUsdt(clampedRem, '0.0000') <= 0) {
+          commissionUpdateFields.referralCommissionStatus = ReferralCommissionStatus.CANCELLED;
+        }
+      } else if (clawedBack) {
+        commissionUpdateFields.referralCommissionStatus = ReferralCommissionStatus.CLAWED_BACK;
+      }
 
       const updated = await this.orderModel
         .findOneAndUpdate(
@@ -1274,7 +1315,7 @@ export class OrdersService {
               refundedAmount: toDecimal128(newRefundedAmount),
               refundedQuantity: newRefundedQty,
               failureReason: validatedDto.reason,
-              referralCommissionClawedBack: clawedBack,
+              ...commissionUpdateFields,
             },
             $push: {
               statusTimeline: {
@@ -1427,8 +1468,10 @@ export class OrdersService {
         orderCostAmount,
         referralCommissionEnabled: product?.referralCommissionEnabled ?? false,
       }, session);
-      const commissionPaid = Boolean(
-        commission.referrerId && compareUsdt(commission.commissionAmount, '0.0000') > 0,
+      const hasPendingCommission = Boolean(
+        commission.referrerId &&
+          commission.status === ReferralCommissionStatus.PENDING &&
+          compareUsdt(commission.commissionAmount, '0.0000') > 0,
       );
       const mergedMeta = input.fulfillmentMeta
         ? { ...(order.fulfillmentMeta ?? {}), ...input.fulfillmentMeta }
@@ -1441,10 +1484,17 @@ export class OrdersService {
             ...(input.deliveryData ? { deliveryDataEncrypted: this.aesGcmService.encrypt(JSON.stringify(input.deliveryData)) } : {}),
             ...(input.externalApiRef ? { externalApiRef: input.externalApiRef } : {}),
             ...(input.fulfillmentMeta ? { fulfillmentMeta: mergedMeta } : {}),
-            referralCommissionPaid: commissionPaid,
-            referralCommissionRatePct: commissionPaid ? commission.ratePct : 0,
+            referralCommissionPaid: false,
+            referralCommissionStatus: hasPendingCommission
+              ? ReferralCommissionStatus.PENDING
+              : ReferralCommissionStatus.NONE,
+            referralReferrerId: hasPendingCommission
+              ? new Types.ObjectId(commission.referrerId!)
+              : null,
+            referralCommissionPaidAt: null,
+            referralCommissionRatePct: hasPendingCommission ? commission.ratePct : 0,
             referralCommissionAmount: toDecimal128(
-              commissionPaid ? commission.commissionAmount : '0.0000',
+              hasPendingCommission ? commission.commissionAmount : '0.0000',
             ),
           },
           $push: { statusTimeline: { status: OrderStatus.COMPLETED, actor: input.actor, note: input.note, at: new Date() } },
@@ -1503,19 +1553,19 @@ export class OrdersService {
         }));
       }
       if (completion.commission.referrerId && compareUsdt(completion.commission.commissionAmount, '0.0000') > 0) {
-        const referrer = await this.userModel.findById(completion.commission.referrerId).select('telegramId walletBalance').lean().exec();
+        const referrer = await this.userModel.findById(completion.commission.referrerId).select('telegramId referralStats').lean().exec();
         if (referrer?.telegramId) {
           await this.enqueuePostCommitNotification(`referral:${completion.order.id}`, () => this.notificationsService!.enqueueCustomerMessage({
             chatId: referrer.telegramId,
-            html: CUSTOMER_COPY.referralCommissionEarned({
+            html: CUSTOMER_COPY.referralCommissionPending({
               orderCode: completion.order.orderCode,
               commissionAmount: completion.commission!.commissionAmount,
               ratePct: completion.commission!.ratePct,
               tierName: completion.commission!.tierName,
-              newBalance: fromDecimal128(referrer.walletBalance),
+              pendingTotal: fromDecimal128(referrer.referralStats?.pendingEarned),
             }),
-            jobId: `ref_comm_${completion.order.id}`,
-            metadata: { kind: 'REFERRAL_COMMISSION', orderId: completion.order.id, userId: completion.commission!.referrerId! },
+            jobId: `ref_comm_pending_${completion.order.id}`,
+            metadata: { kind: 'REFERRAL_COMMISSION_PENDING', orderId: completion.order.id, userId: completion.commission!.referrerId! },
           }));
         }
       }
@@ -2170,7 +2220,10 @@ export class OrdersService {
     ]);
 
     const referredIds = referredUsers.map((u) => u._id);
-    const statsByUserId = new Map<string, { completedOrders: number; commissionEarned: string }>();
+    const statsByUserId = new Map<
+      string,
+      { completedOrders: number; commissionEarned: string; commissionPending: string }
+    >();
 
     if (referredIds.length > 0) {
       const commissionOrders = await this.orderModel
@@ -2178,17 +2231,28 @@ export class OrdersService {
           userId: { $in: referredIds },
           status: { $in: [OrderStatus.COMPLETED, OrderStatus.PARTIALLY_REFUNDED] },
         })
-        .select('userId referralCommissionPaid referralCommissionAmount referralCommissionClawedBack')
+        .select(
+          'userId referralCommissionPaid referralCommissionStatus referralCommissionAmount referralCommissionClawedBack',
+        )
         .lean()
         .exec();
 
       for (const ord of commissionOrders) {
         const uid = ord.userId.toString();
-        const entry = statsByUserId.get(uid) ?? { completedOrders: 0, commissionEarned: '0.0000' };
+        const entry = statsByUserId.get(uid) ?? {
+          completedOrders: 0,
+          commissionEarned: '0.0000',
+          commissionPending: '0.0000',
+        };
         entry.completedOrders += 1;
-        if (ord.referralCommissionPaid && !ord.referralCommissionClawedBack) {
-          const amt = fromDecimal128(ord.referralCommissionAmount);
-          if (compareUsdt(amt, '0.0000') > 0) {
+        const amt = fromDecimal128(ord.referralCommissionAmount);
+        if (compareUsdt(amt, '0.0000') > 0) {
+          if (
+            ord.referralCommissionStatus === ReferralCommissionStatus.PENDING &&
+            !ord.referralCommissionPaid
+          ) {
+            entry.commissionPending = addUsdt(entry.commissionPending, amt);
+          } else if (ord.referralCommissionPaid && !ord.referralCommissionClawedBack) {
             entry.commissionEarned = addUsdt(entry.commissionEarned, amt);
           }
         }
@@ -2199,11 +2263,18 @@ export class OrdersService {
     const totalCommissionEarned = referrerDoc?.referralStats?.totalEarned
       ? fromDecimal128(referrerDoc.referralStats.totalEarned)
       : '0.0000';
+    const totalCommissionPending = referrerDoc?.referralStats?.pendingEarned
+      ? fromDecimal128(referrerDoc.referralStats.pendingEarned)
+      : '0.0000';
 
     return {
       items: referredUsers.map((u) => {
         const uid = u._id.toString();
-        const stats = statsByUserId.get(uid) ?? { completedOrders: 0, commissionEarned: '0.0000' };
+        const stats = statsByUserId.get(uid) ?? {
+          completedOrders: 0,
+          commissionEarned: '0.0000',
+          commissionPending: '0.0000',
+        };
         return {
           userId: uid,
           username: u.username ?? null,
@@ -2212,6 +2283,7 @@ export class OrdersService {
           isQualified: Boolean(u.referralQualifiedAt),
           completedOrders: stats.completedOrders,
           commissionEarned: stats.commissionEarned,
+          commissionPending: stats.commissionPending,
           joinedAt: u.createdAt,
         };
       }),
@@ -2219,6 +2291,7 @@ export class OrdersService {
       page: normalizedPage,
       limit: normalizedLimit,
       totalCommissionEarned,
+      totalCommissionPending,
     };
   }
 }

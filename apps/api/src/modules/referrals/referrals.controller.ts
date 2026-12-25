@@ -6,6 +6,7 @@ import {
   Get,
   Param,
   Patch,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -18,6 +19,7 @@ import {
   AdminReferrerRowView,
   AdminReferralTreeResult,
   ReferralsService,
+  WeeklyReferralDistributionResult,
 } from './referrals.service';
 
 @Controller('referrals')
@@ -31,7 +33,7 @@ export class ReferralsController {
     @Query('search') search?: string,
     @Query('tier') tier?: string,
     @Query('hasReferralsOnly') hasReferralsOnly?: string,
-    @Query('sortBy') sortBy?: 'earned' | 'qualified' | 'total' | 'recent',
+    @Query('sortBy') sortBy?: 'earned' | 'pending' | 'qualified' | 'total' | 'recent',
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ): Promise<AdminReferralsPageResult> {
@@ -81,5 +83,18 @@ export class ReferralsController {
         userAgent: staff.userAgent,
       },
     );
+  }
+
+  @Post('distribute-weekly')
+  @RequirePermissions(Permission.WALLET_ADJUST_BALANCE)
+  distributeWeeklyPayout(
+    @CurrentStaff() staff: AuthenticatedStaff,
+  ): Promise<WeeklyReferralDistributionResult> {
+    return this.referralsService.distributePendingWeeklyCommissions({
+      staffId: staff.staffId,
+      staffEmail: staff.email,
+      ipAddress: staff.ipAddress,
+      userAgent: staff.userAgent,
+    });
   }
 }

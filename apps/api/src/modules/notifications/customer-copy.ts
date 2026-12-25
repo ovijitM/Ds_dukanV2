@@ -668,6 +668,49 @@ export const CUSTOMER_COPY = {
     ].join('\n');
   },
 
+  referralCommissionPending(params: {
+    orderCode: string;
+    commissionAmount: string;
+    ratePct?: number | null;
+    tierName?: string | null;
+    pendingTotal?: string | null;
+  }): string {
+    const rateLabel =
+      params.ratePct && params.ratePct > 0
+        ? params.tierName
+          ? `${params.ratePct}% – ${escapeHtml(params.tierName)}`
+          : `${params.ratePct}%`
+        : 'Tiered';
+    const lines = [
+      `⏳ <b>Referral Reward Pending (${rateLabel})</b>`,
+      DIVIDER,
+      `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
+      `<b>Commission:</b> <code>+${escapeHtml(params.commissionAmount)} USDT</code>`,
+      `<b>Status:</b> Pending (Weekly Distribution)`,
+    ];
+    if (params.pendingTotal) {
+      lines.push(`<b>Total Pending:</b> <code>${escapeHtml(params.pendingTotal)} USDT</code>`);
+    }
+    lines.push('', 'Rewards are automatically credited to your wallet during the weekly payout (Mondays 00:00 UTC).');
+    return lines.join('\n');
+  },
+
+  referralWeeklyPayoutCredited(params: {
+    totalAmount: string;
+    orderCount: number;
+    newBalance: string;
+    batchCode: string;
+  }): string {
+    return [
+      '🎉 <b>Weekly Referral Payout Credited</b>',
+      DIVIDER,
+      `<b>Payout Batch:</b> <code>${escapeHtml(params.batchCode)}</code>`,
+      `<b>Orders Settled:</b> ${params.orderCount}`,
+      `<b>Credited:</b> <code>+${escapeHtml(params.totalAmount)} USDT</code>`,
+      `<b>New Balance:</b> <code>${escapeHtml(params.newBalance)} USDT</code>`,
+    ].join('\n');
+  },
+
   referralCommissionEarned(params: {
     orderCode: string;
     commissionAmount: string;

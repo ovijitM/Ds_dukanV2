@@ -3,6 +3,7 @@ import {
   addUsdt,
   multiplyUsdt,
   OrderStatus,
+  ReferralCommissionStatus,
   subUsdt,
   UpdateUserStatusDto,
   UserStatus,
@@ -25,6 +26,7 @@ export interface UserReferralStatsView {
   totalReferred: number;
   qualifiedReferred: number;
   totalEarned: string;
+  pendingEarned: string;
 }
 
 export interface UserView {
@@ -177,6 +179,7 @@ export class UsersService {
         totalReferred: doc.referralStats?.totalReferred ?? 0,
         qualifiedReferred: doc.referralStats?.qualifiedReferred ?? 0,
         totalEarned: fromDecimal128(doc.referralStats?.totalEarned),
+        pendingEarned: fromDecimal128(doc.referralStats?.pendingEarned),
       },
       status: doc.status,
       isVip: Boolean(doc.isVip),
@@ -292,6 +295,7 @@ export class UsersService {
                   totalReferred: 0,
                   qualifiedReferred: 0,
                   totalEarned: toDecimal128('0.0000'),
+                  pendingEarned: toDecimal128('0.0000'),
                 },
                 status: UserStatus.ACTIVE,
                 restrictionReason: null,
@@ -408,6 +412,7 @@ export class UsersService {
         unitCostPrice?: unknown;
         packageId?: Types.ObjectId;
         referralCommissionPaid?: boolean;
+        referralCommissionStatus?: string;
         referralCommissionClawedBack?: boolean;
         referralCommissionAmount?: unknown;
       }>('orders')
@@ -423,6 +428,7 @@ export class UsersService {
             unitCostPrice: 1,
             packageId: 1,
             referralCommissionPaid: 1,
+            referralCommissionStatus: 1,
             referralCommissionClawedBack: 1,
             referralCommissionAmount: 1,
           },
@@ -497,8 +503,10 @@ export class UsersService {
       }
 
       const orderRefStr =
-        order.referralCommissionPaid &&
+        (order.referralCommissionPaid ||
+          order.referralCommissionStatus === ReferralCommissionStatus.PENDING) &&
         !order.referralCommissionClawedBack &&
+        order.referralCommissionStatus !== ReferralCommissionStatus.CANCELLED &&
         order.referralCommissionAmount
           ? fromDecimal128(order.referralCommissionAmount as never)
           : '0.0000';
@@ -662,6 +670,7 @@ export class UsersService {
         refundedAmount?: unknown;
         unitCostPrice?: unknown;
         referralCommissionPaid?: boolean;
+        referralCommissionStatus?: string;
         referralCommissionClawedBack?: boolean;
         referralCommissionAmount?: unknown;
         customerInputsPlain?: Record<string, string>;
@@ -680,6 +689,7 @@ export class UsersService {
             refundedAmount: 1,
             unitCostPrice: 1,
             referralCommissionPaid: 1,
+            referralCommissionStatus: 1,
             referralCommissionClawedBack: 1,
             referralCommissionAmount: 1,
             customerInputsPlain: 1,
@@ -829,8 +839,10 @@ export class UsersService {
       }
 
       const orderRefStr =
-        order.referralCommissionPaid &&
+        (order.referralCommissionPaid ||
+          order.referralCommissionStatus === ReferralCommissionStatus.PENDING) &&
         !order.referralCommissionClawedBack &&
+        order.referralCommissionStatus !== ReferralCommissionStatus.CANCELLED &&
         order.referralCommissionAmount
           ? fromDecimal128(order.referralCommissionAmount as never)
           : '0.0000';

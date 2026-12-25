@@ -28,6 +28,7 @@ export interface UserReferralStatsView {
   totalReferred: number;
   qualifiedReferred?: number;
   totalEarned: string;
+  pendingEarned?: string;
 }
 
 export interface UserView {

@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import {
   addUsdt,
   compareUsdt,
@@ -7,25 +8,37 @@ import {
   getReferralTier,
   OrderStatus,
   REFERRAL_TIERS,
+  ReferralCommissionStatus,
+  subUsdt,
   UserStatus,
   WalletReferenceType,
   WalletTxType,
 } from '@dsdukan/shared';
-import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
-import { fromDecimal128 } from '../../common/db/decimal128.util';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Connection, FilterQuery, Model, Types } from 'mongoose';
+import { fromDecimal128, toDecimal128 } from '../../common/db/decimal128.util';
 import { AuditActorMeta, AuditService } from '../audit/audit.service';
+import { CUSTOMER_COPY } from '../notifications/customer-copy';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { WalletTransaction, WalletTransactionDocument } from '../wallet/schemas/wallet-transaction.schema';
 import { WalletService } from '../wallet/wallet.service';
 
+export const WEEKLY_REFERRAL_PAYOUT_LABEL = 'Weekly · Mondays 00:00 UTC';
+
 export interface AdminReferralsQuery {
   search?: string;
   tier?: number;
   hasReferralsOnly?: boolean;
-  sortBy?: 'earned' | 'qualified' | 'total' | 'recent';
+  sortBy?: 'earned' | 'pending' | 'qualified' | 'total' | 'recent';
   page?: number;
   limit?: number;
 }
@@ -53,6 +66,7 @@ export interface AdminReferrerRowView {
   totalReferred: number;
   qualifiedReferred: number;
   totalEarned: string;
+  pendingEarned: string;
   tier: {
     tier: number;
     name: string;
@@ -69,7 +83,19 @@ export interface AdminReferralsSummary {
   totalReferredUsers: number;
   totalQualifiedReferrals: number;
   totalCommissionPaidUsdt: string;
+  totalCommissionPendingUsdt: string;
+  pendingOrderCount: number;
   totalClawbacksUsdt: string;
+  payoutSchedule: string;
+}
+
+export interface WeeklyReferralDistributionResult {
+  batchCode: string;
+  distributedAt: Date;
+  paidReferrers: number;
+  paidOrders: number;
+  totalDistributedUsdt: string;
+  skippedRestrictedReferrers: number;
 }
 
 export interface AdminReferralsPageResult {
@@ -92,6 +118,7 @@ export interface AdminReferredMemberView {
   qualifiedAt: Date | null;
   completedOrders: number;
   commissionEarned: string;
+  commissionPending: string;
   joinedAt: Date;
 }
 
@@ -134,6 +161,8 @@ export interface CreditCommissionResult {
   ratePct: number;
   tierName: string | null;
   referrerId: string | null;
+  status: ReferralCommissionStatus;
+  pendingTotalAfter?: string;
 }
 
 export interface ClawbackOrderInput {
@@ -144,18 +173,40 @@ export interface ClawbackOrderInput {
   ratePct?: number;
   refundSeq: string;
   alreadyPaid: boolean;
+  commissionStatus?: ReferralCommissionStatus;
+  pendingCommissionAmount?: string;
+  isFullRefund?: boolean;
+  referrerId?: string | null;
+}
+
+export interface ClawbackOrderResult {
+  clawbackAmount: string;
+  pendingReducedAmount: string;
+  referrerId: string | null;
+}
+
+function generateWeeklyBatchCode(now: Date): string {
+  const yyyy = now.getUTCFullYear();
+  const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(now.getUTCDate()).padStart(2, '0');
+  const suffix = randomBytes(2).toString('hex').toUpperCase();
+  return `WREF-${yyyy}${mm}${dd}-${suffix}`;
 }
 
 @Injectable()
 export class ReferralsService {
+  private readonly logger = new Logger(ReferralsService.name);
+
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
     private readonly walletService: WalletService,
+    @Optional() @InjectConnection() private readonly connection?: Connection,
     @Optional() @InjectModel(Order.name) private readonly orderModel?: Model<OrderDocument>,
     @Optional()
     @InjectModel(WalletTransaction.name)
     private readonly walletTxModel?: Model<WalletTransactionDocument>,
     @Optional() private readonly auditService?: AuditService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   private computePositiveProfit(sellAmount: string, costAmount: string, label: string): string {
@@ -238,9 +289,9 @@ export class ReferralsService {
   }
 
   /**
-   * Credits tiered referral commission (1%/2%/3%/5%/8% of order net profit, rounded down to 4 decimals)
-   * inside an order completion session when commission is enabled, the buyer has a referrer,
-   * and the rounded amount is > 0.0000.
+   * Accrues tiered referral commission (1%/2%/3%/5%/8% of order net profit, rounded down to 4 decimals)
+   * as PENDING inside an order completion session when commission is enabled, the buyer has a referrer,
+   * and the rounded amount is > 0.0000. Funds are credited to the referrer's wallet during weekly distribution.
    */
   async creditCommissionForCompletedOrder(
     input: CreditCommissionInput,
@@ -252,7 +303,13 @@ export class ReferralsService {
     }
 
     if (!input.referralCommissionEnabled) {
-      return { commissionAmount: '0.0000', ratePct: 0, tierName: null, referrerId: null };
+      return {
+        commissionAmount: '0.0000',
+        ratePct: 0,
+        tierName: null,
+        referrerId: null,
+        status: ReferralCommissionStatus.NONE,
+      };
     }
 
     const netProfit = this.computePositiveProfit(
@@ -263,18 +320,58 @@ export class ReferralsService {
 
     const referrerId = await this.resolveReferrerId(input.buyerUserId, session);
     if (!referrerId) {
-      return { commissionAmount: '0.0000', ratePct: 0, tierName: null, referrerId: null };
+      return {
+        commissionAmount: '0.0000',
+        ratePct: 0,
+        tierName: null,
+        referrerId: null,
+        status: ReferralCommissionStatus.NONE,
+      };
     }
 
-    // Block referral commission payout & tier qualification if Admin manually restricted this referrer (anti-abuse)
+    // Block referral commission accrual & tier qualification if Admin manually restricted this referrer (anti-abuse)
     const referrerDoc = await this.userModel
       .findById(referrerId)
       .session(session)
-      .select('referralCommissionRestricted')
+      .select('referralCommissionRestricted referralStats')
       .lean()
       .exec();
     if (referrerDoc?.referralCommissionRestricted) {
-      return { commissionAmount: '0.0000', ratePct: 0, tierName: null, referrerId: null };
+      return {
+        commissionAmount: '0.0000',
+        ratePct: 0,
+        tierName: null,
+        referrerId: null,
+        status: ReferralCommissionStatus.NONE,
+      };
+    }
+
+    // Idempotency guard when re-invoked for an already-processed order document
+    if (this.orderModel && Types.ObjectId.isValid(orderId)) {
+      const existingOrder = await this.orderModel
+        .findById(orderId)
+        .session(session)
+        .select('referralCommissionStatus referralCommissionPaid referralCommissionAmount referralCommissionRatePct referralReferrerId')
+        .lean()
+        .exec();
+      if (
+        existingOrder &&
+        (existingOrder.referralCommissionPaid ||
+          existingOrder.referralCommissionStatus === ReferralCommissionStatus.PENDING ||
+          existingOrder.referralCommissionStatus === ReferralCommissionStatus.PAID)
+      ) {
+        const existingAmt = fromDecimal128(existingOrder.referralCommissionAmount);
+        return {
+          commissionAmount: existingAmt,
+          ratePct: existingOrder.referralCommissionRatePct || 0,
+          tierName: null,
+          referrerId: existingOrder.referralReferrerId?.toString() ?? referrerId,
+          status: existingOrder.referralCommissionPaid
+            ? ReferralCommissionStatus.PAID
+            : ReferralCommissionStatus.PENDING,
+          pendingTotalAfter: fromDecimal128(referrerDoc?.referralStats?.pendingEarned),
+        };
+      }
     }
 
     const qualifiedReferred = await this.markBuyerQualifiedAndCount(
@@ -295,39 +392,40 @@ export class ReferralsService {
         ratePct: tier.ratePct,
         tierName: tier.name,
         referrerId,
+        status: ReferralCommissionStatus.NONE,
       };
     }
 
-    const res = await this.walletService.credit(
-      {
-        userId: referrerId,
-        type: WalletTxType.REFERRAL_COMMISSION,
-        amount: commissionAmount,
-        referenceType: WalletReferenceType.REFERRAL,
-        referenceId: orderId,
-        idempotencyKey: `ref_comm:${orderId}`,
-        note: `${tier.ratePct}% referral commission (${tier.name}, profit ${netProfit} USDT) for order ${orderId}`,
-        incrementReferralEarned: true,
-      },
-      session,
-    );
+    // Accrue into referrer's pendingEarned (held until weekly payout distribution)
+    const prevPending = fromDecimal128(referrerDoc?.referralStats?.pendingEarned);
+    const nextPending = addUsdt(prevPending, commissionAmount);
+    await this.userModel
+      .updateOne(
+        { _id: new Types.ObjectId(referrerId) },
+        { $set: { 'referralStats.pendingEarned': toDecimal128(nextPending) } },
+        { session },
+      )
+      .exec();
 
     return {
-      commissionAmount: formatUsdt4(res.tx.amount.replace(/^-/, '')),
+      commissionAmount: formatUsdt4(commissionAmount),
       ratePct: tier.ratePct,
       tierName: tier.name,
       referrerId,
+      status: ReferralCommissionStatus.PENDING,
+      pendingTotalAfter: nextPending,
     };
   }
 
   /**
-   * Claws back referral commission proportionally on refunded order net profit at the exact rate
-   * originally paid on the order, allowing the referrer's walletBalance to go negative if spent.
+   * Reverses referral commission on refunded order net profit:
+   * - If still PENDING (not yet distributed in weekly payout): cancels/reduces pendingEarned without touching wallet.
+   * - If already PAID: claws back proportionally from referrer's walletBalance (allowing negative balance).
    */
   async clawbackForRefundedOrder(
     input: ClawbackOrderInput,
     session: ClientSession,
-  ): Promise<{ clawbackAmount: string; referrerId: string | null }> {
+  ): Promise<ClawbackOrderResult> {
     const orderId = input.orderId.trim();
     if (!orderId) {
       throw new BadRequestException('orderId is required');
@@ -337,10 +435,6 @@ export class ReferralsService {
       throw new BadRequestException('refundSeq is required');
     }
 
-    if (!input.alreadyPaid) {
-      return { clawbackAmount: '0.0000', referrerId: null };
-    }
-
     const refundedProfit = this.computePositiveProfit(
       input.refundAmount,
       input.refundCostAmount ?? '0.0000',
@@ -348,14 +442,75 @@ export class ReferralsService {
     );
     const ratePct = input.ratePct && input.ratePct > 0 ? input.ratePct : 1;
 
-    const clawbackAmount = this.computePositiveCommission(refundedProfit, ratePct, 'refundProfit');
-    if (!clawbackAmount) {
-      return { clawbackAmount: '0.0000', referrerId: null };
+    // Case 1: Commission is still PENDING weekly payout -> cancel/reduce pendingEarned (no wallet debit)
+    if (!input.alreadyPaid) {
+      if (input.commissionStatus !== ReferralCommissionStatus.PENDING) {
+        return { clawbackAmount: '0.0000', pendingReducedAmount: '0.0000', referrerId: null };
+      }
+
+      const currentPendingOnOrder = input.pendingCommissionAmount
+        ? formatUsdt4(input.pendingCommissionAmount)
+        : '0.0000';
+      if (compareUsdt(currentPendingOnOrder, '0.0000') <= 0) {
+        return { clawbackAmount: '0.0000', pendingReducedAmount: '0.0000', referrerId: null };
+      }
+
+      let reduceAmount = input.isFullRefund
+        ? currentPendingOnOrder
+        : (this.computePositiveCommission(refundedProfit, ratePct, 'refundProfit') ?? '0.0000');
+
+      if (compareUsdt(reduceAmount, currentPendingOnOrder) > 0) {
+        reduceAmount = currentPendingOnOrder;
+      }
+      if (compareUsdt(reduceAmount, '0.0000') <= 0) {
+        return { clawbackAmount: '0.0000', pendingReducedAmount: '0.0000', referrerId: null };
+      }
+
+      const referrerId =
+        input.referrerId && Types.ObjectId.isValid(input.referrerId)
+          ? input.referrerId
+          : await this.resolveReferrerId(input.buyerUserId, session);
+      if (!referrerId) {
+        return { clawbackAmount: '0.0000', pendingReducedAmount: '0.0000', referrerId: null };
+      }
+
+      const referrerDoc = await this.userModel
+        .findById(referrerId)
+        .session(session)
+        .select('referralStats')
+        .lean()
+        .exec();
+      const prevPending = fromDecimal128(referrerDoc?.referralStats?.pendingEarned);
+      const rawNext = subUsdt(prevPending, reduceAmount);
+      const clampedNext = compareUsdt(rawNext, '0.0000') > 0 ? rawNext : '0.0000';
+
+      await this.userModel
+        .updateOne(
+          { _id: new Types.ObjectId(referrerId) },
+          { $set: { 'referralStats.pendingEarned': toDecimal128(clampedNext) } },
+          { session },
+        )
+        .exec();
+
+      return {
+        clawbackAmount: '0.0000',
+        pendingReducedAmount: formatUsdt4(reduceAmount),
+        referrerId,
+      };
     }
 
-    const referrerId = await this.resolveReferrerId(input.buyerUserId, session);
+    // Case 2: Commission was already PAID to wallet -> apply proportional REFERRAL_CLAWBACK
+    const clawbackAmount = this.computePositiveCommission(refundedProfit, ratePct, 'refundProfit');
+    if (!clawbackAmount) {
+      return { clawbackAmount: '0.0000', pendingReducedAmount: '0.0000', referrerId: null };
+    }
+
+    const referrerId =
+      input.referrerId && Types.ObjectId.isValid(input.referrerId)
+        ? input.referrerId
+        : await this.resolveReferrerId(input.buyerUserId, session);
     if (!referrerId) {
-      return { clawbackAmount: '0.0000', referrerId: null };
+      return { clawbackAmount: '0.0000', pendingReducedAmount: '0.0000', referrerId: null };
     }
 
     const idempotencyKey = `ref_clawback:${orderId}:${seq}`;
@@ -376,7 +531,243 @@ export class ReferralsService {
 
     return {
       clawbackAmount: formatUsdt4(res.tx.amount.replace(/^-/, '')),
+      pendingReducedAmount: '0.0000',
       referrerId,
+    };
+  }
+
+  /**
+   * Distributes all eligible PENDING referral commissions to referrers' USDT wallets in atomic
+   * per-referrer transactions (run weekly via BullMQ scheduler or manually from Admin).
+   * Restricted or blocked referrers are skipped (their pending balance stays held).
+   */
+  async distributePendingWeeklyCommissions(
+    actor?: AuditActorMeta,
+  ): Promise<WeeklyReferralDistributionResult> {
+    const now = new Date();
+    const batchCode = generateWeeklyBatchCode(now);
+
+    if (!this.orderModel || !this.connection) {
+      return {
+        batchCode,
+        distributedAt: now,
+        paidReferrers: 0,
+        paidOrders: 0,
+        totalDistributedUsdt: '0.0000',
+        skippedRestrictedReferrers: 0,
+      };
+    }
+
+    const pendingOrderGroups = await this.orderModel
+      .distinct('referralReferrerId', {
+        referralCommissionStatus: ReferralCommissionStatus.PENDING,
+        referralCommissionPaid: false,
+        referralReferrerId: { $ne: null },
+      })
+      .exec();
+
+    let paidReferrers = 0;
+    let paidOrders = 0;
+    let totalDistributedUsdt = '0.0000';
+    let skippedRestrictedReferrers = 0;
+
+    for (const rawReferrerId of pendingOrderGroups) {
+      if (!rawReferrerId) continue;
+      const referrerId = rawReferrerId.toString();
+      if (!Types.ObjectId.isValid(referrerId)) continue;
+
+      const session = await this.connection.startSession();
+      let postCommitNotice: {
+        telegramId: string;
+        totalAmount: string;
+        orderCount: number;
+        newBalance: string;
+      } | null = null;
+      let skippedRestricted = false;
+
+      try {
+        await session.withTransaction(async () => {
+          const referrer = await this.userModel
+            .findById(referrerId)
+            .session(session)
+            .select('telegramId status referralCommissionRestricted referralStats')
+            .exec();
+
+          if (
+            !referrer ||
+            referrer.referralCommissionRestricted ||
+            referrer.status === UserStatus.BLOCKED
+          ) {
+            skippedRestricted = true;
+            return;
+          }
+
+          const orders = await this.orderModel!
+            .find({
+              referralReferrerId: referrer._id,
+              referralCommissionStatus: ReferralCommissionStatus.PENDING,
+              referralCommissionPaid: false,
+            })
+            .session(session)
+            .select('_id orderCode referralCommissionAmount')
+            .exec();
+
+          const eligibleOrderIds: Types.ObjectId[] = [];
+          let payoutAmount = '0.0000';
+          for (const ord of orders) {
+            const amt = fromDecimal128(ord.referralCommissionAmount);
+            if (compareUsdt(amt, '0.0000') > 0) {
+              eligibleOrderIds.push(ord._id);
+              payoutAmount = addUsdt(payoutAmount, amt);
+            }
+          }
+
+          if (eligibleOrderIds.length === 0 || compareUsdt(payoutAmount, '0.0000') <= 0) {
+            await this.userModel
+              .updateOne(
+                { _id: referrer._id },
+                { $set: { 'referralStats.pendingEarned': toDecimal128('0.0000') } },
+                { session },
+              )
+              .exec();
+            return;
+          }
+
+          const sortedIds = eligibleOrderIds.map((id) => id.toString()).sort();
+          const digest = createHash('sha256')
+            .update(sortedIds.join(','))
+            .digest('hex')
+            .slice(0, 16);
+          const idempotencyKey = `ref_weekly:${referrerId}:${digest}`;
+
+          const creditRes = await this.walletService.credit(
+            {
+              userId: referrerId,
+              type: WalletTxType.REFERRAL_COMMISSION,
+              amount: payoutAmount,
+              referenceType: WalletReferenceType.REFERRAL,
+              referenceId: batchCode,
+              idempotencyKey,
+              note: `Weekly referral payout (${eligibleOrderIds.length} order${eligibleOrderIds.length === 1 ? '' : 's'}) · ${batchCode}`,
+              performedByStaffId: actor?.staffId,
+              incrementReferralEarned: true,
+            },
+            session,
+          );
+
+          await this.orderModel!
+            .updateMany(
+              {
+                _id: { $in: eligibleOrderIds },
+                referralCommissionStatus: ReferralCommissionStatus.PENDING,
+                referralCommissionPaid: false,
+              },
+              {
+                $set: {
+                  referralCommissionPaid: true,
+                  referralCommissionStatus: ReferralCommissionStatus.PAID,
+                  referralCommissionPaidAt: now,
+                },
+              },
+              { session },
+            )
+            .exec();
+
+          const prevPending = fromDecimal128(referrer.referralStats?.pendingEarned);
+          const remainingPending = subUsdt(prevPending, payoutAmount);
+          const clampedPending =
+            compareUsdt(remainingPending, '0.0000') > 0 ? remainingPending : '0.0000';
+
+          await this.userModel
+            .updateOne(
+              { _id: referrer._id },
+              { $set: { 'referralStats.pendingEarned': toDecimal128(clampedPending) } },
+              { session },
+            )
+            .exec();
+
+          paidReferrers += 1;
+          paidOrders += eligibleOrderIds.length;
+          totalDistributedUsdt = addUsdt(totalDistributedUsdt, payoutAmount);
+
+          if (referrer.telegramId) {
+            postCommitNotice = {
+              telegramId: referrer.telegramId,
+              totalAmount: payoutAmount,
+              orderCount: eligibleOrderIds.length,
+              newBalance: creditRes.balanceAfter,
+            };
+          }
+        });
+      } catch (err) {
+        this.logger.error(
+          `Failed weekly referral payout for referrer=${referrerId}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      } finally {
+        await session.endSession();
+      }
+
+      if (skippedRestricted) {
+        skippedRestrictedReferrers += 1;
+        continue;
+      }
+
+      if (postCommitNotice && this.notificationsService) {
+        const notice = postCommitNotice as {
+          telegramId: string;
+          totalAmount: string;
+          orderCount: number;
+          newBalance: string;
+        };
+        try {
+          await this.notificationsService.enqueueCustomerMessage({
+            chatId: notice.telegramId,
+            html: CUSTOMER_COPY.referralWeeklyPayoutCredited({
+              totalAmount: notice.totalAmount,
+              orderCount: notice.orderCount,
+              newBalance: notice.newBalance,
+              batchCode,
+            }),
+            jobId: `ref_weekly_${batchCode}_${referrerId}`,
+            metadata: {
+              kind: 'REFERRAL_WEEKLY_PAYOUT',
+              userId: referrerId,
+            },
+          });
+        } catch (err) {
+          this.logger.warn(
+            `Failed to notify referrer=${referrerId} of weekly payout ${batchCode}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
+    }
+
+    if (this.auditService && (actor || paidReferrers > 0)) {
+      await this.auditService.record({
+        staffId: actor?.staffId ?? 'system:weekly_referral_payout',
+        staffEmail: actor?.staffEmail ?? 'system@dsdukan.local',
+        ipAddress: actor?.ipAddress,
+        userAgent: actor?.userAgent,
+        action: 'REFERRAL_WEEKLY_PAYOUT_DISTRIBUTED',
+        module: 'referrals',
+        targetId: batchCode,
+        afterSnapshot: {
+          batchCode,
+          paidReferrers,
+          paidOrders,
+          totalDistributedUsdt,
+          skippedRestrictedReferrers,
+        },
+      });
+    }
+
+    return {
+      batchCode,
+      distributedAt: now,
+      paidReferrers,
+      paidOrders,
+      totalDistributedUsdt,
+      skippedRestrictedReferrers,
     };
   }
 
@@ -434,13 +825,15 @@ export class ReferralsService {
     }
 
     const sortSpec: Record<string, 1 | -1> =
-      query.sortBy === 'qualified'
-        ? { 'referralStats.qualifiedReferred': -1, 'referralStats.totalEarned': -1, _id: -1 }
-        : query.sortBy === 'total'
-          ? { 'referralStats.totalReferred': -1, 'referralStats.totalEarned': -1, _id: -1 }
-          : query.sortBy === 'recent'
-            ? { createdAt: -1, _id: -1 }
-            : { 'referralStats.totalEarned': -1, 'referralStats.qualifiedReferred': -1, _id: -1 };
+      query.sortBy === 'pending'
+        ? { 'referralStats.pendingEarned': -1, 'referralStats.totalEarned': -1, _id: -1 }
+        : query.sortBy === 'qualified'
+          ? { 'referralStats.qualifiedReferred': -1, 'referralStats.totalEarned': -1, _id: -1 }
+          : query.sortBy === 'total'
+            ? { 'referralStats.totalReferred': -1, 'referralStats.totalEarned': -1, _id: -1 }
+            : query.sortBy === 'recent'
+              ? { createdAt: -1, _id: -1 }
+              : { 'referralStats.totalEarned': -1, 'referralStats.pendingEarned': -1, 'referralStats.qualifiedReferred': -1, _id: -1 };
 
     const [docs, total, summary] = await Promise.all([
       this.userModel
@@ -500,6 +893,9 @@ export class ReferralsService {
         qualifiedReferred: qualified,
         totalEarned: doc.referralStats?.totalEarned
           ? fromDecimal128(doc.referralStats.totalEarned)
+          : '0.0000',
+        pendingEarned: doc.referralStats?.pendingEarned
+          ? fromDecimal128(doc.referralStats.pendingEarned)
           : '0.0000',
         tier: {
           tier: tierInfo.tier,
@@ -568,7 +964,10 @@ export class ReferralsService {
     ]);
 
     const referredIds = referredDocs.map((u) => u._id);
-    const orderStatsByUser = new Map<string, { completedOrders: number; commissionEarned: string }>();
+    const orderStatsByUser = new Map<
+      string,
+      { completedOrders: number; commissionEarned: string; commissionPending: string }
+    >();
 
     if (this.orderModel && referredIds.length > 0) {
       const orders = await this.orderModel
@@ -576,17 +975,28 @@ export class ReferralsService {
           userId: { $in: referredIds },
           status: { $in: [OrderStatus.COMPLETED, OrderStatus.PARTIALLY_REFUNDED] },
         })
-        .select('userId referralCommissionPaid referralCommissionAmount referralCommissionClawedBack')
+        .select(
+          'userId referralCommissionPaid referralCommissionStatus referralCommissionAmount referralCommissionClawedBack',
+        )
         .lean()
         .exec();
 
       for (const ord of orders) {
         const uid = ord.userId.toString();
-        const stats = orderStatsByUser.get(uid) ?? { completedOrders: 0, commissionEarned: '0.0000' };
+        const stats = orderStatsByUser.get(uid) ?? {
+          completedOrders: 0,
+          commissionEarned: '0.0000',
+          commissionPending: '0.0000',
+        };
         stats.completedOrders += 1;
-        if (ord.referralCommissionPaid && !ord.referralCommissionClawedBack) {
-          const amt = fromDecimal128(ord.referralCommissionAmount);
-          if (compareUsdt(amt, '0.0000') > 0) {
+        const amt = fromDecimal128(ord.referralCommissionAmount);
+        if (compareUsdt(amt, '0.0000') > 0) {
+          if (
+            ord.referralCommissionStatus === ReferralCommissionStatus.PENDING &&
+            !ord.referralCommissionPaid
+          ) {
+            stats.commissionPending = addUsdt(stats.commissionPending, amt);
+          } else if (ord.referralCommissionPaid && !ord.referralCommissionClawedBack) {
             stats.commissionEarned = addUsdt(stats.commissionEarned, amt);
           }
         }
@@ -611,6 +1021,9 @@ export class ReferralsService {
       totalEarned: referrerDoc.referralStats?.totalEarned
         ? fromDecimal128(referrerDoc.referralStats.totalEarned)
         : '0.0000',
+      pendingEarned: referrerDoc.referralStats?.pendingEarned
+        ? fromDecimal128(referrerDoc.referralStats.pendingEarned)
+        : '0.0000',
       tier: {
         tier: tierInfo.tier,
         name: tierInfo.name,
@@ -634,7 +1047,11 @@ export class ReferralsService {
 
     const referredItems: AdminReferredMemberView[] = referredDocs.map((u) => {
       const uid = u._id.toString();
-      const stats = orderStatsByUser.get(uid) ?? { completedOrders: 0, commissionEarned: '0.0000' };
+      const stats = orderStatsByUser.get(uid) ?? {
+        completedOrders: 0,
+        commissionEarned: '0.0000',
+        commissionPending: '0.0000',
+      };
       return {
         id: uid,
         telegramId: u.telegramId,
@@ -647,6 +1064,7 @@ export class ReferralsService {
         qualifiedAt: u.referralQualifiedAt ?? null,
         completedOrders: stats.completedOrders,
         commissionEarned: stats.commissionEarned,
+        commissionPending: stats.commissionPending,
         joinedAt: u.createdAt,
       };
     });
@@ -675,24 +1093,40 @@ export class ReferralsService {
   }
 
   private async computeGlobalSummary(): Promise<AdminReferralsSummary> {
-    const [totalReferrers, totalReferredUsers, totalQualifiedReferrals, earnerDocs, clawbackDocs] =
-      await Promise.all([
-        this.userModel.countDocuments({ 'referralStats.totalReferred': { $gt: 0 } }),
-        this.userModel.countDocuments({ referredBy: { $ne: null } }),
-        this.userModel.countDocuments({ referralQualifiedAt: { $ne: null } }),
-        this.userModel
-          .find({ 'referralStats.totalEarned': { $gt: 0 } })
-          .select('referralStats.totalEarned')
-          .lean()
-          .exec(),
-        this.walletTxModel
-          ? this.walletTxModel
-              .find({ type: WalletTxType.REFERRAL_CLAWBACK })
-              .select('amount')
-              .lean()
-              .exec()
-          : Promise.resolve([]),
-      ]);
+    const [
+      totalReferrers,
+      totalReferredUsers,
+      totalQualifiedReferrals,
+      earnerDocs,
+      pendingOrderDocs,
+      clawbackDocs,
+    ] = await Promise.all([
+      this.userModel.countDocuments({ 'referralStats.totalReferred': { $gt: 0 } }),
+      this.userModel.countDocuments({ referredBy: { $ne: null } }),
+      this.userModel.countDocuments({ referralQualifiedAt: { $ne: null } }),
+      this.userModel
+        .find({ 'referralStats.totalEarned': { $gt: 0 } })
+        .select('referralStats.totalEarned')
+        .lean()
+        .exec(),
+      this.orderModel
+        ? this.orderModel
+            .find({
+              referralCommissionStatus: ReferralCommissionStatus.PENDING,
+              referralCommissionPaid: false,
+            })
+            .select('referralCommissionAmount')
+            .lean()
+            .exec()
+        : Promise.resolve([]),
+      this.walletTxModel
+        ? this.walletTxModel
+            .find({ type: WalletTxType.REFERRAL_CLAWBACK })
+            .select('amount')
+            .lean()
+            .exec()
+        : Promise.resolve([]),
+    ]);
 
     let totalCommissionPaidUsdt = '0.0000';
     for (const doc of earnerDocs) {
@@ -701,6 +1135,16 @@ export class ReferralsService {
         : '0.0000';
       if (compareUsdt(amt, '0.0000') > 0) {
         totalCommissionPaidUsdt = addUsdt(totalCommissionPaidUsdt, amt);
+      }
+    }
+
+    let totalCommissionPendingUsdt = '0.0000';
+    let pendingOrderCount = 0;
+    for (const ord of pendingOrderDocs) {
+      const amt = fromDecimal128(ord.referralCommissionAmount);
+      if (compareUsdt(amt, '0.0000') > 0) {
+        totalCommissionPendingUsdt = addUsdt(totalCommissionPendingUsdt, amt);
+        pendingOrderCount += 1;
       }
     }
 
@@ -717,7 +1161,10 @@ export class ReferralsService {
       totalReferredUsers,
       totalQualifiedReferrals,
       totalCommissionPaidUsdt,
+      totalCommissionPendingUsdt,
+      pendingOrderCount,
       totalClawbacksUsdt,
+      payoutSchedule: WEEKLY_REFERRAL_PAYOUT_LABEL,
     };
   }
 

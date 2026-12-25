@@ -1,4 +1,9 @@
-import { CustomerInfoPromptType, FulfillmentMode, OrderStatus } from '@dsdukan/shared';
+import {
+  CustomerInfoPromptType,
+  FulfillmentMode,
+  OrderStatus,
+  ReferralCommissionStatus,
+} from '@dsdukan/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { toDecimal128 } from '../../../common/db/decimal128.util';
@@ -157,6 +162,19 @@ export class Order {
   @Prop({ type: Boolean, default: false })
   referralCommissionPaid!: boolean;
 
+  @Prop({
+    type: String,
+    enum: Object.values(ReferralCommissionStatus),
+    default: ReferralCommissionStatus.NONE,
+  })
+  referralCommissionStatus!: ReferralCommissionStatus;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', default: null })
+  referralReferrerId!: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  referralCommissionPaidAt!: Date | null;
+
   @Prop({ type: Number, default: 0 })
   referralCommissionRatePct!: number;
 
@@ -184,3 +202,4 @@ OrderSchema.index({ assignedOrderBotId: 1, status: 1 });
 OrderSchema.index({ status: 1, claimedAt: 1 });
 OrderSchema.index({ status: 1, updatedAt: 1, customerInputsPurgedAt: 1 });
 OrderSchema.index({ externalApiRef: 1 }, { sparse: true });
+OrderSchema.index({ referralCommissionStatus: 1, referralReferrerId: 1 });

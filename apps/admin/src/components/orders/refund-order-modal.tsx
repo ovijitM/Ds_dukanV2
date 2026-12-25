@@ -84,7 +84,13 @@ export function RefundOrderModal({
       : 1;
 
   const previewClawback = useMemo(() => {
-    if (!order || !order.referralCommissionPaid || previewRefundQty <= 0) return '0.0000';
+    if (
+      !order ||
+      (!order.referralCommissionPaid && order.referralCommissionStatus !== 'PENDING') ||
+      previewRefundQty <= 0
+    ) {
+      return '0.0000';
+    }
     const refundCost = multiplyUsdt(order.unitCostPrice ?? '0.0000', previewRefundQty);
     const refundProfit = computeOrderNetProfit(previewRefund, refundCost);
     return computeReferralCommission(refundProfit, effectiveRatePct);

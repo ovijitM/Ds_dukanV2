@@ -44,6 +44,7 @@ export interface AdminReferrerRowView {
   totalReferred: number;
   qualifiedReferred: number;
   totalEarned: string;
+  pendingEarned: string;
   tier: {
     tier: number;
     name: string;
@@ -67,6 +68,7 @@ export interface AdminReferredMemberView {
   qualifiedAt: string | null;
   completedOrders: number;
   commissionEarned: string;
+  commissionPending: string;
   joinedAt: string;
 }
 
@@ -266,7 +268,7 @@ export function ReferralDetailDrawer({
                 </div>
               )}
 
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
                   <p className="text-[11px] uppercase tracking-wider text-muted">Total Invited</p>
                   <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
@@ -287,9 +289,17 @@ export function ReferralDetailDrawer({
                     {referrer.tier.ratePct}%
                   </p>
                 </div>
+                <div className="rounded-xl border border-amber-500/25 bg-[#0B1120] p-3.5">
+                  <p className="text-[11px] uppercase tracking-wider text-muted">
+                    Pending (Weekly)
+                  </p>
+                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-amber-300">
+                    {referrer.pendingEarned} USDT
+                  </p>
+                </div>
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
                   <p className="text-[11px] uppercase tracking-wider text-muted">
-                    Commission Earned
+                    Paid Commission
                   </p>
                   <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-cyan-400">
                     {referrer.totalEarned} USDT
@@ -365,7 +375,8 @@ export function ReferralDetailDrawer({
                             <TableHead>Referred User</TableHead>
                             <TableHead>Status</TableHead>
                             <TableHead>Orders</TableHead>
-                            <TableHead>Commission Earned</TableHead>
+                            <TableHead>Pending (Weekly)</TableHead>
+                            <TableHead>Paid Commission</TableHead>
                             <TableHead>Joined</TableHead>
                             <TableHead className="text-right">Tree</TableHead>
                           </TableRow>
@@ -389,6 +400,22 @@ export function ReferralDetailDrawer({
                               </TableCell>
                               <TableCell className="font-mono text-xs tabular-nums text-ink">
                                 {member.completedOrders}
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={
+                                      Number(member.commissionPending) > 0
+                                        ? 'font-mono text-xs font-semibold tabular-nums text-amber-300'
+                                        : 'font-mono text-xs tabular-nums text-muted'
+                                    }
+                                  >
+                                    {member.commissionPending} USDT
+                                  </span>
+                                  {Number(member.commissionPending) > 0 && (
+                                    <Badge variant="warning">Pending</Badge>
+                                  )}
+                                </div>
                               </TableCell>
                               <TableCell className="font-mono text-xs font-semibold tabular-nums text-emerald-400">
                                 {member.commissionEarned} USDT

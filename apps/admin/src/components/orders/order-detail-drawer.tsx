@@ -77,6 +77,8 @@ export interface OrderSummaryView {
   claimedAt: string | null;
   failureReason: string | null;
   referralCommissionPaid: boolean;
+  referralCommissionStatus?: string;
+  referralCommissionPaidAt?: string | null;
   referralCommissionRatePct?: number;
   referralCommissionAmount?: string;
   referralCommissionClawedBack: boolean;
@@ -616,16 +618,24 @@ export function OrderDetailDrawer({
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
                   <p className="text-[11px] uppercase tracking-wider text-muted">Referral</p>
                   <p className="mt-1 text-xs font-semibold text-ink">
-                    {order.referralCommissionPaid
-                      ? `${order.referralCommissionRatePct || 1}% Profit Commission Paid${order.referralCommissionAmount ? ` (${order.referralCommissionAmount} USDT)` : ''}`
-                      : 'No Commission'}
+                    {order.referralCommissionStatus === 'PENDING'
+                      ? `${order.referralCommissionRatePct || 1}% Profit Commission Pending${order.referralCommissionAmount ? ` (${order.referralCommissionAmount} USDT)` : ''}`
+                      : order.referralCommissionPaid
+                        ? `${order.referralCommissionRatePct || 1}% Profit Commission Paid${order.referralCommissionAmount ? ` (${order.referralCommissionAmount} USDT)` : ''}`
+                        : order.referralCommissionStatus === 'CANCELLED'
+                          ? 'Pending Commission Cancelled'
+                          : 'No Commission'}
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted">
                     {order.referralCommissionClawedBack
                       ? 'Clawback recorded on refund'
-                      : order.referralCommissionPaid
-                        ? `Subject to ${order.referralCommissionRatePct || 1}% profit clawback on refund`
-                        : 'No referrer linked'}
+                      : order.referralCommissionStatus === 'PENDING'
+                        ? 'Queued for weekly payout (cancelled automatically if refunded)'
+                        : order.referralCommissionPaid
+                          ? `Subject to ${order.referralCommissionRatePct || 1}% profit clawback on refund`
+                          : order.referralCommissionStatus === 'CANCELLED'
+                            ? 'Cancelled when order was refunded before weekly payout'
+                            : 'No referrer linked'}
                   </p>
                 </div>
               </div>
