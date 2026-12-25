@@ -18,7 +18,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { PackageView } from '@/components/catalog/package-modal';
 import { ProductView } from '@/components/catalog/product-modal';
 import { BulkUploadModal, BulkUploadResult } from '@/components/stock/bulk-upload-modal';
@@ -84,18 +85,28 @@ function stockCountTone(count: number): string {
   return 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300';
 }
 
-export default function StockPage() {
+function StockPageContent() {
   const { can } = usePermissions();
   const allowed = can(Permission.STOCK_UPLOAD);
   const canViewSecret = can(Permission.STOCK_VIEW_SECRET);
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
+  const initialProductParam = searchParams.get('productId') ?? '';
+  const initialPackageParam = searchParams.get('packageId') ?? '';
+  const initialLevelParam = searchParams.get('level');
+  const initialUploadParam = searchParams.get('upload') === '1';
+  const handledAutoUploadRef = useRef(false);
 
   // Navigation & filters
-  const [selectedProductId, setSelectedProductId] = useState('');
-  const [selectedPackageId, setSelectedPackageId] = useState('');
+  const [selectedProductId, setSelectedProductId] = useState(initialProductParam);
+  const [selectedPackageId, setSelectedPackageId] = useState(initialPackageParam);
   const [cardSearch, setCardSearch] = useState('');
   const [typeTab, setTypeTab] = useState<ProductTypeTab>('ALL');
-  const [stockLevelFilter, setStockLevelFilter] = useState<StockLevelFilter>('ALL');
+  const [stockLevelFilter, setStockLevelFilter] = useState<StockLevelFilter>(
+    initialLevelParam === 'LOW_OR_EMPTY' || initialLevelParam === 'IN_STOCK'
+      ? initialLevelParam
+      : 'ALL',
+  );
 
   // Detail table filters
   const [statusFilter, setStatusFilter] = useState('');
@@ -124,6 +135,28 @@ export default function StockPage() {
       ),
     [productsQuery.data],
   );
+
+  useEffect(() => {
+    if (initialProductParam) {
+      setSelectedProductId(initialProductParam);
+    }
+    if (initialPackageParam) {
+      setSelectedPackageId(initialPackageParam);
+    }
+    if (initialLevelParam === 'LOW_OR_EMPTY' || initialLevelParam === 'IN_STOCK') {
+      setStockLevelFilter(initialLevelParam);
+    }
+  }, [initialProductParam, initialPackageParam, initialLevelParam]);
+
+  useEffect(() => {
+    if (!initialUploadParam || handledAutoUploadRef.current || autoStockProducts.length === 0) {
+      return;
+    }
+    handledAutoUploadRef.current = true;
+    setUploadPresetProductId(initialProductParam || autoStockProducts[0]?.id || '');
+    setUploadPresetPackageId(initialPackageParam || '');
+    setUploadModalOpen(true);
+  }, [initialUploadParam, initialProductParam, initialPackageParam, autoStockProducts]);
 
   const packagesQuery = useQuery({
     queryKey: ['catalog', 'packages'],
@@ -939,5 +972,13 @@ export default function StockPage() {
         </div>
       </Dialog>
     </div>
+  );
+}
+
+export default function StockPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-muted">Loading stock vault...</div>}>
+      <StockPageContent />
+    </Suspense>
   );
 }

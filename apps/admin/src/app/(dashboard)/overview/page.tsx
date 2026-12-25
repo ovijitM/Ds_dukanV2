@@ -526,7 +526,17 @@ export default function OverviewPage() {
           </Card>
         </Link>
 
-        <Link href={canUploadStock ? '/stock' : '/catalog'} className="block">
+        <Link
+          href={
+            canUploadStock
+              ? (data?.stockHealth?.outOfStockCount ?? 0) > 0 ||
+                (data?.stockHealth?.lowStockCount ?? 0) > 0
+                ? '/stock?level=LOW_OR_EMPTY'
+                : '/stock'
+              : '/catalog'
+          }
+          className="block"
+        >
           <Card
             className={cn(
               'h-full transition-colors hover:border-amber-500/50',

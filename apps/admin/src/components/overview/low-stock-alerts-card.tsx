@@ -75,7 +75,7 @@ export function LowStockAlertsCard({
           </div>
 
           {canUploadStock && (
-            <Link href="/stock">
+            <Link href="/stock?upload=1">
               <Button type="button" size="sm" variant="outline">
                 <KeyRound className="h-3.5 w-3.5" />
                 Upload Stock
@@ -159,7 +159,7 @@ export function LowStockAlertsCard({
                     <TableCell className="text-right">
                       {canUploadStock ? (
                         <Link
-                          href="/stock"
+                          href={`/stock?productId=${encodeURIComponent(item.productId)}&packageId=${encodeURIComponent(item.packageId)}&upload=1`}
                           className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
                         >
                           Restock →
