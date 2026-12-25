@@ -60,6 +60,11 @@ const ROUTE_HEADERS: Array<{ prefix: string; title: string; subtitle: string }> 
     subtitle: 'Monthly rankings by spend, orders, profit, and VIP status',
   },
   {
+    prefix: '/referrals',
+    title: 'Referral Management',
+    subtitle: 'Active referrers, commission tiers, referral trees, and payout audit trail',
+  },
+  {
     prefix: '/users',
     title: 'Customer Directory',
     subtitle: 'Telegram user profiles, USDT wallets, and account controls',

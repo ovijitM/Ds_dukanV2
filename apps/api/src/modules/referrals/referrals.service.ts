@@ -1,17 +1,122 @@
 import {
+  addUsdt,
   compareUsdt,
   computeOrderNetProfit,
   computeReferralCommission,
   formatUsdt4,
   getReferralTier,
+  OrderStatus,
+  REFERRAL_TIERS,
+  UserStatus,
   WalletReferenceType,
   WalletTxType,
 } from '@dsdukan/shared';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Model, Types } from 'mongoose';
+import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
+import { fromDecimal128 } from '../../common/db/decimal128.util';
+import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
+import { WalletTransaction, WalletTransactionDocument } from '../wallet/schemas/wallet-transaction.schema';
 import { WalletService } from '../wallet/wallet.service';
+
+export interface AdminReferralsQuery {
+  search?: string;
+  tier?: number;
+  hasReferralsOnly?: boolean;
+  sortBy?: 'earned' | 'qualified' | 'total' | 'recent';
+  page?: number;
+  limit?: number;
+}
+
+export interface AdminReferralUplineView {
+  id: string;
+  telegramId: string;
+  username: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  referralCode: string;
+  status: UserStatus;
+}
+
+export interface AdminReferrerRowView {
+  id: string;
+  telegramId: string;
+  username: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  referralCode: string;
+  status: UserStatus;
+  totalReferred: number;
+  qualifiedReferred: number;
+  totalEarned: string;
+  tier: {
+    tier: number;
+    name: string;
+    emoji: string;
+    ratePct: number;
+  };
+  upline: AdminReferralUplineView | null;
+  createdAt: Date;
+  lastActiveAt: Date;
+}
+
+export interface AdminReferralsSummary {
+  totalReferrers: number;
+  totalReferredUsers: number;
+  totalQualifiedReferrals: number;
+  totalCommissionPaidUsdt: string;
+  totalClawbacksUsdt: string;
+}
+
+export interface AdminReferralsPageResult {
+  summary: AdminReferralsSummary;
+  items: AdminReferrerRowView[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface AdminReferredMemberView {
+  id: string;
+  telegramId: string;
+  username: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  referralCode: string;
+  status: UserStatus;
+  isQualified: boolean;
+  qualifiedAt: Date | null;
+  completedOrders: number;
+  commissionEarned: string;
+  joinedAt: Date;
+}
+
+export interface AdminReferralLedgerEntryView {
+  id: string;
+  txCode: string;
+  type: WalletTxType;
+  amount: string;
+  balanceAfter: string;
+  referenceId: string;
+  note: string;
+  createdAt: Date;
+}
+
+export interface AdminReferralTreeResult {
+  referrer: AdminReferrerRowView;
+  referredUsers: {
+    items: AdminReferredMemberView[];
+    total: number;
+    page: number;
+    limit: number;
+  };
+  recentLedger: AdminReferralLedgerEntryView[];
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 export interface CreditCommissionInput {
   orderId: string;
@@ -43,6 +148,10 @@ export class ReferralsService {
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
     private readonly walletService: WalletService,
+    @Optional() @InjectModel(Order.name) private readonly orderModel?: Model<OrderDocument>,
+    @Optional()
+    @InjectModel(WalletTransaction.name)
+    private readonly walletTxModel?: Model<WalletTransactionDocument>,
   ) {}
 
   private computePositiveProfit(sellAmount: string, costAmount: string, label: string): string {
@@ -253,6 +362,343 @@ export class ReferralsService {
     return {
       clawbackAmount: formatUsdt4(res.tx.amount.replace(/^-/, '')),
       referrerId,
+    };
+  }
+
+  /** Lists referrers, global referral KPIs, tier distribution, and commission totals for Admin Referrals Management. */
+  async listAdminReferrals(query: AdminReferralsQuery = {}): Promise<AdminReferralsPageResult> {
+    const page = Math.max(1, Math.trunc(Number.isFinite(query.page) ? (query.page as number) : 1));
+    const limit = Math.min(
+      50,
+      Math.max(1, Math.trunc(Number.isFinite(query.limit) ? (query.limit as number) : 20)),
+    );
+
+    const filter: FilterQuery<UserDocument> = {};
+    if (query.hasReferralsOnly !== false) {
+      filter.$or = [
+        { 'referralStats.totalReferred': { $gt: 0 } },
+        { 'referralStats.qualifiedReferred': { $gt: 0 } },
+      ];
+    }
+
+    if (query.search?.trim()) {
+      const rx = new RegExp(escapeRegex(query.search.trim()), 'i');
+      const searchCond: FilterQuery<UserDocument> = {
+        $or: [
+          { telegramId: rx },
+          { username: rx },
+          { firstName: rx },
+          { lastName: rx },
+          { referralCode: rx },
+        ],
+      };
+      if (filter.$or) {
+        filter.$and = [{ $or: filter.$or }, searchCond];
+        delete filter.$or;
+      } else {
+        Object.assign(filter, searchCond);
+      }
+    }
+
+    if (query.tier && Number.isInteger(query.tier)) {
+      const tierDef = REFERRAL_TIERS.find((t) => t.tier === query.tier);
+      if (tierDef) {
+        const rangeCond: Record<string, number> = { $gte: tierDef.minQualifiedReferrals };
+        if (tierDef.maxQualifiedReferrals !== null) {
+          rangeCond.$lte = tierDef.maxQualifiedReferrals;
+        }
+        // Tier 1 also covers 0 qualified referrals
+        if (tierDef.tier === 1) {
+          filter['referralStats.qualifiedReferred'] = {
+            $lte: tierDef.maxQualifiedReferrals ?? 9,
+          };
+        } else {
+          filter['referralStats.qualifiedReferred'] = rangeCond;
+        }
+      }
+    }
+
+    const sortSpec: Record<string, 1 | -1> =
+      query.sortBy === 'qualified'
+        ? { 'referralStats.qualifiedReferred': -1, 'referralStats.totalEarned': -1, _id: -1 }
+        : query.sortBy === 'total'
+          ? { 'referralStats.totalReferred': -1, 'referralStats.totalEarned': -1, _id: -1 }
+          : query.sortBy === 'recent'
+            ? { createdAt: -1, _id: -1 }
+            : { 'referralStats.totalEarned': -1, 'referralStats.qualifiedReferred': -1, _id: -1 };
+
+    const [docs, total, summary] = await Promise.all([
+      this.userModel
+        .find(filter)
+        .sort(sortSpec)
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean()
+        .exec(),
+      this.userModel.countDocuments(filter),
+      this.computeGlobalSummary(),
+    ]);
+
+    const uplineIds = [
+      ...new Set(
+        docs
+          .map((d) => d.referredBy?.toString())
+          .filter((id): id is string => Boolean(id && Types.ObjectId.isValid(id))),
+      ),
+    ];
+    const uplineDocs = uplineIds.length
+      ? await this.userModel
+          .find({ _id: { $in: uplineIds.map((id) => new Types.ObjectId(id)) } })
+          .select('telegramId username firstName lastName referralCode status')
+          .lean()
+          .exec()
+      : [];
+    const uplineMap = new Map<string, AdminReferralUplineView>(
+      uplineDocs.map((u) => [
+        u._id.toString(),
+        {
+          id: u._id.toString(),
+          telegramId: u.telegramId,
+          username: u.username ?? null,
+          firstName: u.firstName ?? null,
+          lastName: u.lastName ?? null,
+          referralCode: u.referralCode,
+          status: u.status,
+        },
+      ]),
+    );
+
+    const items: AdminReferrerRowView[] = docs.map((doc) => {
+      const qualified = doc.referralStats?.qualifiedReferred ?? 0;
+      const tierInfo = getReferralTier(qualified);
+      return {
+        id: doc._id.toString(),
+        telegramId: doc.telegramId,
+        username: doc.username ?? null,
+        firstName: doc.firstName ?? null,
+        lastName: doc.lastName ?? null,
+        referralCode: doc.referralCode,
+        status: doc.status,
+        totalReferred: doc.referralStats?.totalReferred ?? 0,
+        qualifiedReferred: qualified,
+        totalEarned: doc.referralStats?.totalEarned
+          ? fromDecimal128(doc.referralStats.totalEarned)
+          : '0.0000',
+        tier: {
+          tier: tierInfo.tier,
+          name: tierInfo.name,
+          emoji: tierInfo.emoji,
+          ratePct: tierInfo.ratePct,
+        },
+        upline: doc.referredBy ? (uplineMap.get(doc.referredBy.toString()) ?? null) : null,
+        createdAt: doc.createdAt,
+        lastActiveAt: doc.lastActiveAt,
+      };
+    });
+
+    return { summary, items, total, page, limit };
+  }
+
+  /** Returns a referrer's full referral tree with per-referred-user orders, commissions, and commission ledger. */
+  async getAdminReferralTree(
+    userId: string,
+    page = 1,
+    limit = 15,
+  ): Promise<AdminReferralTreeResult> {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new BadRequestException('Invalid userId');
+    }
+    const normalizedPage = Math.max(1, Math.trunc(Number.isFinite(page) ? page : 1));
+    const normalizedLimit = Math.min(
+      50,
+      Math.max(1, Math.trunc(Number.isFinite(limit) ? limit : 15)),
+    );
+
+    const referrerObjectId = new Types.ObjectId(userId);
+    const referrerDoc = await this.userModel.findById(referrerObjectId).lean().exec();
+    if (!referrerDoc) {
+      throw new NotFoundException('User not found');
+    }
+
+    const [uplineDoc, referredDocs, referredTotal, ledgerDocs] = await Promise.all([
+      referrerDoc.referredBy
+        ? this.userModel
+            .findById(referrerDoc.referredBy)
+            .select('telegramId username firstName lastName referralCode status')
+            .lean()
+            .exec()
+        : Promise.resolve(null),
+      this.userModel
+        .find({ referredBy: referrerObjectId })
+        .select('telegramId username firstName lastName referralCode status referralQualifiedAt createdAt')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((normalizedPage - 1) * normalizedLimit)
+        .limit(normalizedLimit)
+        .lean()
+        .exec(),
+      this.userModel.countDocuments({ referredBy: referrerObjectId }),
+      this.walletTxModel
+        ? this.walletTxModel
+            .find({
+              userId: referrerObjectId,
+              type: { $in: [WalletTxType.REFERRAL_COMMISSION, WalletTxType.REFERRAL_CLAWBACK] },
+            })
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(25)
+            .lean()
+            .exec()
+        : Promise.resolve([]),
+    ]);
+
+    const referredIds = referredDocs.map((u) => u._id);
+    const orderStatsByUser = new Map<string, { completedOrders: number; commissionEarned: string }>();
+
+    if (this.orderModel && referredIds.length > 0) {
+      const orders = await this.orderModel
+        .find({
+          userId: { $in: referredIds },
+          status: { $in: [OrderStatus.COMPLETED, OrderStatus.PARTIALLY_REFUNDED] },
+        })
+        .select('userId referralCommissionPaid referralCommissionAmount referralCommissionClawedBack')
+        .lean()
+        .exec();
+
+      for (const ord of orders) {
+        const uid = ord.userId.toString();
+        const stats = orderStatsByUser.get(uid) ?? { completedOrders: 0, commissionEarned: '0.0000' };
+        stats.completedOrders += 1;
+        if (ord.referralCommissionPaid && !ord.referralCommissionClawedBack) {
+          const amt = fromDecimal128(ord.referralCommissionAmount);
+          if (compareUsdt(amt, '0.0000') > 0) {
+            stats.commissionEarned = addUsdt(stats.commissionEarned, amt);
+          }
+        }
+        orderStatsByUser.set(uid, stats);
+      }
+    }
+
+    const qualified = referrerDoc.referralStats?.qualifiedReferred ?? 0;
+    const tierInfo = getReferralTier(qualified);
+    const referrer: AdminReferrerRowView = {
+      id: referrerDoc._id.toString(),
+      telegramId: referrerDoc.telegramId,
+      username: referrerDoc.username ?? null,
+      firstName: referrerDoc.firstName ?? null,
+      lastName: referrerDoc.lastName ?? null,
+      referralCode: referrerDoc.referralCode,
+      status: referrerDoc.status,
+      totalReferred: referrerDoc.referralStats?.totalReferred ?? 0,
+      qualifiedReferred: qualified,
+      totalEarned: referrerDoc.referralStats?.totalEarned
+        ? fromDecimal128(referrerDoc.referralStats.totalEarned)
+        : '0.0000',
+      tier: {
+        tier: tierInfo.tier,
+        name: tierInfo.name,
+        emoji: tierInfo.emoji,
+        ratePct: tierInfo.ratePct,
+      },
+      upline: uplineDoc
+        ? {
+            id: uplineDoc._id.toString(),
+            telegramId: uplineDoc.telegramId,
+            username: uplineDoc.username ?? null,
+            firstName: uplineDoc.firstName ?? null,
+            lastName: uplineDoc.lastName ?? null,
+            referralCode: uplineDoc.referralCode,
+            status: uplineDoc.status,
+          }
+        : null,
+      createdAt: referrerDoc.createdAt,
+      lastActiveAt: referrerDoc.lastActiveAt,
+    };
+
+    const referredItems: AdminReferredMemberView[] = referredDocs.map((u) => {
+      const uid = u._id.toString();
+      const stats = orderStatsByUser.get(uid) ?? { completedOrders: 0, commissionEarned: '0.0000' };
+      return {
+        id: uid,
+        telegramId: u.telegramId,
+        username: u.username ?? null,
+        firstName: u.firstName ?? null,
+        lastName: u.lastName ?? null,
+        referralCode: u.referralCode,
+        status: u.status,
+        isQualified: Boolean(u.referralQualifiedAt),
+        qualifiedAt: u.referralQualifiedAt ?? null,
+        completedOrders: stats.completedOrders,
+        commissionEarned: stats.commissionEarned,
+        joinedAt: u.createdAt,
+      };
+    });
+
+    const recentLedger: AdminReferralLedgerEntryView[] = ledgerDocs.map((tx) => ({
+      id: tx._id.toString(),
+      txCode: tx.txCode,
+      type: tx.type,
+      amount: fromDecimal128(tx.amount),
+      balanceAfter: fromDecimal128(tx.balanceAfter),
+      referenceId: tx.referenceId,
+      note: tx.note,
+      createdAt: tx.createdAt,
+    }));
+
+    return {
+      referrer,
+      referredUsers: {
+        items: referredItems,
+        total: referredTotal,
+        page: normalizedPage,
+        limit: normalizedLimit,
+      },
+      recentLedger,
+    };
+  }
+
+  private async computeGlobalSummary(): Promise<AdminReferralsSummary> {
+    const [totalReferrers, totalReferredUsers, totalQualifiedReferrals, earnerDocs, clawbackDocs] =
+      await Promise.all([
+        this.userModel.countDocuments({ 'referralStats.totalReferred': { $gt: 0 } }),
+        this.userModel.countDocuments({ referredBy: { $ne: null } }),
+        this.userModel.countDocuments({ referralQualifiedAt: { $ne: null } }),
+        this.userModel
+          .find({ 'referralStats.totalEarned': { $gt: 0 } })
+          .select('referralStats.totalEarned')
+          .lean()
+          .exec(),
+        this.walletTxModel
+          ? this.walletTxModel
+              .find({ type: WalletTxType.REFERRAL_CLAWBACK })
+              .select('amount')
+              .lean()
+              .exec()
+          : Promise.resolve([]),
+      ]);
+
+    let totalCommissionPaidUsdt = '0.0000';
+    for (const doc of earnerDocs) {
+      const amt = doc.referralStats?.totalEarned
+        ? fromDecimal128(doc.referralStats.totalEarned)
+        : '0.0000';
+      if (compareUsdt(amt, '0.0000') > 0) {
+        totalCommissionPaidUsdt = addUsdt(totalCommissionPaidUsdt, amt);
+      }
+    }
+
+    let totalClawbacksUsdt = '0.0000';
+    for (const tx of clawbackDocs) {
+      const raw = fromDecimal128(tx.amount).replace(/^-/, '');
+      if (compareUsdt(raw, '0.0000') > 0) {
+        totalClawbacksUsdt = addUsdt(totalClawbacksUsdt, raw);
+      }
+    }
+
+    return {
+      totalReferrers,
+      totalReferredUsers,
+      totalQualifiedReferrals,
+      totalCommissionPaidUsdt,
+      totalClawbacksUsdt,
     };
   }
 }

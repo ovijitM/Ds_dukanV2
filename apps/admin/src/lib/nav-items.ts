@@ -4,6 +4,7 @@ import {
   CreditCard,
   FileText,
   FolderTree,
+  GitBranch,
   KeyRound,
   LayoutDashboard,
   LifeBuoy,
@@ -86,6 +87,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/leaderboard',
     anyPermissions: [Permission.USERS_VIEW, Permission.WALLET_ADJUST_BALANCE],
     icon: Trophy,
+  },
+  {
+    label: 'Referrals',
+    href: '/referrals',
+    permission: Permission.USERS_VIEW,
+    icon: GitBranch,
   },
   {
     label: 'Users',

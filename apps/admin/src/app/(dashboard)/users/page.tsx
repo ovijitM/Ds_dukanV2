@@ -94,7 +94,7 @@ export default function UsersPage() {
         <div>
           <h1 className="text-xl font-semibold text-ink">Customers & wallets</h1>
           <p className="mt-1 text-sm text-muted">
-            Inspect Telegram user accounts, referral trees, USDT balances, and restriction controls.
+            Inspect Telegram user accounts, USDT balances, wallet ledgers, and restriction controls.
           </p>
         </div>
         <div className="rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-muted">

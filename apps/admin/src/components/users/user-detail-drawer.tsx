@@ -2,13 +2,13 @@
 
 import {
   compareUsdt,
-  getReferralTier,
   UserStatus,
   WalletReferenceType,
   WalletTxType,
 } from '@dsdukan/shared';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Check, Copy, ShieldBan, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Check, Copy, GitBranch, ShieldBan, Wallet, X } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -291,7 +291,15 @@ export function UserDetailDrawer({
               </p>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {user && (
+              <Link href={`/referrals?userId=${user.id}`} onClick={onClose}>
+                <Button size="sm" variant="outline">
+                  <GitBranch className="h-3.5 w-3.5 text-cyan-400" />
+                  Referrals
+                </Button>
+              </Link>
+            )}
             {user && canAdjustBalance && (
               <Button size="sm" onClick={() => onOpenAdjust(user)}>
                 <Wallet className="h-3.5 w-3.5" />
@@ -336,7 +344,7 @@ export function UserDetailDrawer({
                 </div>
               )}
 
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
                   <p className="text-[11px] uppercase tracking-wider text-muted">Wallet Balance</p>
                   <p
@@ -383,30 +391,6 @@ export function UserDetailDrawer({
                 </div>
 
                 <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
-                  <p className="text-[11px] uppercase tracking-wider text-muted">Referrals</p>
-                  {(() => {
-                    const qualified = user.referralStats.qualifiedReferred ?? 0;
-                    const tier = getReferralTier(qualified);
-                    return (
-                      <>
-                        <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
-                          {qualified}{' '}
-                          <span className="text-xs font-normal text-muted">
-                            / {user.referralStats.totalReferred} joined
-                          </span>
-                        </p>
-                        <p className="text-[11px] text-amber-300">
-                          {tier.emoji} Tier {tier.tier} · {tier.name} ({tier.ratePct}%)
-                        </p>
-                        <p className="font-mono text-[11px] tabular-nums text-cyan-400">
-                          Earned {user.referralStats.totalEarned} USDT
-                        </p>
-                      </>
-                    );
-                  })()}
-                </div>
-
-                <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
                   <p className="text-[11px] uppercase tracking-wider text-muted">Last Active</p>
                   <p className="mt-1 text-xs font-medium text-ink">
                     {new Date(user.lastActiveAt).toLocaleString()}
@@ -414,52 +398,6 @@ export function UserDetailDrawer({
                   <p className="mt-0.5 text-[11px] text-muted">
                     Joined {new Date(user.createdAt).toLocaleDateString()}
                   </p>
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
-                  <p className="text-xs font-semibold text-ink">Referred By</p>
-                  {user.referrer ? (
-                    <div className="mt-2 flex items-center justify-between text-xs">
-                      <div>
-                        <p className="font-medium text-ink">
-                          {formatUserDisplayName(user.referrer)}
-                        </p>
-                        <p className="font-mono text-[11px] text-muted">
-                          TG {user.referrer.telegramId} · {user.referrer.referralCode}
-                        </p>
-                      </div>
-                      <Badge variant={userStatusBadgeVariant(user.referrer.status)}>
-                        {user.referrer.status}
-                      </Badge>
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-xs text-muted">Direct signup (no referrer)</p>
-                  )}
-                </div>
-
-                <div className="rounded-xl border border-border bg-[#0B1120] p-3.5">
-                  <p className="text-xs font-semibold text-ink">
-                    Referred Users ({user.referredUsers.length})
-                  </p>
-                  {user.referredUsers.length === 0 ? (
-                    <p className="mt-2 text-xs text-muted">No referred users yet.</p>
-                  ) : (
-                    <ul className="mt-2 max-h-28 space-y-1.5 overflow-y-auto text-xs">
-                      {user.referredUsers.map((ref) => (
-                        <li
-                          key={ref.id}
-                          className="flex items-center justify-between rounded-lg border border-border/60 bg-surfaceElevated/60 px-2.5 py-1.5"
-                        >
-                          <span className="truncate text-ink">{formatUserDisplayName(ref)}</span>
-                          <span className="font-mono text-[11px] text-muted">
-                            {ref.telegramId}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
                 </div>
               </div>
             </>
