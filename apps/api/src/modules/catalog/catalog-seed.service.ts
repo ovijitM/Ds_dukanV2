@@ -14,7 +14,16 @@ import {
   RETIRED_DEFAULT_PRODUCTS,
   SEED_CATEGORIES,
   SEED_PRODUCTS,
+  VOUCHER_PRODUCTS,
 } from './seeds';
+
+const VOUCHER_ROOT_SLUG = 'voucher-products';
+
+export interface CatalogSeedSummary {
+  categories: number;
+  products: number;
+  packages: number;
+}
 
 @Injectable()
 export class CatalogSeedService {
@@ -25,12 +34,23 @@ export class CatalogSeedService {
     private readonly auditService: AuditService,
   ) {}
 
+  /**
+   * Seeds only the voucher categories, products and packages; the rest of the catalog is untouched.
+   * Unlike the full seed, it also updates the cost price of existing packages.
+   */
+  async seedVouchers(actor?: AuditActorMeta): Promise<CatalogSeedSummary> {
+    return this.seedDefaultTaxonomy(actor, true);
+  }
+
   /** Idempotently seeds the 4-step gaming taxonomy (Discover -> Game -> Variant -> Packages) and migrates legacy categories cleanly. */
-  async seedDefaultTaxonomy(actor?: AuditActorMeta): Promise<{
-    categories: number;
-    products: number;
-    packages: number;
-  }> {
+  async seedDefaultTaxonomy(
+    actor?: AuditActorMeta,
+    vouchersOnly = false,
+  ): Promise<CatalogSeedSummary> {
+    const seedCategories = vouchersOnly
+      ? SEED_CATEGORIES.filter((c) => [c.slug, c.parentSlug].includes(VOUCHER_ROOT_SLUG))
+      : SEED_CATEGORIES;
+    const seedProducts = vouchersOnly ? VOUCHER_PRODUCTS : SEED_PRODUCTS;
     const legacyCategories = await this.categoryModel
       .find({ slug: { $in: [...LEGACY_CATEGORY_SLUGS] } })
       .select({ _id: 1, slug: 1 })
@@ -41,7 +61,7 @@ export class CatalogSeedService {
     const categoryIdBySlug = new Map<string, Types.ObjectId>();
     const parentCategoryIdBySubSlug = new Map<string, Types.ObjectId>();
 
-    for (const cat of SEED_CATEGORIES) {
+    for (const cat of seedCategories) {
       const parentId = cat.parentSlug ? (categoryIdBySlug.get(cat.parentSlug) ?? null) : null;
       const doc = await this.categoryModel
         .findOneAndUpdate(
@@ -83,8 +103,7 @@ export class CatalogSeedService {
     }
 
     let pkgTotal = 0;
-    for (let i = 0; i < SEED_PRODUCTS.length; i += 1) {
-      const prod = SEED_PRODUCTS[i];
+    for (const prod of seedProducts) {
       const categoryId = categoryIdBySlug.get(prod.categorySlug)!;
       const prodDoc = await this.productModel
         .findOneAndUpdate(
@@ -104,7 +123,7 @@ export class CatalogSeedService {
               referralCommissionEnabled: true,
               autoRefundOnApiReject: true,
               isActive: true,
-              sortOrder: i + 1,
+              sortOrder: SEED_PRODUCTS.indexOf(prod) + 1,
             },
           },
           { upsert: true, new: true },
@@ -218,6 +237,9 @@ export class CatalogSeedService {
         }
         if (prod.syncPackages) {
           pkgPatch.price = toDecimal128(pkg.price);
+          if (vouchersOnly) {
+            pkgPatch.costPrice = toDecimal128(pkg.costPrice);
+          }
           pkgPatch.fallbackEmoji = prod.fallbackEmoji;
           pkgPatch.sortOrder = j + 1;
           pkgPatch.isActive = pkg.isActive ?? true;
@@ -246,7 +268,7 @@ export class CatalogSeedService {
     }
 
     // Safely hide retired default placeholders if untouched
-    for (const retired of RETIRED_DEFAULT_PRODUCTS) {
+    for (const retired of vouchersOnly ? [] : RETIRED_DEFAULT_PRODUCTS) {
       await this.productModel
         .updateOne(
           { slug: retired.slug, name: retired.name },
@@ -256,7 +278,7 @@ export class CatalogSeedService {
     }
 
     // Remove retired categories only if no products or subcategories remain under them
-    for (const legacyCat of legacyCategories) {
+    for (const legacyCat of vouchersOnly ? [] : legacyCategories) {
       const [prodCount, childCount] = await Promise.all([
         this.productModel.countDocuments({ categoryId: legacyCat._id }).exec(),
         this.categoryModel.countDocuments({ parentId: legacyCat._id }).exec(),
@@ -267,8 +289,8 @@ export class CatalogSeedService {
     }
 
     const summary = {
-      categories: SEED_CATEGORIES.length,
-      products: SEED_PRODUCTS.length,
+      categories: seedCategories.length,
+      products: seedProducts.length,
       packages: pkgTotal,
     };
 
@@ -277,7 +299,7 @@ export class CatalogSeedService {
         ...actor,
         action: 'CATALOG_SEEDED',
         module: 'catalog',
-        targetId: 'default-taxonomy',
+        targetId: vouchersOnly ? VOUCHER_ROOT_SLUG : 'default-taxonomy',
         afterSnapshot: summary,
       });
     }

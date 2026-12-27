@@ -69,7 +69,8 @@ export default function CatalogPage() {
   });
 
   const seedMutation = useMutation({
-    mutationFn: () => apiFetch('/catalog/seed', { method: 'POST' }),
+    mutationFn: (path: '/catalog/seed' | '/catalog/seed/vouchers') =>
+      apiFetch(path, { method: 'POST' }),
     onSuccess: () => {
       setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ['catalog'] });
@@ -206,10 +207,26 @@ export default function CatalogPage() {
             <Button
               variant="outline"
               disabled={seedMutation.isPending}
-              onClick={() => seedMutation.mutate()}
+              onClick={() => seedMutation.mutate('/catalog/seed')}
             >
               <Sprout className="h-4 w-4" />
               {seedMutation.isPending ? 'Seeding...' : 'Seed default taxonomy'}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={seedMutation.isPending}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    'Reset voucher packages and prices to the default list? Voucher packages not in the list will be turned off. Other products are not changed.',
+                  )
+                ) {
+                  seedMutation.mutate('/catalog/seed/vouchers');
+                }
+              }}
+            >
+              <Sprout className="h-4 w-4" />
+              Seed vouchers only
             </Button>
             <Button
               variant="outline"

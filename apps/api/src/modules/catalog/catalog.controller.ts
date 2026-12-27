@@ -31,7 +31,7 @@ import { JwtCookieAuthGuard } from '../../common/auth/jwt-cookie-auth.guard';
 import { PermissionsGuard } from '../../common/auth/permissions.guard';
 import { RequirePermissions } from '../../common/auth/require-permissions.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
-import { CatalogSeedService } from './catalog-seed.service';
+import { CatalogSeedService, CatalogSeedSummary } from './catalog-seed.service';
 import { CategoriesService, CategoryView } from './categories.service';
 import { PackagesService, PackageView } from './packages.service';
 import { ProductsService, ProductView } from './products.service';
@@ -166,5 +166,12 @@ export class CatalogController {
     packages: number;
   }> {
     return this.catalogSeedService.seedDefaultTaxonomy(this.toActor(staff));
+  }
+
+  @Post('seed/vouchers')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(Permission.CATALOG_MANAGE)
+  async seedVouchers(@CurrentStaff() staff: AuthenticatedStaff): Promise<CatalogSeedSummary> {
+    return this.catalogSeedService.seedVouchers(this.toActor(staff));
   }
 }

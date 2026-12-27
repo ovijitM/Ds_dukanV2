@@ -1,4 +1,4 @@
-import { SEED_PRODUCTS } from '../src/modules/catalog/seeds';
+import { SEED_PRODUCTS, VOUCHER_PRODUCTS } from '../src/modules/catalog/seeds';
 import { FulfillmentMode, InputFieldType, ProductType, StaffRole } from '@dsdukan/shared';
 import { getModelToken } from '@nestjs/mongoose';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -321,6 +321,67 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
 
     const auditCount = await auditModel.countDocuments({ module: 'catalog' });
     expect(auditCount).toBeGreaterThanOrEqual(3);
+  });
+
+  it('POST /api/v1/catalog/seed/vouchers updates vouchers and leaves other products untouched', async () => {
+    const post = (url: string, cookie: string) =>
+      ctx.app.inject({ method: 'POST', url, headers: { cookie } });
+    const pkgsOf = async (slug: string) => {
+      const prod = await productModel.findOne({ slug }).lean();
+      return packageModel.find({ productId: prod?._id }).sort({ sortOrder: 1 }).lean();
+    };
+
+    expect((await post('/api/v1/catalog/seed/vouchers', supportCookie)).statusCode).toBe(403);
+    expect((await post('/api/v1/catalog/seed', managerCookie)).statusCode).toBe(200);
+
+    // Admin edits outside vouchers must survive; stale voucher data must be replaced
+    const [uc] = await pkgsOf('pubg-auto-top-up');
+    await packageModel.updateOne({ _id: uc._id }, { $set: { price: '77.0000', isActive: false } });
+    const key660 = (await pkgsOf('pubg-game-keys')).find((p) => p.name === 'PUBG 660 UC Code')!;
+    await packageModel.updateOne(
+      { _id: key660._id },
+      { $set: { price: '9.7500', costPrice: '9.0000', stockCountCached: 4 } },
+    );
+    const bd = await productModel.findOne({ slug: 'free-fire-uc-bd' }).lean();
+    await packageModel.create({
+      productId: bd?._id,
+      name: 'UniPin Voucher BD (100 UC)',
+      fallbackEmoji: '🇧🇩',
+      price: '0.9200',
+      costPrice: '0.8400',
+    });
+    const nonVoucherIds = (
+      await productModel
+        .find({ slug: { $nin: VOUCHER_PRODUCTS.map((p) => p.slug) } })
+        .select({ _id: 1 })
+        .lean()
+    ).map((p) => p._id);
+    const snapshot = async () =>
+      JSON.stringify([
+        await productModel.find({ _id: { $in: nonVoucherIds } }).sort({ _id: 1 }).lean(),
+        await packageModel.find({ productId: { $in: nonVoucherIds } }).sort({ _id: 1 }).lean(),
+      ]);
+    const before = await snapshot();
+
+    const res = await post('/api/v1/catalog/seed/vouchers', managerCookie);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ categories: 4, products: 5, packages: 34 });
+    expect(await snapshot()).toBe(before);
+
+    const updated = await packageModel.findById(key660._id).lean();
+    expect(updated?.price.toString()).toBe('8.6500');
+    expect(updated?.costPrice.toString()).toBe('7.9600');
+    expect(updated?.stockCountCached).toBe(4);
+
+    for (const def of VOUCHER_PRODUCTS) {
+      const active = (await pkgsOf(def.slug)).filter((p) => p.isActive);
+      expect(active.map((p) => [p.name, p.price.toString()])).toEqual(
+        def.packages.map((p) => [p.name, p.price]),
+      );
+      for (const p of def.packages) {
+        expect(Number(p.costPrice), p.name).toBeLessThan(Number(p.price));
+      }
+    }
   });
 
   it('idempotently seeds the complete Section 4.1 gaming product taxonomy on POST /api/v1/catalog/seed', async () => {
