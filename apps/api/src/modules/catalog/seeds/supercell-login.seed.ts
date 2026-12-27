@@ -1,3 +1,4 @@
+import { CATALOG_EMOJI_IDS } from '../../notifications/custom-emojis';
 import { FulfillmentMode, ProductType } from '@dsdukan/shared';
 import { SeedProductDef, SUPERCELL_LOGIN_SCHEMA } from './seed-types';
 
@@ -7,6 +8,8 @@ export const SUPERCELL_LOGIN_PRODUCTS: SeedProductDef[] = [
     slug: 'brawl-stars',
     name: 'Brawl Stars',
     fallbackEmoji: '⭐',
+    customEmojiId: CATALOG_EMOJI_IDS.brawlStars,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.brawlGem,
     description:
       'Method: Google/iOS | Delivery Time: 5-20 min (sometimes 30-40 min). Login: Supercell Mail + OTP.',
     productType: ProductType.MANUAL_DIRECT,
@@ -14,9 +17,9 @@ export const SUPERCELL_LOGIN_PRODUCTS: SeedProductDef[] = [
     inputSchema: SUPERCELL_LOGIN_SCHEMA,
     syncPackages: true,
     packages: [
-      { name: 'Brawl Pass', price: '7.9000', costPrice: '7.2700' },
-      { name: 'Brawl Pass Plus', price: '11.4000', costPrice: '10.4900' },
-      { name: 'Brawl Stars Pro Pass', price: '22.0000', costPrice: '20.2400' },
+      { name: 'Brawl Pass', customEmojiId: CATALOG_EMOJI_IDS.brawlStars, price: '7.9000', costPrice: '7.2700' },
+      { name: 'Brawl Pass Plus', customEmojiId: CATALOG_EMOJI_IDS.brawlStars, price: '11.4000', costPrice: '10.4900' },
+      { name: 'Brawl Stars Pro Pass', customEmojiId: CATALOG_EMOJI_IDS.brawlStars, price: '22.0000', costPrice: '20.2400' },
       { name: '30 Gems', price: '1.7500', costPrice: '1.6100' },
       { name: '80 Gems', price: '4.4000', costPrice: '4.0500' },
       { name: '170 Gems', price: '8.8000', costPrice: '8.1000' },
@@ -30,6 +33,8 @@ export const SUPERCELL_LOGIN_PRODUCTS: SeedProductDef[] = [
     slug: 'clash-of-clans',
     name: 'Clash of Clans',
     fallbackEmoji: '🛡️',
+    customEmojiId: CATALOG_EMOJI_IDS.clashOfClans,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.clashGem,
     description:
       'Method: Google/iOS | Delivery Time: 5-20 min (max 40-50 min) | Login: Supercell Mail + verification code. Notice: Some accounts may have different prices. If the price is higher than expected, the order will be automatically cancelled.',
     productType: ProductType.MANUAL_DIRECT,
@@ -37,7 +42,7 @@ export const SUPERCELL_LOGIN_PRODUCTS: SeedProductDef[] = [
     inputSchema: SUPERCELL_LOGIN_SCHEMA,
     syncPackages: true,
     packages: [
-      { name: 'Gold Pass', price: '3.7000', costPrice: '3.4000' },
+      { name: 'Gold Pass', customEmojiId: CATALOG_EMOJI_IDS.clashOfClans, price: '3.7000', costPrice: '3.4000' },
       { name: '80 Gems', price: '0.3500', costPrice: '0.3200' },
       { name: '500 Gems', price: '1.7500', costPrice: '1.6100' },
       { name: '1200 Gems', price: '3.5000', costPrice: '3.2200' },
@@ -51,6 +56,8 @@ export const SUPERCELL_LOGIN_PRODUCTS: SeedProductDef[] = [
     slug: 'clash-royale',
     name: 'Clash Royale',
     fallbackEmoji: '🏰',
+    customEmojiId: CATALOG_EMOJI_IDS.clashRoyale,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.clashGem,
     description:
       'Method: Google | Delivery Time: 5-40 min max | Login: Mail + OTP. Notice: Some accounts may have different prices. If the price is higher than expected, the order will be automatically cancelled.',
     productType: ProductType.MANUAL_DIRECT,
@@ -58,8 +65,8 @@ export const SUPERCELL_LOGIN_PRODUCTS: SeedProductDef[] = [
     inputSchema: SUPERCELL_LOGIN_SCHEMA,
     syncPackages: true,
     packages: [
-      { name: 'Pass Royale', price: '10.5000', costPrice: '9.6600' },
-      { name: 'Royale Offer', price: '7.0000', costPrice: '6.4400' },
+      { name: 'Pass Royale', customEmojiId: CATALOG_EMOJI_IDS.clashRoyale, price: '10.5000', costPrice: '9.6600' },
+      { name: 'Royale Offer', customEmojiId: CATALOG_EMOJI_IDS.clashRoyale, price: '7.0000', costPrice: '6.4400' },
       { name: '80 Gems', price: '0.8800', costPrice: '0.8100' },
       { name: '500 Gems', price: '4.4000', costPrice: '4.0500' },
       { name: '1200 Gems', price: '8.8000', costPrice: '8.1000' },
@@ -73,6 +80,7 @@ export const SUPERCELL_LOGIN_PRODUCTS: SeedProductDef[] = [
     slug: 'hay-day',
     name: 'Hay Day',
     fallbackEmoji: '🌾',
+    customEmojiId: CATALOG_EMOJI_IDS.hayDay,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,

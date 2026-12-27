@@ -1,3 +1,4 @@
+import { CATALOG_EMOJI_IDS } from '../../notifications/custom-emojis';
 import { InputFieldType, InputSchemaFieldDto, ProductType, FulfillmentMode } from '@dsdukan/shared';
 import { ApiProviderConfigDoc } from '../schemas/product.schema';
 
@@ -6,11 +7,15 @@ export interface SeedCategoryDef {
   parentSlug?: string;
   name: string;
   fallbackEmoji: string;
+  /** Animated Telegram custom emoji ID; omit when no good match exists. */
+  customEmojiId?: string;
   sortOrder: number;
 }
 
 export interface SeedPackageDef {
   name: string;
+  /** Overrides the product's package emoji, e.g. for passes among currency packages. */
+  customEmojiId?: string;
   price: string;
   costPrice: string;
   regionLabel?: string;
@@ -24,6 +29,10 @@ export interface SeedProductDef {
   slug: string;
   name: string;
   fallbackEmoji: string;
+  /** Animated Telegram custom emoji ID; omit when no good match exists. */
+  customEmojiId?: string;
+  /** Custom emoji ID for this product's packages; defaults to `customEmojiId`. */
+  packageCustomEmojiId?: string;
   description?: string;
   productType: ProductType;
   fulfillmentMode: FulfillmentMode;
@@ -34,12 +43,12 @@ export interface SeedProductDef {
 }
 
 export const ROOT_CATEGORIES: SeedCategoryDef[] = [
-  { slug: 'game-top-up', name: 'Game Top-Up', fallbackEmoji: '🎮', sortOrder: 1 },
-  { slug: 'voucher-products', name: 'Voucher Products', fallbackEmoji: '🎟', sortOrder: 2 },
-  { slug: 'gift-cards', name: 'Gift Cards', fallbackEmoji: '🎁', sortOrder: 3 },
-  { slug: 'loaded-accounts', name: 'Loaded Accounts', fallbackEmoji: '👤', sortOrder: 4 },
-  { slug: 'supercell-login-top-up', name: 'Supercell Login Top-Up', fallbackEmoji: '👑', sortOrder: 5 },
-  { slug: 'login-game-top-up', name: 'Login Top-Up', fallbackEmoji: '🔐', sortOrder: 6 },
+  { slug: 'game-top-up', name: 'Game Top-Up', fallbackEmoji: '🎮', customEmojiId: CATALOG_EMOJI_IDS.controller, sortOrder: 1 },
+  { slug: 'voucher-products', name: 'Voucher Products', fallbackEmoji: '🎟', customEmojiId: CATALOG_EMOJI_IDS.voucherTicket, sortOrder: 2 },
+  { slug: 'gift-cards', name: 'Gift Cards', fallbackEmoji: '🎁', customEmojiId: CATALOG_EMOJI_IDS.gift, sortOrder: 3 },
+  { slug: 'loaded-accounts', name: 'Loaded Accounts', fallbackEmoji: '👤', customEmojiId: CATALOG_EMOJI_IDS.account, sortOrder: 4 },
+  { slug: 'supercell-login-top-up', name: 'Supercell Login Top-Up', fallbackEmoji: '👑', customEmojiId: CATALOG_EMOJI_IDS.supercell, sortOrder: 5 },
+  { slug: 'login-game-top-up', name: 'Login Top-Up', fallbackEmoji: '🔐', customEmojiId: CATALOG_EMOJI_IDS.lock, sortOrder: 6 },
 ];
 
 export const LEGACY_CATEGORY_SLUGS = [

@@ -22,6 +22,7 @@ import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { SupportTicket, SupportTicketDocument } from './schemas/support-ticket.schema';
 import { SUPPORT_MEDIA_FETCHER } from './support.types';
+import { tgEmoji } from '../notifications/custom-emojis';
 import { escapeHtml } from '../notifications/telegram-html.util';
 
 export interface SupportTicketView {
@@ -227,7 +228,7 @@ export class SupportService {
     const link = `${adminUrl}/support?ticketId=${encodeURIComponent(ticket.id)}`;
     await this.notifications.enqueueCustomerMessage({
       chatId: options.staffSupportGroupChatId,
-      html: `🛟 <b>${escapeHtml(ticket.ticketCode)}</b> · ${escapeHtml(ticket.topic)}\nCustomer: <code>${escapeHtml(ticket.customerTelegramId ?? ticket.userId)}</code>\n${safeSnippet ? escapeHtml(safeSnippet) : '(attachment)'}\n<a href="${escapeHtml(link)}">Open ticket</a>`,
+      html: `${tgEmoji('🛟')} <b>${escapeHtml(ticket.ticketCode)}</b> · ${escapeHtml(ticket.topic)}\nCustomer: <code>${escapeHtml(ticket.customerTelegramId ?? ticket.userId)}</code>\n${safeSnippet ? escapeHtml(safeSnippet) : '(attachment)'}\n<a href="${escapeHtml(link)}">Open ticket</a>`,
       jobId: `support_alert_${ticket.id}_${Date.now()}`,
     });
   }

@@ -1,3 +1,4 @@
+import { tgEmoji } from '../../../notifications/custom-emojis';
 import { randomBytes } from 'node:crypto';
 import {
   compareUsdt,
@@ -232,12 +233,12 @@ async function enterConfirmationStep(
           return;
         }
         if (nickname.status === 'FOUND') {
-          confirmHtml += `\n\n👤 <b>Nickname:</b> ${escapeHtml(nickname.nickname)}`;
+          confirmHtml += `\n\n${tgEmoji('👤')} <b>Nickname:</b> ${escapeHtml(nickname.nickname)}`;
         } else {
-          confirmHtml += `\n\n⚠️ Nickname check unavailable right now — please double-check ID ${escapeHtml(draft.customerInputs[checkedField.key])} before confirming.`;
+          confirmHtml += `\n\n${tgEmoji('⚠️')} Nickname check unavailable right now — please double-check ID ${escapeHtml(draft.customerInputs[checkedField.key])} before confirming.`;
         }
       } catch {
-        confirmHtml += `\n\n⚠️ Nickname check unavailable right now — please double-check your player ID before confirming.`;
+        confirmHtml += `\n\n${tgEmoji('⚠️')} Nickname check unavailable right now — please double-check your player ID before confirming.`;
       }
     }
   }
@@ -283,7 +284,7 @@ export async function handleQuantitySelection(
   if (isSingleQtyOnly && (pkg.minQuantity > 1 || pkg.maxQuantity < 1)) {
     await renderScreen(
       ctx,
-      '⚠️ This one-unit fulfillment product must allow quantity 1.',
+      `${tgEmoji('⚠️')} This one-unit fulfillment product must allow quantity 1.`,
       homeOnlyKeyboard(),
     );
     return;
@@ -292,7 +293,7 @@ export async function handleQuantitySelection(
   if (isAutoStock && availableCount < pkg.minQuantity) {
     resetSession(ctx);
     const kb = new InlineKeyboard().text('Back', `prod:${product.id}`).text('Home', 'nav:home');
-    await renderScreen(ctx, '❌ <b>Out of Stock</b>\n\nPlease check back soon.', kb);
+    await renderScreen(ctx, `${tgEmoji('❌')} <b>Out of Stock</b>\n\nPlease check back soon.`, kb);
     return;
   }
 
@@ -445,7 +446,7 @@ export async function handleBuyConfirm(
   if (ctx.session.step !== 'CONFIRMING_ORDER' || !draft) {
     await renderScreen(
       ctx,
-      '⚠️ <b>No active checkout found.</b>\n\nPlease select a product from the store.',
+      `${tgEmoji('⚠️')} <b>No active checkout found.</b>\n\nPlease select a product from the store.`,
       new InlineKeyboard().text('Discover Products', 'cat:root').text('Home', 'nav:home'),
     );
     return;
@@ -480,7 +481,7 @@ export async function handleBuyConfirm(
     if (result.duplicateReplay) {
       await renderScreen(
         ctx,
-        `✅ <b>Order ${escapeHtml(result.order.orderCode)} already completed.</b>`,
+        `${tgEmoji('✅')} <b>Order ${escapeHtml(result.order.orderCode)} already completed.</b>`,
         new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
       );
       resetSession(ctx, { clearActiveMessage: true });
@@ -582,14 +583,14 @@ export async function handleBuyConfirm(
     if (err instanceof ConflictException) {
       await renderScreen(
         ctx,
-        '❌ <b>Stock changed during checkout.</b>\n\nPlease check availability and try again.',
+        `${tgEmoji('❌')} <b>Stock changed during checkout.</b>\n\nPlease check availability and try again.`,
         new InlineKeyboard().text('Discover Products', 'cat:root').text('Home', 'nav:home'),
       );
       return;
     }
 
     if (err instanceof BadRequestException || err instanceof NotFoundException) {
-      await renderScreen(ctx, `⚠️ ${escapeHtml(err.message)}`, homeOnlyKeyboard());
+      await renderScreen(ctx, `${tgEmoji('⚠️')} ${escapeHtml(err.message)}`, homeOnlyKeyboard());
       return;
     }
 
@@ -620,7 +621,7 @@ export function registerCheckoutCallbacks(
     }
     const draft = ctx.session.pendingOrder;
     if (ctx.session.step !== 'COLLECTING_INPUT' || !draft) {
-      await renderScreen(ctx, '⚠️ Input session expired.', homeOnlyKeyboard());
+      await renderScreen(ctx, `${tgEmoji('⚠️')} Input session expired.`, homeOnlyKeyboard());
       return;
     }
     const allProducts = await deps.productsService.findAll();
@@ -629,7 +630,7 @@ export function registerCheckoutCallbacks(
     const optionIdx = Number.parseInt(ctx.match[1]!, 10);
     const chosen = field?.options?.[optionIdx];
     if (!chosen) {
-      await renderScreen(ctx, '⚠️ Option is no longer valid.', homeOnlyKeyboard());
+      await renderScreen(ctx, `${tgEmoji('⚠️')} Option is no longer valid.`, homeOnlyKeyboard());
       return;
     }
     await advanceInputStep(ctx, deps, user, chosen);
@@ -662,7 +663,7 @@ export function registerCheckoutCallbacks(
     }
     await renderScreen(
       ctx,
-      '❌ <b>Checkout cancelled.</b>',
+      `${tgEmoji('❌')} <b>Checkout cancelled.</b>`,
       new InlineKeyboard().text('Discover Products', 'cat:root').text('Home', 'nav:home'),
     );
   });

@@ -1,3 +1,4 @@
+import { CATALOG_EMOJI_IDS } from '../../../notifications/custom-emojis';
 import { FulfillmentMode, ProductType } from '@dsdukan/shared';
 import { MLBB_SCHEMA, SeedProductDef } from '../seed-types';
 
@@ -7,6 +8,7 @@ export const MOBILE_LEGENDS_PRODUCTS: SeedProductDef[] = [
     slug: 'mobile-legends-myanmar',
     name: 'Mobile Legends (Myanmar)',
     fallbackEmoji: '🇲🇲',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.mm,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: MLBB_SCHEMA,
@@ -28,6 +30,7 @@ export const MOBILE_LEGENDS_PRODUCTS: SeedProductDef[] = [
     slug: 'mobile-legends-global',
     name: 'Mobile Legends (Global/USA)',
     fallbackEmoji: '🌐',
+    customEmojiId: CATALOG_EMOJI_IDS.globe,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: MLBB_SCHEMA,
@@ -67,6 +70,7 @@ export const MOBILE_LEGENDS_PRODUCTS: SeedProductDef[] = [
     slug: 'mobile-legends-singapore',
     name: 'Mobile Legends (Malaysia/Singapore)',
     fallbackEmoji: '🇸🇬',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.sg,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: MLBB_SCHEMA,
@@ -91,6 +95,7 @@ export const MOBILE_LEGENDS_PRODUCTS: SeedProductDef[] = [
     slug: 'mobile-legends-russia',
     name: 'Mobile Legends (Russia)',
     fallbackEmoji: '🇷🇺',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.ru,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: MLBB_SCHEMA,
@@ -113,6 +118,7 @@ export const MOBILE_LEGENDS_PRODUCTS: SeedProductDef[] = [
     slug: 'mobile-legends-philippines',
     name: 'Mobile Legends (Philippines)',
     fallbackEmoji: '🇵🇭',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.ph,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: MLBB_SCHEMA,
@@ -136,6 +142,7 @@ export const MOBILE_LEGENDS_PRODUCTS: SeedProductDef[] = [
     slug: 'mobile-legends-indonesia',
     name: 'Mobile Legends (Indonesia)',
     fallbackEmoji: '🇮🇩',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.id,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: MLBB_SCHEMA,

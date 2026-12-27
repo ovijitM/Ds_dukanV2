@@ -1,3 +1,4 @@
+import { stripTgEmojiTags } from '../src/modules/notifications/telegram-html.util';
 import {
   ProductType,
   XBOX_DEFAULT_SECOND_MAIL_LINK,
@@ -96,7 +97,7 @@ describe('Structured Loaded Accounts Stock & Delivery', () => {
       totalAmount: '94.0000',
       deliveredItems: [itunesRaw],
     });
-    expect(itunesHtml).toContain('Your Order Delivery ✅');
+    expect(stripTgEmojiTags(itunesHtml)).toContain('Your Order Delivery ✅');
     expect(itunesHtml).toContain('100$ Loaded Account');
     expect(itunesHtml).toContain("12 Hour's Warranty");
     expect(itunesHtml).toContain('iCloud Mail :');

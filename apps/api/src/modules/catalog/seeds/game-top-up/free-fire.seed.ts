@@ -1,3 +1,4 @@
+import { CATALOG_EMOJI_IDS } from '../../../notifications/custom-emojis';
 import { FulfillmentMode, ProductType } from '@dsdukan/shared';
 import { FF_UID_SCHEMA, SeedProductDef } from '../seed-types';
 
@@ -7,6 +8,8 @@ export const FREE_FIRE_PRODUCTS: SeedProductDef[] = [
     slug: 'free-fire-bd',
     name: 'Free Fire BD (Auto)',
     fallbackEmoji: '🇧🇩',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.bd,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.freeFireDiamond,
     productType: ProductType.API_TOPUP,
     fulfillmentMode: FulfillmentMode.AUTO_API,
     apiProviderConfig: {
@@ -35,6 +38,7 @@ export const FREE_FIRE_PRODUCTS: SeedProductDef[] = [
     slug: 'free-fire-europe',
     name: 'Free Fire Europe',
     fallbackEmoji: '🇪🇺',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.eu,
     description: '🔜 Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -47,6 +51,7 @@ export const FREE_FIRE_PRODUCTS: SeedProductDef[] = [
     slug: 'free-fire-brazil',
     name: 'Free Fire Brazil',
     fallbackEmoji: '🇧🇷',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.br,
     description: '🔜 Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -59,6 +64,8 @@ export const FREE_FIRE_PRODUCTS: SeedProductDef[] = [
     slug: 'free-fire-indonesia',
     name: 'Free Fire Indonesia',
     fallbackEmoji: '🇮🇩',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.id,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.freeFireDiamond,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: FF_UID_SCHEMA,
@@ -81,6 +88,7 @@ export const FREE_FIRE_PRODUCTS: SeedProductDef[] = [
     slug: 'free-fire-sg',
     name: 'Free Fire SG',
     fallbackEmoji: '🇸🇬',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.sg,
     description: '🔜 Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,

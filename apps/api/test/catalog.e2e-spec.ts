@@ -1,3 +1,4 @@
+import { SEED_PRODUCTS } from '../src/modules/catalog/seeds';
 import { FulfillmentMode, InputFieldType, ProductType, StaffRole } from '@dsdukan/shared';
 import { getModelToken } from '@nestjs/mongoose';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -369,7 +370,8 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     ]) {
       const prod = prodBySlug.get(expectedSlug);
       expect(prod, `seeded ${expectedSlug}`).toBeDefined();
-      expect(prod?.customEmojiId).toBeNull();
+      const seedDef = SEED_PRODUCTS.find((p) => p.slug === expectedSlug);
+      expect(prod?.customEmojiId).toBe(seedDef?.customEmojiId ?? null);
     }
 
     // Verifies 4-step Game Top-Up hierarchy: Discover (game-top-up) -> 12 Games -> Variants -> Packages

@@ -1,3 +1,4 @@
+import { tgEmoji } from '../../../notifications/custom-emojis';
 import { FulfillmentMode } from '@dsdukan/shared';
 import { Bot, InlineKeyboard } from 'grammy';
 import { CategoryView } from '../../../catalog/categories.service';
@@ -191,7 +192,7 @@ export async function showSearchPrompt(
   setSessionState(ctx, { step: 'SEARCHING_CATALOG' });
   await renderScreen(
     ctx,
-    '🔍 <b>Search Games &amp; Products</b>\n\nType a game, gift card, or product name (for example: <code>PUBG</code>, <code>Free Fire</code>, <code>Apple</code>, <code>Steam</code>):',
+    `${tgEmoji('🔍')} <b>Search Games &amp; Products</b>\n\nType a game, gift card, or product name (for example: <code>PUBG</code>, <code>Free Fire</code>, <code>Apple</code>, <code>Steam</code>):`,
     new InlineKeyboard().text('All Categories', 'cat:root').text('Home', 'nav:home'),
     options,
   );
@@ -207,7 +208,7 @@ export async function handleCatalogSearchQuery(
   if (query.length < 2) {
     await renderScreen(
       ctx,
-      '⚠️ Please enter at least 2 characters to search.',
+      `${tgEmoji('⚠️')} Please enter at least 2 characters to search.`,
       new InlineKeyboard().text('All Categories', 'cat:root').text('Home', 'nav:home'),
       { forceNewMessage: true },
     );
@@ -246,7 +247,7 @@ export async function handleCatalogSearchQuery(
   if (matches.length === 0) {
     await renderScreen(
       ctx,
-      `🔍 No active products matched <code>${escapeHtml(query)}</code>.`,
+      `${tgEmoji('🔍')} No active products matched <code>${escapeHtml(query)}</code>.`,
       new InlineKeyboard()
         .text('Search Again', 'cat:search')
         .text('Discover Products', 'cat:root')
@@ -258,7 +259,7 @@ export async function handleCatalogSearchQuery(
   }
 
   const lines = [
-    `🔍 <b>Search Results for "${escapeHtml(query)}"</b> (${matches.length} found)`,
+    `${tgEmoji('🔍')} <b>Search Results for "${escapeHtml(query)}"</b> (${matches.length} found)`,
     '',
     ...matches.map((p) => {
       const count = pkgCountByProduct.get(p.id) ?? 0;
@@ -302,7 +303,7 @@ export async function showNicknameCheckMenu(
   if (products.length === 0 || !deps.fulfillmentService) {
     await renderScreen(
       ctx,
-      '🔎 <b>Player Name Check</b>\n\nNo games currently have live nickname lookup enabled.',
+      `${tgEmoji('🔎')} <b>Player Name Check</b>\n\nNo games currently have live nickname lookup enabled.`,
       new InlineKeyboard().text('Discover Products', 'cat:root').text('Home', 'nav:home'),
       options,
     );
@@ -324,7 +325,7 @@ export async function showNicknameCheckMenu(
 
   await renderScreen(
     ctx,
-    '🔎 <b>Player Name Check</b>\n\nSelect a game to verify a Player ID before ordering:',
+    `${tgEmoji('🔎')} <b>Player Name Check</b>\n\nSelect a game to verify a Player ID before ordering:`,
     kb,
     options,
   );
@@ -338,7 +339,7 @@ export async function handleNicknameCheckInput(
   const productId = ctx.session.pendingNicknameCheckProductId;
   resetSession(ctx);
   if (!productId || !deps.fulfillmentService) {
-    await renderScreen(ctx, '⚠️ Nickname check session expired.', homeOnlyKeyboard(), {
+    await renderScreen(ctx, `${tgEmoji('⚠️')} Nickname check session expired.`, homeOnlyKeyboard(), {
       forceNewMessage: true,
     });
     return;
@@ -365,11 +366,11 @@ export async function handleNicknameCheckInput(
     await renderScreen(
       ctx,
       [
-        '✅ <b>Player Verified</b>',
+        `${tgEmoji('✅')} <b>Player Verified</b>`,
         '',
-        `🎮 <b>Game:</b> ${escapeHtml(product.name)}`,
-        `🆔 <b>Player ID:</b> <code>${escapeHtml(playerId)}</code>`,
-        `👤 <b>Nickname:</b> <b>${escapeHtml(res.nickname)}</b>`,
+        `${tgEmoji('🎮')} <b>Game:</b> ${escapeHtml(product.name)}`,
+        `${tgEmoji('🆔')} <b>Player ID:</b> <code>${escapeHtml(playerId)}</code>`,
+        `${tgEmoji('👤')} <b>Nickname:</b> <b>${escapeHtml(res.nickname)}</b>`,
       ].join('\n'),
       kb,
       { forceNewMessage: true },
@@ -380,7 +381,7 @@ export async function handleNicknameCheckInput(
   if (res.status === 'NOT_FOUND') {
     await renderScreen(
       ctx,
-      `❌ <b>Player Not Found</b>\n\nNo account found for ID <code>${escapeHtml(playerId)}</code> on ${escapeHtml(product.name)}.`,
+      `${tgEmoji('❌')} <b>Player Not Found</b>\n\nNo account found for ID <code>${escapeHtml(playerId)}</code> on ${escapeHtml(product.name)}.`,
       new InlineKeyboard().text('Try Again', `nick:prod:${product.id}`).text('Home', 'nav:home'),
       { forceNewMessage: true },
     );
@@ -389,7 +390,7 @@ export async function handleNicknameCheckInput(
 
   await renderScreen(
     ctx,
-    `⚠️ Nickname check is temporarily unavailable for <b>${escapeHtml(product.name)}</b>. Please double-check ID <code>${escapeHtml(playerId)}</code> before ordering.`,
+    `${tgEmoji('⚠️')} Nickname check is temporarily unavailable for <b>${escapeHtml(product.name)}</b>. Please double-check ID <code>${escapeHtml(playerId)}</code> before ordering.`,
     kb,
     { forceNewMessage: true },
   );
@@ -422,6 +423,7 @@ export async function showProductDetail(
   const activePackages = productPackages.filter((pkg) => pkg.isActive);
   const header = CUSTOMER_COPY.productDetail({
     emoji: renderCustomEmojiOnly(product.customEmojiId, product.fallbackEmoji),
+    brandEmojiId: category?.customEmojiId || product.customEmojiId,
     name: product.name,
     categoryName: category?.name ?? null,
     categorySlug: category?.slug ?? null,
@@ -520,7 +522,7 @@ export async function showPackageDetail(
 
   if (isAutoStock && pkg.stockCountCached < pkg.minQuantity) {
     keyboard.text('Back', `prod:${product.id}`).text('Home', 'nav:home');
-    await renderScreen(ctx, `${detailHtml}\n\n❌ <b>Out of Stock</b>`, keyboard);
+    await renderScreen(ctx, `${detailHtml}\n\n${tgEmoji('❌')} <b>Out of Stock</b>`, keyboard);
     return;
   }
 
@@ -583,7 +585,7 @@ export function registerCatalogCallbacks(
     });
     await renderScreen(
       ctx,
-      `🔎 <b>${escapeHtml(product.name)} — Player Name Check</b>\n\nSend the Player ID you want to verify:`,
+      `${tgEmoji('🔎')} <b>${escapeHtml(product.name)} — Player Name Check</b>\n\nSend the Player ID you want to verify:`,
       new InlineKeyboard().text('Back', 'nick:home').text('Home', 'nav:home'),
     );
   });

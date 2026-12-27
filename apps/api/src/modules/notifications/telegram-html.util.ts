@@ -274,7 +274,8 @@ export function stripReplyMarkupCustomEmojis(extra?: TelegramSendExtra): {
   return { extra, changed: false };
 }
 
-async function executeWithEmojiFallback(
+/** Runs any Telegram send/edit and retries once with custom emojis replaced by their Unicode fallback. */
+export async function executeWithEmojiFallback(
   html: string,
   extra: TelegramSendExtra | undefined,
   invoke: (text: string, resolvedExtra: TelegramSendExtra | undefined) => Promise<unknown>,

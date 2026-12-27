@@ -1,3 +1,4 @@
+import { CATALOG_EMOJI_IDS } from '../../../notifications/custom-emojis';
 import { FulfillmentMode, ProductType } from '@dsdukan/shared';
 import { MAGIC_CHESS_SCHEMA, SeedProductDef } from '../seed-types';
 
@@ -7,6 +8,7 @@ export const MAGIC_CHESS_PRODUCTS: SeedProductDef[] = [
     slug: 'magic-chess-go-go-uid',
     name: 'Magic Chess: Go Go',
     fallbackEmoji: '♟️',
+    customEmojiId: CATALOG_EMOJI_IDS.chessKnight,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -19,6 +21,7 @@ export const MAGIC_CHESS_PRODUCTS: SeedProductDef[] = [
     slug: 'magic-chess-go-go-malaysia',
     name: 'Magic Chess: Go Go (Malaysia)',
     fallbackEmoji: '🇲🇾',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.my,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -31,6 +34,7 @@ export const MAGIC_CHESS_PRODUCTS: SeedProductDef[] = [
     slug: 'magic-chess-go-go-russia',
     name: 'Magic Chess: Go Go (Russia)',
     fallbackEmoji: '🇷🇺',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.ru,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -43,6 +47,7 @@ export const MAGIC_CHESS_PRODUCTS: SeedProductDef[] = [
     slug: 'magic-chess-go-go-indonesia',
     name: 'Magic Chess: Go Go (Indonesia)',
     fallbackEmoji: '🇮🇩',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.id,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -55,6 +60,7 @@ export const MAGIC_CHESS_PRODUCTS: SeedProductDef[] = [
     slug: 'magic-chess-go-go-philippines',
     name: 'Magic Chess: Go Go (Philippines)',
     fallbackEmoji: '🇵🇭',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.ph,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -67,6 +73,7 @@ export const MAGIC_CHESS_PRODUCTS: SeedProductDef[] = [
     slug: 'magic-chess-go-go-myanmar',
     name: 'Magic Chess: Go Go (Myanmar)',
     fallbackEmoji: '🇲🇲',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.mm,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -79,6 +86,7 @@ export const MAGIC_CHESS_PRODUCTS: SeedProductDef[] = [
     slug: 'magic-chess-go-go-cambodia',
     name: 'Magic Chess: Go Go (Cambodia)',
     fallbackEmoji: '🇰🇭',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.kh,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -91,6 +99,7 @@ export const MAGIC_CHESS_PRODUCTS: SeedProductDef[] = [
     slug: 'magic-chess-go-go-singapore',
     name: 'Magic Chess: Go Go (Singapore)',
     fallbackEmoji: '🇸🇬',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.sg,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,

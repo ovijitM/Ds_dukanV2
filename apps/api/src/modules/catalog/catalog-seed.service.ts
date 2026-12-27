@@ -51,7 +51,7 @@ export class CatalogSeedService {
               parentId,
               name: cat.name,
               slug: cat.slug,
-              customEmojiId: null,
+              customEmojiId: cat.customEmojiId ?? null,
               fallbackEmoji: cat.fallbackEmoji,
               sortOrder: cat.sortOrder,
               isActive: true,
@@ -62,8 +62,9 @@ export class CatalogSeedService {
         .exec();
 
       const patch: Record<string, unknown> = {};
-      if (doc.customEmojiId) {
-        patch.customEmojiId = null;
+      // Fill missing custom emojis only, so IDs set in the admin panel survive a re-seed
+      if (!doc.customEmojiId && cat.customEmojiId) {
+        patch.customEmojiId = cat.customEmojiId;
       }
       if (parentId && !doc.parentId) {
         patch.parentId = parentId;
@@ -93,7 +94,7 @@ export class CatalogSeedService {
               categoryId,
               name: prod.name,
               slug: prod.slug,
-              customEmojiId: null,
+              customEmojiId: prod.customEmojiId ?? null,
               fallbackEmoji: prod.fallbackEmoji,
               description: prod.description ?? '',
               productType: prod.productType,
@@ -111,8 +112,8 @@ export class CatalogSeedService {
         .exec();
 
       const prodPatch: Record<string, unknown> = {};
-      if (prodDoc.customEmojiId) {
-        prodPatch.customEmojiId = null;
+      if (!prodDoc.customEmojiId && prod.customEmojiId) {
+        prodPatch.customEmojiId = prod.customEmojiId;
       }
       // Migrate existing seeded products off retired categories or old flat root categories into their 4-step sub-category
       const currentCategoryIdStr = prodDoc.categoryId?.toString();
@@ -182,6 +183,8 @@ export class CatalogSeedService {
 
       for (let j = 0; j < prod.packages.length; j += 1) {
         const pkg = prod.packages[j];
+        const packageCustomEmojiId =
+          pkg.customEmojiId ?? prod.packageCustomEmojiId ?? prod.customEmojiId;
         const pkgDoc = await this.packageModel
           .findOneAndUpdate(
             { productId: prodDoc._id, name: pkg.name },
@@ -189,7 +192,7 @@ export class CatalogSeedService {
               $setOnInsert: {
                 productId: prodDoc._id,
                 name: pkg.name,
-                customEmojiId: null,
+                customEmojiId: packageCustomEmojiId ?? null,
                 fallbackEmoji: prod.fallbackEmoji,
                 price: toDecimal128(pkg.price),
                 costPrice: toDecimal128(pkg.costPrice),
@@ -210,8 +213,8 @@ export class CatalogSeedService {
           .exec();
 
         const pkgPatch: Record<string, unknown> = {};
-        if (pkgDoc.customEmojiId) {
-          pkgPatch.customEmojiId = null;
+        if (!pkgDoc.customEmojiId && packageCustomEmojiId) {
+          pkgPatch.customEmojiId = packageCustomEmojiId;
         }
         if (prod.syncPackages) {
           pkgPatch.price = toDecimal128(pkg.price);

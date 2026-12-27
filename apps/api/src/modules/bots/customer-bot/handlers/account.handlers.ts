@@ -1,3 +1,4 @@
+import { tgEmoji } from '../../../notifications/custom-emojis';
 import {
   compareUsdt,
   getReferralTier,
@@ -23,6 +24,7 @@ import {
   renderScreen,
   resetSession,
   safeAnswerCallback,
+  sendWithButtonIcons,
   setSessionState,
 } from './ui.helpers';
 
@@ -239,13 +241,13 @@ export async function showReferralHomeScreen(
   );
 
   const lines = [
-    '🤝 <b>DS DUKAN – Referral Rewards Program</b>',
+    `${tgEmoji('🤝')} <b>DS DUKAN – Referral Rewards Program</b>`,
     '',
     'Invite Friends. Earn Rewards. Grow Together!',
     '',
     'Earn exclusive rewards by inviting friends to DS DUKAN. The more successful users you refer, the higher your rewards!',
     '',
-    '🎁 <b>Your Referral Information</b>',
+    `${tgEmoji('🎁')} <b>Your Referral Information</b>`,
     '',
     `<b>Referral Code:</b> <code>${escapeHtml(detail.referralCode)}</code>`,
   ];
@@ -264,13 +266,13 @@ export async function showReferralHomeScreen(
     `<b>Pending Rewards (Weekly):</b> <code>${escapeHtml(detail.referralStats.pendingEarned)} USDT</code>`,
     `<b>Total Rewards Paid:</b> <code>${escapeHtml(detail.referralStats.totalEarned)} USDT</code>`,
     '',
-    '🏆 <b>Referral Tier System</b>',
+    `${tgEmoji('🏆')} <b>Referral Tier System</b>`,
     '',
     'Unlock higher rewards as your successful referral count increases!',
     '',
     ...tierLines,
     '',
-    '💰 <b>How It Works</b>',
+    `${tgEmoji('💰')} <b>How It Works</b>`,
     '',
     '• Share your unique referral link with friends.',
     '• Friends must register using your referral link.',
@@ -278,7 +280,7 @@ export async function showReferralHomeScreen(
     '• Rewards stay <b>Pending</b> and are automatically distributed to your wallet every week (Mondays 00:00 UTC).',
     '• Reach higher successful referral milestones to unlock better rewards.',
     '',
-    '🚀 <b>Start Inviting Today &amp; Turn Your Network Into Rewards!</b>',
+    `${tgEmoji('🚀')} <b>Start Inviting Today &amp; Turn Your Network Into Rewards!</b>`,
     '',
     'Thank you for being a part of DS DUKAN.',
   );
@@ -316,10 +318,10 @@ async function showMyReferralsScreen(
         );
 
   const lines = [
-    `👥 <b>My Referrals</b> (Page ${safePage}/${totalPages} · Total: ${pageData.total})`,
+    `${tgEmoji('👥')} <b>My Referrals</b> (Page ${safePage}/${totalPages} · Total: ${pageData.total})`,
     '━━━━━━━━━━━━━━',
-    `⏳ <b>Pending (Weekly Payout):</b> <code>${escapeHtml(pageData.totalCommissionPending)} USDT</code>`,
-    `💰 <b>Total Paid Commission:</b> <code>${escapeHtml(pageData.totalCommissionEarned)} USDT</code>`,
+    `${tgEmoji('⏳')} <b>Pending (Weekly Payout):</b> <code>${escapeHtml(pageData.totalCommissionPending)} USDT</code>`,
+    `${tgEmoji('💰')} <b>Total Paid Commission:</b> <code>${escapeHtml(pageData.totalCommissionEarned)} USDT</code>`,
     '',
   ];
 
@@ -334,10 +336,10 @@ async function showMyReferralsScreen(
       const displayName = ref.username
         ? `@${ref.username.replace(/^@/, '')}`
         : ref.firstName?.trim() || `User ${ref.telegramId}`;
-      const statusBadge = ref.isQualified ? '✅ Active' : '⏳ Pending';
+      const statusBadge = ref.isQualified ? `${tgEmoji('✅')} Active` : `${tgEmoji('⏳')} Pending`;
       const hasPending = Number(ref.commissionPending) > 0;
       const commissionLine = hasPending
-        ? `   Orders: <b>${ref.completedOrders}</b> · ⏳ Pending: <code>${escapeHtml(ref.commissionPending)} USDT</code> · Paid: <code>${escapeHtml(ref.commissionEarned)} USDT</code>`
+        ? `   Orders: <b>${ref.completedOrders}</b> · ${tgEmoji('⏳')} Pending: <code>${escapeHtml(ref.commissionPending)} USDT</code> · Paid: <code>${escapeHtml(ref.commissionEarned)} USDT</code>`
         : `   Orders: <b>${ref.completedOrders}</b> · Paid: <code>${escapeHtml(ref.commissionEarned)} USDT</code>`;
       lines.push(
         `<b>${startIndex + i + 1}. ${escapeHtml(displayName)}</b> — ${statusBadge}`,
@@ -391,7 +393,7 @@ export function registerAccountCallbacks(
     if (!order) {
       await renderScreen(
         ctx,
-        '⚠️ Order not found.',
+        `${tgEmoji('⚠️')} Order not found.`,
         new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
       );
       return;
@@ -426,11 +428,15 @@ export function registerAccountCallbacks(
         await ctx.api.deleteMessage(chatId, oldMsgId).catch(() => undefined);
       }
 
-      const sent = await ctx.replyWithPhoto(new InputFile(buffer, `invoice-${orderCode}.png`), {
-        caption: `<b>ORDER DETAILS</b>\n<code>${escapeHtml(orderCode)}</code>`,
-        parse_mode: 'HTML',
-        reply_markup: new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
-      });
+      const sent = await sendWithButtonIcons(
+        new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
+        (reply_markup) =>
+          ctx.replyWithPhoto(new InputFile(buffer, `invoice-${orderCode}.png`), {
+            caption: `<b>ORDER DETAILS</b>\n<code>${escapeHtml(orderCode)}</code>`,
+            parse_mode: 'HTML',
+            reply_markup,
+          }),
+      );
       if (typeof sent?.message_id === 'number') {
         await deps.ordersService.setCustomerMessageId(orderId, sent.message_id);
       }
@@ -482,15 +488,17 @@ export function registerAccountCallbacks(
       const res = await deps.manualFulfillmentService.handleCustomerQrScanDone(user.id, ctx.match[1]!);
       const caption = `<b>Scan confirmed — Order ${escapeHtml(res.orderLabel)}</b>\n\nWe notified our team that you scanned the QR code. Your top-up is now being completed.`;
       const kb = new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home');
-      await ctx
-        .editMessageCaption({ caption, parse_mode: 'HTML', reply_markup: kb })
-        .catch(async () => {
+      await sendWithButtonIcons(kb, (reply_markup) =>
+        ctx.editMessageCaption({ caption, parse_mode: 'HTML', reply_markup }),
+      ).catch(async () => {
           const oldMsgId = ctx.callbackQuery?.message?.message_id;
           const chatId = ctx.chat?.id ?? ctx.from?.id;
           if (typeof oldMsgId === 'number' && chatId !== undefined) {
             await ctx.api.deleteMessage(chatId, oldMsgId).catch(() => undefined);
           }
-          const sent = await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: kb });
+          const sent = await sendWithButtonIcons(kb, (reply_markup) =>
+            ctx.reply(caption, { parse_mode: 'HTML', reply_markup }),
+          );
           if (typeof sent?.message_id === 'number') {
             await deps.ordersService.setCustomerMessageId(ctx.match[1]!, sent.message_id);
           }
@@ -512,15 +520,17 @@ export function registerAccountCallbacks(
       const res = await deps.manualFulfillmentService.handleCustomerQrExpired(user.id, ctx.match[1]!);
       const caption = `<b>New QR Requested — Order ${escapeHtml(res.orderLabel)}</b>\n\nOur team has been notified that the QR code expired. Please wait a moment for a fresh QR image.`;
       const kb = new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home');
-      await ctx
-        .editMessageCaption({ caption, parse_mode: 'HTML', reply_markup: kb })
-        .catch(async () => {
+      await sendWithButtonIcons(kb, (reply_markup) =>
+        ctx.editMessageCaption({ caption, parse_mode: 'HTML', reply_markup }),
+      ).catch(async () => {
           const oldMsgId = ctx.callbackQuery?.message?.message_id;
           const chatId = ctx.chat?.id ?? ctx.from?.id;
           if (typeof oldMsgId === 'number' && chatId !== undefined) {
             await ctx.api.deleteMessage(chatId, oldMsgId).catch(() => undefined);
           }
-          const sent = await ctx.reply(caption, { parse_mode: 'HTML', reply_markup: kb });
+          const sent = await sendWithButtonIcons(kb, (reply_markup) =>
+            ctx.reply(caption, { parse_mode: 'HTML', reply_markup }),
+          );
           if (typeof sent?.message_id === 'number') {
             await deps.ordersService.setCustomerMessageId(ctx.match[1]!, sent.message_id);
           }

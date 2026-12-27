@@ -1,3 +1,4 @@
+import { tgEmoji } from '../../../notifications/custom-emojis';
 import { TicketAttachmentDto, TicketTopic } from '@dsdukan/shared';
 import { ConflictException } from '@nestjs/common';
 import { Bot, InlineKeyboard } from 'grammy';
@@ -21,7 +22,7 @@ function supportTicketHtml(
   ticket: Awaited<ReturnType<SupportService['getUserTicketById']>>,
 ): string {
   const lines = [
-    `🛟 <b>${escapeHtml(ticket.ticketCode)}</b> · ${escapeHtml(ticket.status)}`,
+    `${tgEmoji('🛟')} <b>${escapeHtml(ticket.ticketCode)}</b> · ${escapeHtml(ticket.status)}`,
     `Topic: ${escapeHtml(ticket.topic)}`,
     '',
   ];
@@ -30,7 +31,7 @@ function supportTicketHtml(
       `<b>${message.senderType === 'CUSTOMER' ? 'You' : 'Support'}:</b> ${escapeHtml(message.text) || '(attachment)'}`,
     );
     for (const attachment of message.attachments) {
-      lines.push(`📎 ${escapeHtml(attachment.fileName)}`);
+      lines.push(`${tgEmoji('📎')} ${escapeHtml(attachment.fileName)}`);
     }
     lines.push('');
   }
@@ -64,7 +65,7 @@ export async function handleSupportInput(
       resetSession(ctx);
       await renderScreen(
         ctx,
-        `✅ Ticket <code>${escapeHtml(ticket.ticketCode)}</code> was created.`,
+        `${tgEmoji('✅')} Ticket <code>${escapeHtml(ticket.ticketCode)}</code> was created.`,
         new InlineKeyboard().text('My Tickets', 'support:tickets:1').text('Home', 'nav:home'),
         { forceNewMessage: true },
       );
@@ -78,7 +79,7 @@ export async function handleSupportInput(
       resetSession(ctx);
       await renderScreen(
         ctx,
-        `✅ Reply added to <code>${escapeHtml(ticket.ticketCode)}</code>.`,
+        `${tgEmoji('✅')} Reply added to <code>${escapeHtml(ticket.ticketCode)}</code>.`,
         new InlineKeyboard().text('My Tickets', 'support:tickets:1').text('Home', 'nav:home'),
         { forceNewMessage: true },
       );
@@ -107,7 +108,7 @@ export function registerSupportCallbacks(
     if (!user || !(await guardNotBlocked(ctx, user))) return;
     await renderScreen(
       ctx,
-      '🛟 <b>Customer Support</b>\n\nCreate a ticket or review your recent conversations.',
+      `${tgEmoji('🛟')} <b>Customer Support</b>\n\nCreate a ticket or review your recent conversations.`,
       supportHomeKeyboard(),
     );
   });
@@ -207,7 +208,7 @@ export function registerSupportCallbacks(
     keyboard.text('New Ticket', 'support:new').row().text('Home', 'support:home');
     await renderScreen(
       ctx,
-      page.items.length ? '🎫 <b>Your support tickets</b>' : 'You have no support tickets yet.',
+      page.items.length ? `${tgEmoji('🎫')} <b>Your support tickets</b>` : 'You have no support tickets yet.',
       keyboard,
     );
   });

@@ -1,3 +1,4 @@
+import { CATALOG_EMOJI_IDS } from '../../../notifications/custom-emojis';
 import { FulfillmentMode, InputFieldType, ProductType } from '@dsdukan/shared';
 import { GENSHIN_SCHEMA, SeedProductDef } from '../seed-types';
 
@@ -8,6 +9,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'delta-force-uid',
     name: 'Delta Force (UID)',
     fallbackEmoji: '🔺',
+    customEmojiId: CATALOG_EMOJI_IDS.deltaForce,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -34,6 +36,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'delta-force-subscription',
     name: 'Delta Force Subscription',
     fallbackEmoji: '👑',
+    customEmojiId: CATALOG_EMOJI_IDS.crown,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -52,6 +55,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'arena-breakout-uid',
     name: 'Arena Breakout (UID)',
     fallbackEmoji: '🎯',
+    customEmojiId: CATALOG_EMOJI_IDS.arenaBreakout,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -72,6 +76,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'arena-breakout-subscription',
     name: 'Arena Breakout Subscription',
     fallbackEmoji: '👑',
+    customEmojiId: CATALOG_EMOJI_IDS.crown,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -94,6 +99,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'arena-breakout-infinite-uid',
     name: 'Arena Breakout Infinite (UID)',
     fallbackEmoji: '♾️',
+    customEmojiId: CATALOG_EMOJI_IDS.arenaBreakoutInfinite,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -114,6 +120,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'arena-breakout-infinite-subscription',
     name: 'Arena Breakout Subscription',
     fallbackEmoji: '👑',
+    customEmojiId: CATALOG_EMOJI_IDS.crown,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -132,6 +139,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'honor-of-kings-uid',
     name: 'Honor of Kings (UID Token)',
     fallbackEmoji: '🏆',
+    customEmojiId: CATALOG_EMOJI_IDS.honorOfKings,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -158,6 +166,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'honor-of-kings-subscription',
     name: 'Honor of Kings Subscription',
     fallbackEmoji: '👑',
+    customEmojiId: CATALOG_EMOJI_IDS.crown,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -174,6 +183,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'honor-of-kings-player',
     name: 'Honor of Kings (Player)',
     fallbackEmoji: '🎮',
+    customEmojiId: CATALOG_EMOJI_IDS.controller,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -190,6 +200,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'telegram-stars-username',
     name: 'Telegram Stars',
     fallbackEmoji: '⭐',
+    customEmojiId: CATALOG_EMOJI_IDS.telegramStar,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -213,6 +224,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'telegram-premium-username',
     name: 'Telegram Subscription',
     fallbackEmoji: '✈️',
+    customEmojiId: CATALOG_EMOJI_IDS.telegramPremium,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -230,6 +242,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'telegram-gifts',
     name: 'Telegram Gifts',
     fallbackEmoji: '🎁',
+    customEmojiId: CATALOG_EMOJI_IDS.telegramGift,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -246,6 +259,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: '8-ball-pool-uid',
     name: '8 Ball Pool Cash (UID)',
     fallbackEmoji: '💵',
+    customEmojiId: CATALOG_EMOJI_IDS.cash,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -264,6 +278,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: '8-ball-pool-coins',
     name: '8 Ball Pool Coins',
     fallbackEmoji: '🪙',
+    customEmojiId: CATALOG_EMOJI_IDS.coins,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -284,6 +299,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'genshin-impact-uid',
     name: 'Genesis Crystals',
     fallbackEmoji: '✨',
+    customEmojiId: CATALOG_EMOJI_IDS.genshinPrimogem,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -296,6 +312,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'genshin-impact-chronal-nexus',
     name: 'Chronal Nexus',
     fallbackEmoji: '🌀',
+    customEmojiId: CATALOG_EMOJI_IDS.portal,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -308,6 +325,7 @@ export const OTHER_GAME_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'genshin-impact-subscription',
     name: 'Genshin Impact Subscription',
     fallbackEmoji: '🌙',
+    customEmojiId: CATALOG_EMOJI_IDS.moon,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -323,6 +341,7 @@ export const WHITEOUT_SURVIVAL_PRODUCTS: SeedProductDef[] = [
     slug: 'whiteout-survival-frost-stars',
     name: 'Whiteout Survival Frost Stars',
     fallbackEmoji: '❄️',
+    customEmojiId: CATALOG_EMOJI_IDS.snow,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [

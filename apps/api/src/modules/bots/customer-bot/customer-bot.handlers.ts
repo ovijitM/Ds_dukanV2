@@ -1,3 +1,4 @@
+import { tgEmoji } from '../../notifications/custom-emojis';
 import { TicketAttachmentDto } from '@dsdukan/shared';
 import { NotFoundException } from '@nestjs/common';
 import { Bot, InlineKeyboard } from 'grammy';
@@ -98,7 +99,7 @@ export function registerCustomerBotHandlers(
     if (!user || !(await guardNotBlocked(ctx, user))) return;
     await renderScreen(
       ctx,
-      '🛟 <b>Customer Support</b>\n\nCreate a ticket or review your recent conversations.',
+      `${tgEmoji('🛟')} <b>Customer Support</b>\n\nCreate a ticket or review your recent conversations.`,
       supportHomeKeyboard(),
     );
   });
@@ -109,7 +110,7 @@ export function registerCustomerBotHandlers(
     if (!user || !(await guardNotBlocked(ctx, user))) {
       return;
     }
-    await renderScreen(ctx, '❌ Current action cancelled.', homeMenuKeyboard());
+    await renderScreen(ctx, `${tgEmoji('❌')} Current action cancelled.`, homeMenuKeyboard());
   });
 
   bot.callbackQuery('nav:home', async (ctx) => {
@@ -193,7 +194,7 @@ export function registerCustomerBotHandlers(
         case 'support':
           await renderScreen(
             ctx,
-            '🛟 <b>Customer Support</b>\n\nCreate a ticket or review your recent conversations.',
+            `${tgEmoji('🛟')} <b>Customer Support</b>\n\nCreate a ticket or review your recent conversations.`,
             supportHomeKeyboard(),
             { forceNewMessage: true },
           );
@@ -221,7 +222,7 @@ export function registerCustomerBotHandlers(
         );
         const renderedMessageId = await renderScreen(
           ctx,
-          `✅ Your reply was sent to the operator for <code>${escapeHtml(reply.orderCode)}</code>.`,
+          `${tgEmoji('✅')} Your reply was sent to the operator for <code>${escapeHtml(reply.orderCode)}</code>.`,
           new InlineKeyboard().text('My Orders', 'orders:1').text('Home', 'nav:home'),
           { forceNewMessage: true },
         );
@@ -262,7 +263,7 @@ export function registerCustomerBotHandlers(
     if (ctx.session.step === 'CONFIRMING_ORDER' && ctx.session.pendingOrder) {
       await renderScreen(
         ctx,
-        'ℹ️ Please tap <b>Confirm Order</b> or <b>Cancel</b> on the confirmation message.',
+        `${tgEmoji('ℹ️')} Please tap <b>Confirm Order</b> or <b>Cancel</b> on the confirmation message.`,
         new InlineKeyboard().text('Confirm Order', 'buy:confirm').text('Cancel', 'buy:cancel'),
         { forceNewMessage: true },
       );
@@ -284,7 +285,7 @@ export function registerCustomerBotHandlers(
 
     await renderScreen(
       ctx,
-      '👋 Use /start or tap a button below to open the storefront.',
+      `${tgEmoji('👋')} Use /start or tap a button below to open the storefront.`,
       homeMenuKeyboard(),
       { forceNewMessage: true },
     );

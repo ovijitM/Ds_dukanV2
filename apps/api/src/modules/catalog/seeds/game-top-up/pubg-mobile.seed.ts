@@ -1,3 +1,4 @@
+import { CATALOG_EMOJI_IDS } from '../../../notifications/custom-emojis';
 import { FulfillmentMode, InputFieldType, ProductType } from '@dsdukan/shared';
 import { PUBG_UID_SCHEMA, SeedProductDef } from '../seed-types';
 
@@ -7,6 +8,7 @@ export const PUBG_MOBILE_PRODUCTS: SeedProductDef[] = [
     slug: 'pubg-auto-top-up',
     name: 'PUBG UC (Auto)',
     fallbackEmoji: '⚡',
+    customEmojiId: CATALOG_EMOJI_IDS.pubgUc,
     productType: ProductType.API_TOPUP,
     fulfillmentMode: FulfillmentMode.AUTO_API,
     apiProviderConfig: {
@@ -37,6 +39,8 @@ export const PUBG_MOBILE_PRODUCTS: SeedProductDef[] = [
     slug: 'pubg-cn-web',
     name: 'PUBG CN Web / Razer',
     fallbackEmoji: '🇨🇳',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.cn,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.pubgUc,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: [
@@ -68,6 +72,8 @@ export const PUBG_MOBILE_PRODUCTS: SeedProductDef[] = [
     slug: 'pubg-card',
     name: 'PUBG Via Card',
     fallbackEmoji: '💳',
+    customEmojiId: CATALOG_EMOJI_IDS.visa,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.pubgUc,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: PUBG_UID_SCHEMA,
@@ -90,6 +96,7 @@ export const PUBG_MOBILE_PRODUCTS: SeedProductDef[] = [
     slug: 'pubg-subscription',
     name: 'PUBG Subscription',
     fallbackEmoji: '👑',
+    customEmojiId: CATALOG_EMOJI_IDS.crown,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: PUBG_UID_SCHEMA,
@@ -112,6 +119,7 @@ export const PUBG_MOBILE_PRODUCTS: SeedProductDef[] = [
     slug: 'pubg-wow-token',
     name: 'PUBG WOW Token',
     fallbackEmoji: '🎁',
+    customEmojiId: CATALOG_EMOJI_IDS.pubgUc,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: PUBG_UID_SCHEMA,

@@ -1,3 +1,4 @@
+import { tgEmoji, type UiEmoji } from './custom-emojis';
 import {
   DepositExceptionCode,
   DepositMethod,
@@ -7,7 +8,7 @@ import {
   getLoadedAccountWarrantyHours,
   parseLoadedAccountPayload,
 } from '@dsdukan/shared';
-import { escapeHtml } from './telegram-html.util';
+import { escapeHtml, renderEmojiTag } from './telegram-html.util';
 
 const DIVIDER = '━━━━━━━━━━━━━━';
 
@@ -139,11 +140,11 @@ export const CUSTOMER_COPY = {
             ? 'FREE FIRE VOUCHERS'
             : `GLOBAL ${params.name.toUpperCase()}`;
       return [
-        `🌍 <b>${escapeHtml(heading)}</b>`,
+        `${tgEmoji('🌍')} <b>${escapeHtml(heading)}</b>`,
         '',
-        '✅ <b>Validity:</b> 1-Year Stockable Redeem Code',
+        `${tgEmoji('✅')} <b>Validity:</b> 1-Year Stockable Redeem Code`,
         '',
-        '📌 <b>Note:</b> All codes are guaranteed to be stockable for 1 year.',
+        `${tgEmoji('📌')} <b>Note:</b> All codes are guaranteed to be stockable for 1 year.`,
         '',
         'Select a variant below:',
       ].join('\n');
@@ -169,6 +170,8 @@ export const CUSTOMER_COPY = {
 
   productDetail(params: {
     emoji: string;
+    /** Brand logo shown in the heading; the Unicode fallback stays unchanged. */
+    brandEmojiId?: string | null;
     name: string;
     categoryName?: string | null;
     categorySlug?: string | null;
@@ -178,6 +181,11 @@ export const CUSTOMER_COPY = {
     productType?: ProductType | string;
     regionLabel?: string | null;
   }): string {
+    const brandEmoji = (fallback: UiEmoji): string =>
+      params.brandEmojiId?.trim()
+        ? renderEmojiTag(params.brandEmojiId, fallback)
+        : tgEmoji(fallback);
+
     if (params.productType === ProductType.GIFT_CARD) {
       const regionMatch = params.name.match(/\(([^)]+)\)/);
       const region = (params.regionLabel?.trim() || regionMatch?.[1]?.trim() || 'Global');
@@ -189,7 +197,7 @@ export const CUSTOMER_COPY = {
           : `${strippedName} Gift Card`;
 
       const lines = [
-        `<b>${escapeHtml(baseTitle.toUpperCase())} 🎁</b>`,
+        `<b>${escapeHtml(baseTitle.toUpperCase())} ${brandEmoji('🎁')}</b>`,
         '',
         `<b>Region :</b> ${escapeHtml(region)}`,
         '',
@@ -217,7 +225,7 @@ export const CUSTOMER_COPY = {
       const rawRegion = params.regionLabel?.trim() || parenRegion || tokenRegion || 'USA';
       const regionUpper = rawRegion.toUpperCase() === 'EURO' ? 'EUR' : rawRegion.toUpperCase();
 
-      const flagByRegion: Record<string, string> = {
+      const flagByRegion: Record<string, UiEmoji> = {
         USA: '🇺🇸',
         AUD: '🇦🇺',
         SAR: '🇸🇦',
@@ -225,7 +233,7 @@ export const CUSTOMER_COPY = {
         EUR: '🇪🇺',
         UAE: '🇦🇪',
       };
-      const flag = flagByRegion[regionUpper] ?? '';
+      const flag = flagByRegion[regionUpper];
 
       let title: string;
       if (haystack.includes('itunes')) {
@@ -240,7 +248,7 @@ export const CUSTOMER_COPY = {
       }
 
       const lines = [
-        `<b>${escapeHtml(title)}</b>`,
+        `<b>${flag ? escapeHtml(title).replace(flag, tgEmoji(flag)) : escapeHtml(title)}</b>`,
         '',
         `<b>REGION :</b> ${escapeHtml(regionUpper)}`,
         '',
@@ -264,11 +272,11 @@ export const CUSTOMER_COPY = {
           ? 'GLOBAL PUBG MOBILE'
           : params.name.toUpperCase();
       const lines = [
-        `🌍 <b>${escapeHtml(heading)}</b>`,
+        `${brandEmoji('🌍')} <b>${escapeHtml(heading)}</b>`,
         '',
-        '✅ <b>Validity:</b> 1-Year Stockable Redeem Code',
+        `${tgEmoji('✅')} <b>Validity:</b> 1-Year Stockable Redeem Code`,
         '',
-        '📌 <b>Note:</b> All codes are guaranteed to be stockable for 1 year.',
+        `${tgEmoji('📌')} <b>Note:</b> All codes are guaranteed to be stockable for 1 year.`,
       ];
       if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
         lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
@@ -279,13 +287,13 @@ export const CUSTOMER_COPY = {
 
     if (params.parentCategorySlug === 'game-top-up' || params.categorySlug === 'game-top-up') {
       const lines = [
-        `🎮 <b>${escapeHtml(params.name.toUpperCase())}</b>`,
+        `${brandEmoji('🎮')} <b>${escapeHtml(params.name.toUpperCase())}</b>`,
         '',
-        '⏱ <b>Delivery Time:</b> 5–20 Minutes',
+        `${tgEmoji('⏱')} <b>Delivery Time:</b> 5–20 Minutes`,
         '',
-        '✅ <b>100% Legit Products with Warranty.</b>',
+        `${tgEmoji('✅')} <b>100% Legit Products with Warranty.</b>`,
         '',
-        '📌 <b>Note:</b> Delivery may occasionally be delayed due to stock availability, server issues, or high order volume. Thank you for your patience and understanding!',
+        `${tgEmoji('📌')} <b>Note:</b> Delivery may occasionally be delayed due to stock availability, server issues, or high order volume. Thank you for your patience and understanding!`,
       ];
       if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
         lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
@@ -302,15 +310,15 @@ export const CUSTOMER_COPY = {
         ? params.name.trim()
         : `${params.name.trim()} Top-Up`;
       const lines = [
-        `🎮 <b>${escapeHtml(baseTitle.toUpperCase())}</b>`,
+        `${brandEmoji('🎮')} <b>${escapeHtml(baseTitle.toUpperCase())}</b>`,
         '',
-        '⏱ <b>Processing Time:</b> 5 Minutes – 2 Hours',
+        `${tgEmoji('⏱')} <b>Processing Time:</b> 5 Minutes – 2 Hours`,
         '',
-        '📱 <b>Method:</b> Google / iOS',
+        `${tgEmoji('📱')} <b>Method:</b> Google / iOS`,
         '',
-        '✅ <b>100% Safe &amp; Guaranteed Service.</b>',
+        `${tgEmoji('✅')} <b>100% Safe &amp; Guaranteed Service.</b>`,
         '',
-        '📌 <b>Note:</b> Provide the correct Supercell ID email and OTP. Generate the OTP yourself and send it to us without logging in.',
+        `${tgEmoji('📌')} <b>Note:</b> Provide the correct Supercell ID email and OTP. Generate the OTP yourself and send it to us without logging in.`,
       ];
       if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
         lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
@@ -321,11 +329,11 @@ export const CUSTOMER_COPY = {
 
     if (params.categorySlug === 'login-pubg-mobile') {
       const lines = [
-        '🎮 <b>PUBG MOBILE – QR LOGIN</b>',
+        `${brandEmoji('🎮')} <b>PUBG MOBILE – QR LOGIN</b>`,
         '',
-        '🔐 <b>Login Method:</b> QR Code',
+        `${tgEmoji('🔐')} <b>Login Method:</b> QR Code`,
         '',
-        '⚠️ <b>Important Notice:</b>',
+        `${tgEmoji('⚠️')} <b>Important Notice:</b>`,
         '',
         '• Scan the QR code within 3 minutes.',
         '• After 3 minutes, the QR code will automatically be reassigned to another customer.',
@@ -342,11 +350,11 @@ export const CUSTOMER_COPY = {
       const isAndroid = /android/i.test(params.name);
       const methodLabel = isAndroid ? 'Android' : 'iOS';
       const lines = [
-        `⚽ <b>eFOOTBALL LOGIN (${escapeHtml(methodLabel)})</b>`,
+        `${tgEmoji('⚽')} <b>eFOOTBALL LOGIN (${escapeHtml(methodLabel)})</b>`,
         '',
-        `📱 <b>Method:</b> ${escapeHtml(methodLabel)}`,
+        `${tgEmoji('📱')} <b>Method:</b> ${escapeHtml(methodLabel)}`,
         '',
-        '📌 <b>Important Notice:</b>',
+        `${tgEmoji('📌')} <b>Important Notice:</b>`,
         '',
         '• Provide the correct KONAMI ID email and password.',
         '• Submit the verification code within 3 minutes to avoid login delays.',
@@ -361,13 +369,13 @@ export const CUSTOMER_COPY = {
     if (params.categorySlug === 'login-yalla-ludo') {
       const methodLabel = /huawei/i.test(params.name) ? 'HUAWEI LOGIN' : 'GOOGLE LOGIN';
       const lines = [
-        `🎮 <b>YALLA LUDO – ${escapeHtml(methodLabel)}</b>`,
+        `${brandEmoji('🎮')} <b>YALLA LUDO – ${escapeHtml(methodLabel)}</b>`,
         '',
-        '⏳ <b>Delivery Time:</b> 5–20 Minutes',
+        `${tgEmoji('⏳')} <b>Delivery Time:</b> 5–20 Minutes`,
         '',
-        '🛡 <b>100% Safe &amp; Guaranteed Service</b>',
+        `${tgEmoji('🛡')} <b>100% Safe &amp; Guaranteed Service</b>`,
         '',
-        '⚠️ Delivery may occasionally be delayed due to stock availability or staff-related issues.',
+        `${tgEmoji('⚠️')} Delivery may occasionally be delayed due to stock availability or staff-related issues.`,
       ];
       if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
         lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
@@ -378,13 +386,13 @@ export const CUSTOMER_COPY = {
 
     if (params.categorySlug === 'login-tiktok-coins') {
       const lines = [
-        '🎵 <b>TIKTOK COINS – LOGIN</b>',
+        `${tgEmoji('🎵')} <b>TIKTOK COINS – LOGIN</b>`,
         '',
-        '⏳ <b>Processing Time:</b> 5–15 Minutes (Maximum).',
+        `${tgEmoji('⏳')} <b>Processing Time:</b> 5–15 Minutes (Maximum).`,
         '',
-        '⚠️ Processing may occasionally take longer due to login-related issues.',
+        `${tgEmoji('⚠️')} Processing may occasionally take longer due to login-related issues.`,
         '',
-        '📌 <b>IMPORTANT NOTE:</b>',
+        `${tgEmoji('📌')} <b>IMPORTANT NOTE:</b>`,
         '',
         '• Make sure to provide the correct login information.',
         '• Double-check your login credentials before submitting your order.',
@@ -398,11 +406,11 @@ export const CUSTOMER_COPY = {
 
     if (params.categorySlug === 'login-call-of-duty') {
       const lines = [
-        '🎖️ <b>Call of Duty Login</b>',
+        `${tgEmoji('🎖️')} <b>Call of Duty Login</b>`,
         '',
-        '⏱ <b>Delivery Time :</b> 5-20 Minute',
+        `${tgEmoji('⏱')} <b>Delivery Time :</b> 5-20 Minute`,
         '',
-        '📌 <b>Note :</b> Some time delivery 5-40 Minutes ( 100% Safe and Guaranteed )',
+        `${tgEmoji('📌')} <b>Note :</b> Some time delivery 5-40 Minutes ( 100% Safe and Guaranteed )`,
       ];
       if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
         lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
@@ -522,11 +530,11 @@ export const CUSTOMER_COPY = {
           ? `${escapeHtml(params.packageName)} (x${params.quantity})`
           : escapeHtml(params.packageName);
       const lines = [
-        '<b>Your Order Delivery ✅</b>',
+        `<b>Your Order Delivery ${tgEmoji('✅')}</b>`,
         '',
         `<b>${headerPkg}</b>`,
         '',
-        `⚠️ <b>${warrantyHours} Hour's Warranty</b>`,
+        `${tgEmoji('⚠️')} <b>${warrantyHours} Hour's Warranty</b>`,
       ];
       for (let i = 0; i < parsedLoaded.length; i += 1) {
         if (parsedLoaded.length > 1) {
@@ -682,7 +690,7 @@ export const CUSTOMER_COPY = {
           : `${params.ratePct}%`
         : 'Tiered';
     const lines = [
-      `⏳ <b>Referral Reward Pending (${rateLabel})</b>`,
+      `${tgEmoji('⏳')} <b>Referral Reward Pending (${rateLabel})</b>`,
       DIVIDER,
       `<b>Order:</b> <code>${escapeHtml(params.orderCode)}</code>`,
       `<b>Commission:</b> <code>+${escapeHtml(params.commissionAmount)} USDT</code>`,
@@ -702,7 +710,7 @@ export const CUSTOMER_COPY = {
     batchCode: string;
   }): string {
     return [
-      '🎉 <b>Weekly Referral Payout Credited</b>',
+      `${tgEmoji('🎉')} <b>Weekly Referral Payout Credited</b>`,
       DIVIDER,
       `<b>Payout Batch:</b> <code>${escapeHtml(params.batchCode)}</code>`,
       `<b>Orders Settled:</b> ${params.orderCount}`,

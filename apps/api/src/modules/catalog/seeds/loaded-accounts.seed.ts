@@ -1,10 +1,11 @@
+import { CATALOG_EMOJI_IDS } from '../../notifications/custom-emojis';
 import { FulfillmentMode, ProductType } from '@dsdukan/shared';
 import { SeedCategoryDef, SeedProductDef } from './seed-types';
 
 export const LOADED_ACCOUNT_SUB_CATEGORIES: SeedCategoryDef[] = [
-  { slug: 'loaded-account-itunes', parentSlug: 'loaded-accounts', name: 'iTunes Loaded Account', fallbackEmoji: '🍎', sortOrder: 1 },
-  { slug: 'loaded-account-xbox', parentSlug: 'loaded-accounts', name: 'Xbox Loaded Account', fallbackEmoji: '🟩', sortOrder: 2 },
-  { slug: 'loaded-account-psn', parentSlug: 'loaded-accounts', name: 'PSN Loaded Account', fallbackEmoji: '🎮', sortOrder: 3 },
+  { slug: 'loaded-account-itunes', parentSlug: 'loaded-accounts', name: 'iTunes Loaded Account', fallbackEmoji: '🍎', customEmojiId: CATALOG_EMOJI_IDS.apple, sortOrder: 1 },
+  { slug: 'loaded-account-xbox', parentSlug: 'loaded-accounts', name: 'Xbox Loaded Account', fallbackEmoji: '🟩', customEmojiId: CATALOG_EMOJI_IDS.xbox, sortOrder: 2 },
+  { slug: 'loaded-account-psn', parentSlug: 'loaded-accounts', name: 'PSN Loaded Account', fallbackEmoji: '🎮', customEmojiId: CATALOG_EMOJI_IDS.playstation, sortOrder: 3 },
 ];
 
 export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
@@ -13,6 +14,7 @@ export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
     slug: 'itunes-loaded-account',
     name: '9+ USA iTunes Account',
     fallbackEmoji: '🇺🇸',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.us,
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
     syncPackages: true,
@@ -36,6 +38,7 @@ export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
     slug: 'itunes-loaded-account-aud',
     name: '9+ AUD iTunes Account',
     fallbackEmoji: '🇦🇺',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.au,
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
     syncPackages: true,
@@ -66,6 +69,7 @@ export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
     slug: 'itunes-loaded-account-sar',
     name: '9+ SAR iTunes Account',
     fallbackEmoji: '🇸🇦',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.sa,
     description: 'Sold Out',
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
@@ -81,6 +85,7 @@ export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
     slug: 'xbox-loaded-account',
     name: 'Xbox USA Account',
     fallbackEmoji: '🟩',
+    customEmojiId: CATALOG_EMOJI_IDS.xbox,
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
     syncPackages: true,
@@ -97,6 +102,7 @@ export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
     slug: 'psn-loaded-account',
     name: 'PSN Account (USA)',
     fallbackEmoji: '🇺🇸',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.us,
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
     syncPackages: true,
@@ -114,6 +120,7 @@ export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
     slug: 'psn-loaded-account-uk',
     name: 'PSN Account (UK)',
     fallbackEmoji: '🇬🇧',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.gb,
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
     syncPackages: true,
@@ -129,6 +136,7 @@ export const LOADED_ACCOUNT_PRODUCTS: SeedProductDef[] = [
     slug: 'psn-loaded-account-euro',
     name: 'PSN Account (Euro)',
     fallbackEmoji: '🇪🇺',
+    customEmojiId: CATALOG_EMOJI_IDS.flags.eu,
     productType: ProductType.LOADED_ACCOUNT,
     fulfillmentMode: FulfillmentMode.AUTO_STOCK,
     syncPackages: true,

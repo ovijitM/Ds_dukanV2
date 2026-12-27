@@ -17,8 +17,10 @@ import {
   parseRedisConnectionOptions,
   TelegramNotificationJobData,
 } from './notifications.types';
+import { withButtonIcons } from './button-icons';
 import {
   editHtmlWithEmojiFallback,
+  executeWithEmojiFallback,
   extractTelegramErrorInfo,
   sendHtmlWithEmojiFallback,
   TelegramHtmlApi,
@@ -133,9 +135,10 @@ export class NotificationsWorker implements OnModuleInit, OnModuleDestroy {
       messageId,
       replaceMessageId,
       trackOrderCustomerMessage,
-      extra,
+      extra: rawExtra,
       metadata,
     } = job.data;
+    const extra = botId === CUSTOMER_BOT_ID ? withButtonIcons(rawExtra) : rawExtra;
     const api = apiOverride ?? this.resolveApiForBot(botId);
 
     try {
@@ -173,15 +176,14 @@ export class NotificationsWorker implements OnModuleInit, OnModuleDestroy {
           ) => Promise<unknown>;
         };
         if (typeof photoApi.sendPhoto === 'function') {
-          const file = new InputFile(
-            Buffer.from(photoBase64, 'base64'),
-            photoFilename || 'qr-login.jpg',
+          const sendPhoto = photoApi.sendPhoto.bind(photoApi);
+          sentResult = await executeWithEmojiFallback(html, extra, (caption, resolvedExtra) =>
+            sendPhoto(
+              chatId,
+              new InputFile(Buffer.from(photoBase64, 'base64'), photoFilename || 'qr-login.jpg'),
+              { caption, parse_mode: 'HTML', ...(resolvedExtra ?? {}) },
+            ),
           );
-          sentResult = await photoApi.sendPhoto(chatId, file, {
-            caption: html,
-            parse_mode: 'HTML',
-            ...(extra ?? {}),
-          });
         } else {
           sentResult = await sendHtmlWithEmojiFallback(api, chatId, html, extra);
         }

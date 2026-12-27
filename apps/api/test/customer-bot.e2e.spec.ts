@@ -1,3 +1,5 @@
+import { tgEmoji, UI_EMOJI_IDS } from '../src/modules/notifications/custom-emojis';
+import { stripTgEmojiTags } from '../src/modules/notifications/telegram-html.util';
 import {
   FulfillmentMode,
   InputFieldType,
@@ -1108,8 +1110,8 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       itunesRulesMsg.payload.reply_markup as InlineKeyboardMarkup,
     );
     expect(itunesRulesBtns).toEqual([
-      { text: 'Back', callback_data: `cat:${loadedRoot.id}:1`, icon_custom_emoji_id: undefined },
-      { text: 'Okay', callback_data: `catok:${itunesCat.id}:1`, icon_custom_emoji_id: undefined },
+      { text: 'Back', callback_data: `cat:${loadedRoot.id}:1`, icon_custom_emoji_id: UI_EMOJI_IDS['⬅️'] },
+      { text: 'Okay', callback_data: `catok:${itunesCat.id}:1`, icon_custom_emoji_id: UI_EMOJI_IDS['✅'] },
     ]);
 
     // 2. Tap Okay -> iTunes variants list opens -> Tap variant -> shows 12h warranty Loaded Account header + View Rules button
@@ -1122,7 +1124,8 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
 
     await sendWebhook(makeCallbackUpdate(userATgId, `prod:${itunesProd.id}`));
     const itunesProdMsg = getLastMessageCall()!;
-    expect(String(itunesProdMsg.payload.text)).toContain('9+ USA 🇺🇸 ITUNES LOADED ACCOUNT');
+    expect(stripTgEmojiTags(String(itunesProdMsg.payload.text))).toContain('9+ USA 🇺🇸 ITUNES LOADED ACCOUNT');
+    expect(String(itunesProdMsg.payload.text)).toContain(`${tgEmoji('🇺🇸')} ITUNES LOADED ACCOUNT`);
     expect(String(itunesProdMsg.payload.text)).toContain('<b>REGION :</b> USA');
     expect(String(itunesProdMsg.payload.text)).toContain('<b>12 Hours Warranty After Sale</b>');
     expect(String(itunesProdMsg.payload.text)).toContain(
@@ -1171,7 +1174,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       staffActor,
     );
     await sendWebhook(makeCallbackUpdate(userATgId, `prod:${psnProd.id}`));
-    const psnProdText = String(getLastMessageCall()!.payload.text);
+    const psnProdText = stripTgEmojiTags(String(getLastMessageCall()!.payload.text));
     expect(psnProdText).toContain('PSN UK 🇬🇧 LOADED ACCOUNT');
     expect(psnProdText).toContain('<b>REGION :</b> UK');
     expect(psnProdText).toContain('<b>72 Hours Warranty After Sale</b>');
@@ -1215,7 +1218,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       staffActor,
     );
     await sendWebhook(makeCallbackUpdate(userATgId, `prod:${gcProd.id}`));
-    const gcMsg = String(getLastMessageCall()!.payload.text);
+    const gcMsg = stripTgEmojiTags(String(getLastMessageCall()!.payload.text));
     expect(gcMsg).toContain('<b>ITUNES GIFT CARD 🎁</b>');
     expect(gcMsg).toContain('<b>Region :</b> USA');
     expect(gcMsg).toContain('<b>Valid :</b> 1 Year Stockable Redeem Code');
@@ -1256,13 +1259,13 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
     );
 
     await sendWebhook(makeCallbackUpdate(userATgId, `cat:${voucherPubgCat.id}:1`));
-    const voucherCatMsg = String(getLastMessageCall()!.payload.text);
+    const voucherCatMsg = stripTgEmojiTags(String(getLastMessageCall()!.payload.text));
     expect(voucherCatMsg).toContain('🌍 <b>GLOBAL PUBG MOBILE</b>');
     expect(voucherCatMsg).toContain('✅ <b>Validity:</b> 1-Year Stockable Redeem Code');
     expect(voucherCatMsg).toContain('📌 <b>Note:</b> All codes are guaranteed to be stockable for 1 year.');
 
     await sendWebhook(makeCallbackUpdate(userATgId, `prod:${voucherPubgProd.id}`));
-    const voucherProdMsg = String(getLastMessageCall()!.payload.text);
+    const voucherProdMsg = stripTgEmojiTags(String(getLastMessageCall()!.payload.text));
     expect(voucherProdMsg).toContain('🌍 <b>GLOBAL PUBG MOBILE</b>');
     expect(voucherProdMsg).toContain('✅ <b>Validity:</b> 1-Year Stockable Redeem Code');
 
@@ -1300,7 +1303,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       staffActor,
     );
     await sendWebhook(makeCallbackUpdate(userATgId, `prod:${pubgCnTopUpProd.id}`));
-    const gameTopUpMsg = String(getLastMessageCall()!.payload.text);
+    const gameTopUpMsg = stripTgEmojiTags(String(getLastMessageCall()!.payload.text));
     expect(gameTopUpMsg).toContain('🎮 <b>PUBG CN WEB / RAZER</b>');
     expect(gameTopUpMsg).toContain('⏱ <b>Delivery Time:</b> 5–20 Minutes');
     expect(gameTopUpMsg).toContain('✅ <b>100% Legit Products with Warranty.</b>');
@@ -1335,7 +1338,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       staffActor,
     );
     await sendWebhook(makeCallbackUpdate(userATgId, `prod:${cocProd.id}`));
-    const scMsg = String(getLastMessageCall()!.payload.text);
+    const scMsg = stripTgEmojiTags(String(getLastMessageCall()!.payload.text));
     expect(scMsg).toContain('🎮 <b>CLASH OF CLANS TOP-UP</b>');
     expect(scMsg).toContain('⏱ <b>Processing Time:</b> 5 Minutes – 2 Hours');
     expect(scMsg).toContain('📱 <b>Method:</b> Google / iOS');
@@ -1365,7 +1368,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       staffActor,
     );
     await sendWebhook(makeCallbackUpdate(userATgId, `prod:${loginPubgProd.id}`));
-    const pubgQrMsg = String(getLastMessageCall()!.payload.text);
+    const pubgQrMsg = stripTgEmojiTags(String(getLastMessageCall()!.payload.text));
     expect(pubgQrMsg).toContain('🎮 <b>PUBG MOBILE – QR LOGIN</b>');
     expect(pubgQrMsg).toContain('🔐 <b>Login Method:</b> QR Code');
     expect(pubgQrMsg).toContain('Scan the QR code within 3 minutes.');
@@ -1392,7 +1395,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       staffActor,
     );
     await sendWebhook(makeCallbackUpdate(userATgId, `prod:${loginEfProd.id}`));
-    const efMsg = String(getLastMessageCall()!.payload.text);
+    const efMsg = stripTgEmojiTags(String(getLastMessageCall()!.payload.text));
     expect(efMsg).toContain('⚽ <b>eFOOTBALL LOGIN (iOS)</b>');
     expect(efMsg).toContain('📱 <b>Method:</b> iOS');
     expect(efMsg).toContain('Provide the correct KONAMI ID email and password.');
@@ -1420,7 +1423,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       staffActor,
     );
     await sendWebhook(makeCallbackUpdate(userATgId, `prod:${loginYallaProd.id}`));
-    const yallaMsg = String(getLastMessageCall()!.payload.text);
+    const yallaMsg = stripTgEmojiTags(String(getLastMessageCall()!.payload.text));
     expect(yallaMsg).toContain('🎮 <b>YALLA LUDO – GOOGLE LOGIN</b>');
     expect(yallaMsg).toContain('⏳ <b>Delivery Time:</b> 5–20 Minutes');
     expect(yallaMsg).toContain('🛡 <b>100% Safe &amp; Guaranteed Service</b>');
@@ -1470,7 +1473,7 @@ describe('CustomerBot (grammY + Redis FSM, Webhook Secret, Storefront & Checkout
       staffActor,
     );
     await sendWebhook(makeCallbackUpdate(userATgId, `prod:${loginTikTokProd.id}`));
-    const tikTokMsg = String(getLastMessageCall()!.payload.text);
+    const tikTokMsg = stripTgEmojiTags(String(getLastMessageCall()!.payload.text));
     expect(tikTokMsg).toContain('🎵 <b>TIKTOK COINS – LOGIN</b>');
     expect(tikTokMsg).toContain('⏳ <b>Processing Time:</b> 5–15 Minutes (Maximum).');
     expect(tikTokMsg).toContain('📌 <b>IMPORTANT NOTE:</b>');

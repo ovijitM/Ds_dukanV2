@@ -1,3 +1,4 @@
+import { tgEmoji } from '../../../notifications/custom-emojis';
 import {
   BSC_MIN_CONFIRMATIONS,
   DepositMethod,
@@ -27,6 +28,7 @@ import {
   guardNotBlocked,
   guardStoreOpen,
   homeOnlyKeyboard,
+  menuButton,
   renderScreen,
   resetSession,
   safeAnswerCallback,
@@ -49,15 +51,15 @@ function formatDepositMethodName(method: DepositMethod): string {
 function depositStatusEmoji(status: DepositStatus): string {
   switch (status) {
     case DepositStatus.PENDING:
-      return '⏳';
+      return tgEmoji('⏳');
     case DepositStatus.CONFIRMING:
-      return '🔄';
+      return tgEmoji('🔄');
     case DepositStatus.VERIFIED_CREDITED:
-      return '✅';
+      return tgEmoji('✅');
     case DepositStatus.EXCEPTION:
-      return '⚠️';
+      return tgEmoji('⚠️');
     case DepositStatus.EXPIRED:
-      return '⌛';
+      return tgEmoji('⌛');
     default:
       return '•';
   }
@@ -106,7 +108,7 @@ function formatDepositHistoryHtml(
   totalPages: number,
   total: number,
 ): string {
-  const lines = [`📜 <b>Deposit History</b> (Page ${page}/${totalPages} • Total: ${total})`, ''];
+  const lines = [`${tgEmoji('📜')} <b>Deposit History</b> (Page ${page}/${totalPages} • Total: ${total})`, ''];
   if (items.length === 0) {
     lines.push('<i>No deposits found yet.</i>');
     return lines.join('\n');
@@ -173,7 +175,7 @@ async function handlePaymentsError(
     resetSession(ctx);
     await renderScreen(
       ctx,
-      `⚠️ ${escapeHtml(err.message)}`,
+      `${tgEmoji('⚠️')} ${escapeHtml(err.message)}`,
       new InlineKeyboard().text('Top Up Wallet', 'topup:home').text('Home', 'nav:home'),
       { forceNewMessage: options?.forceNewMessage },
     );
@@ -191,8 +193,8 @@ async function handlePaymentsError(
   if (err instanceof ConflictException) {
     resetSession(ctx);
     const msg = isAlreadyClaimedConflict(err)
-      ? '⚠️ <b>This transaction has already been claimed.</b>'
-      : `⚠️ ${escapeHtml(err.message)}`;
+      ? `${tgEmoji('⚠️')} <b>This transaction has already been claimed.</b>`
+      : `${tgEmoji('⚠️')} ${escapeHtml(err.message)}`;
     const kb = new InlineKeyboard();
     if (options?.retryCallback && options.retryLabel) {
       kb.text(options.retryLabel, options.retryCallback).row();
@@ -208,7 +210,7 @@ async function handlePaymentsError(
   if (err instanceof BadRequestException || err instanceof NotFoundException) {
     resetSession(ctx);
     const kb = new InlineKeyboard().text('Top Up Wallet', 'topup:home').text('Home', 'nav:home');
-    await renderScreen(ctx, `⚠️ ${escapeHtml(err.message)}`, kb, {
+    await renderScreen(ctx, `${tgEmoji('⚠️')} ${escapeHtml(err.message)}`, kb, {
       forceNewMessage: options?.forceNewMessage,
     });
     return;
@@ -235,26 +237,26 @@ export async function showTopupHome(
   const hasBep20 = settings.bep20ReceivingAddress.trim().length > 0;
 
   const lines = [
-    '💳 <b>Top Up Wallet</b>',
+    `${tgEmoji('💳')} <b>Top Up Wallet</b>`,
     '',
-    `💰 <b>Current Balance:</b> <code>${escapeHtml(user.walletBalance)} USDT</code>`,
-    `📉 <b>Minimum Deposit:</b> <code>${escapeHtml(settings.minDepositUsdt)} USDT</code>`,
+    `${tgEmoji('💰')} <b>Current Balance:</b> <code>${escapeHtml(user.walletBalance)} USDT</code>`,
+    `${tgEmoji('📉')} <b>Minimum Deposit:</b> <code>${escapeHtml(settings.minDepositUsdt)} USDT</code>`,
     '',
   ];
 
   const kb = new InlineKeyboard();
   if (!hasBinance && !hasBybit && !hasBep20) {
-    lines.push('⚠️ <i>No deposit gateways are currently configured. Please check back soon.</i>');
+    lines.push(`${tgEmoji('⚠️')} <i>No deposit gateways are currently configured. Please check back soon.</i>`);
   } else {
     lines.push('Select a deposit method below:');
     if (hasBinance) {
-      kb.text('Binance Pay', `topup:method:${DepositMethod.BINANCE_PAY_RO}`).row();
+      kb.add(menuButton('Binance Pay', `topup:method:${DepositMethod.BINANCE_PAY_RO}`, '🟡')).row();
     }
     if (hasBybit) {
-      kb.text('Bybit Pay', `topup:method:${DepositMethod.BYBIT_PAY_RO}`).row();
+      kb.add(menuButton('Bybit Pay', `topup:method:${DepositMethod.BYBIT_PAY_RO}`, '🟠')).row();
     }
     if (hasBep20) {
-      kb.text('BEP-20 (BSC USDT)', `topup:method:${DepositMethod.BEP20_USDT}`).row();
+      kb.add(menuButton('BEP-20 (BSC USDT)', `topup:method:${DepositMethod.BEP20_USDT}`, '⛓')).row();
     }
   }
   kb.text('Deposit History', 'wallet:deposits:1')
@@ -290,7 +292,7 @@ async function handleTopupMethodSelection(
   ) {
     await renderScreen(
       ctx,
-      '⚠️ This deposit method is not currently configured.',
+      `${tgEmoji('⚠️')} This deposit method is not currently configured.`,
       new InlineKeyboard().text('Top Up Wallet', 'topup:home').text('Home', 'nav:home'),
     );
     return;
@@ -311,14 +313,14 @@ async function handleTopupMethodSelection(
     const graceMins = Math.min(settings.binanceNoteGraceMinutes, 60);
     const graceLabel = graceMins % 60 === 0 ? `${graceMins / 60}h` : `${graceMins} min`;
     const html = [
-      '🟡 <b>Binance Pay Deposit</b>',
+      `${tgEmoji('🟡')} <b>Binance Pay Deposit</b>`,
       '',
-      `🔖 <b>Deposit Code:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
-      `🆔 <b>Binance Pay ID:</b> <code>${escapeHtml(binancePayId)}</code>`,
-      `📝 <b>Required Payment Note:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
-      `📉 <b>Minimum Deposit:</b> <code>${escapeHtml(settings.minDepositUsdt)} USDT</code>`,
+      `${tgEmoji('🔖')} <b>Deposit Code:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
+      `${tgEmoji('🆔')} <b>Binance Pay ID:</b> <code>${escapeHtml(binancePayId)}</code>`,
+      `${tgEmoji('📝')} <b>Required Payment Note:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
+      `${tgEmoji('📉')} <b>Minimum Deposit:</b> <code>${escapeHtml(settings.minDepositUsdt)} USDT</code>`,
       '',
-      `⏱ <b>Auto-Verification Window (${escapeHtml(graceLabel)}):</b> Include <code>${escapeHtml(deposit.depositCode)}</code> in the Binance Pay transfer note so our system credits you automatically.`,
+      `${tgEmoji('⏱')} <b>Auto-Verification Window (${escapeHtml(graceLabel)}):</b> Include <code>${escapeHtml(deposit.depositCode)}</code> in the Binance Pay transfer note so our system credits you automatically.`,
       '',
       'Forgot to add the note or want instant lookup? Tap <b>Verify by Order ID</b> below.',
     ].join('\n');
@@ -336,13 +338,13 @@ async function handleTopupMethodSelection(
 
   if (method === DepositMethod.BYBIT_PAY_RO) {
     const html = [
-      '🟠 <b>Bybit Pay Deposit</b>',
+      `${tgEmoji('🟠')} <b>Bybit Pay Deposit</b>`,
       '',
-      `🔖 <b>Deposit Code:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
-      `🆔 <b>Bybit UID:</b> <code>${escapeHtml(bybitUid)}</code>`,
-      '💵 <b>Asset:</b> <code>USDT</code> (Internal Transfer)',
-      `📉 <b>Minimum Deposit:</b> <code>${escapeHtml(settings.minDepositUsdt)} USDT</code>`,
-      '⏱ <b>Payment Window:</b> <b>1 hour</b> (unpaid deposits close automatically)',
+      `${tgEmoji('🔖')} <b>Deposit Code:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
+      `${tgEmoji('🆔')} <b>Bybit UID:</b> <code>${escapeHtml(bybitUid)}</code>`,
+      `${tgEmoji('💵')} <b>Asset:</b> <code>USDT</code> (Internal Transfer)`,
+      `${tgEmoji('📉')} <b>Minimum Deposit:</b> <code>${escapeHtml(settings.minDepositUsdt)} USDT</code>`,
+      `${tgEmoji('⏱')} <b>Payment Window:</b> <b>1 hour</b> (unpaid deposits close automatically)`,
       '',
       "Send an internal USDT transfer to the Bybit UID above, then tap <b>I've Sent — Submit TxID</b>.",
     ].join('\n');
@@ -359,17 +361,17 @@ async function handleTopupMethodSelection(
   }
 
   const html = [
-    '⛓ <b>BEP-20 USDT Deposit</b>',
+    `${tgEmoji('⛓')} <b>BEP-20 USDT Deposit</b>`,
     '',
-    `🔖 <b>Deposit Code:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
-    '🌐 <b>Network:</b> <b>BSC (BEP-20)</b>',
-    '💵 <b>Token:</b> <b>USDT</b>',
-    `📬 <b>Receiving Address:</b> <code>${escapeHtml(bep20Address)}</code>`,
-    `📉 <b>Minimum Deposit:</b> <code>${escapeHtml(settings.minDepositUsdt)} USDT</code>`,
-    `🛡 <b>Confirmations Required:</b> <b>${BSC_MIN_CONFIRMATIONS}</b> confirmations`,
-    '⏱ <b>Payment Window:</b> <b>1 hour</b> (unpaid deposits close automatically)',
+    `${tgEmoji('🔖')} <b>Deposit Code:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
+    `${tgEmoji('🌐')} <b>Network:</b> <b>BSC (BEP-20)</b>`,
+    `${tgEmoji('💵')} <b>Token:</b> <b>USDT</b>`,
+    `${tgEmoji('📬')} <b>Receiving Address:</b> <code>${escapeHtml(bep20Address)}</code>`,
+    `${tgEmoji('📉')} <b>Minimum Deposit:</b> <code>${escapeHtml(settings.minDepositUsdt)} USDT</code>`,
+    `${tgEmoji('🛡')} <b>Confirmations Required:</b> <b>${BSC_MIN_CONFIRMATIONS}</b> confirmations`,
+    `${tgEmoji('⏱')} <b>Payment Window:</b> <b>1 hour</b> (unpaid deposits close automatically)`,
     '',
-    '⚠️ Send only <b>USDT</b> on <b>BSC (BEP-20)</b>. After sending, tap <b>Submit TxHash</b>.',
+    `${tgEmoji('⚠️')} Send only <b>USDT</b> on <b>BSC (BEP-20)</b>. After sending, tap <b>Submit TxHash</b>.`,
   ].join('\n');
 
   const kb = new InlineKeyboard()
@@ -396,12 +398,12 @@ async function renderVerificationOutcome(
     const balanceAfter =
       result.balanceAfter ?? (await deps.usersService.findById(user.id)).walletBalance;
     const html = [
-      '✅ <b>Wallet Deposit Credited</b>',
+      `${tgEmoji('✅')} <b>Wallet Deposit Credited</b>`,
       '',
-      `🔖 <b>Deposit:</b> <code>${escapeHtml(dep.depositCode)}</code>`,
-      `💳 <b>Method:</b> ${escapeHtml(formatDepositMethodName(dep.method))}`,
-      `💵 <b>Credited:</b> <code>+${escapeHtml(dep.creditedAmount)} USDT</code>`,
-      `💰 <b>Current Balance:</b> <code>${escapeHtml(balanceAfter)} USDT</code>`,
+      `${tgEmoji('🔖')} <b>Deposit:</b> <code>${escapeHtml(dep.depositCode)}</code>`,
+      `${tgEmoji('💳')} <b>Method:</b> ${escapeHtml(formatDepositMethodName(dep.method))}`,
+      `${tgEmoji('💵')} <b>Credited:</b> <code>+${escapeHtml(dep.creditedAmount)} USDT</code>`,
+      `${tgEmoji('💰')} <b>Current Balance:</b> <code>${escapeHtml(balanceAfter)} USDT</code>`,
     ].join('\n');
     const kb = new InlineKeyboard()
       .text('Wallet', 'wallet:home')
@@ -414,19 +416,19 @@ async function renderVerificationOutcome(
 
   if (result.outcome === 'EXCEPTION' && dep) {
     const lines = [
-      '⚠️ <b>Deposit Needs Manual Review</b>',
+      `${tgEmoji('⚠️')} <b>Deposit Needs Manual Review</b>`,
       '',
-      `🔖 <b>Deposit:</b> <code>${escapeHtml(dep.depositCode)}</code>`,
-      `💳 <b>Method:</b> ${escapeHtml(formatDepositMethodName(dep.method))}`,
+      `${tgEmoji('🔖')} <b>Deposit:</b> <code>${escapeHtml(dep.depositCode)}</code>`,
+      `${tgEmoji('💳')} <b>Method:</b> ${escapeHtml(formatDepositMethodName(dep.method))}`,
     ];
     if (dep.exceptionCode) {
-      lines.push(`🏷 <b>Code:</b> <code>${escapeHtml(dep.exceptionCode)}</code>`);
+      lines.push(`${tgEmoji('🏷')} <b>Code:</b> <code>${escapeHtml(dep.exceptionCode)}</code>`);
     }
     if (dep.observedAmount) {
-      lines.push(`💵 <b>Observed Amount:</b> <code>${escapeHtml(dep.observedAmount)} USDT</code>`);
+      lines.push(`${tgEmoji('💵')} <b>Observed Amount:</b> <code>${escapeHtml(dep.observedAmount)} USDT</code>`);
     }
     if (result.message) {
-      lines.push(`📝 <b>Details:</b> ${escapeHtml(result.message)}`);
+      lines.push(`${tgEmoji('📝')} <b>Details:</b> ${escapeHtml(result.message)}`);
     }
     const kb = new InlineKeyboard()
       .text('Deposit History', 'wallet:deposits:1')
@@ -437,10 +439,10 @@ async function renderVerificationOutcome(
 
   const title =
     result.outcome === 'PROCESSING'
-      ? '⏳ <b>Transfer Still Processing</b>'
+      ? `${tgEmoji('⏳')} <b>Transfer Still Processing</b>`
       : result.outcome === 'NOT_FOUND'
-        ? '🔎 <b>Transfer Not Found Yet</b>'
-        : '⚠️ <b>Deposit Verification Update</b>';
+        ? `${tgEmoji('🔎')} <b>Transfer Not Found Yet</b>`
+        : `${tgEmoji('⚠️')} <b>Deposit Verification Update</b>`;
   const detail = result.message ? escapeHtml(result.message) : 'Please try again shortly.';
   const kb = new InlineKeyboard();
   if (result.outcome === 'NOT_FOUND' || result.outcome === 'PROCESSING') {
@@ -476,7 +478,7 @@ export async function handleTopupTextInput(
     if (!parsedOrder.success) {
       await renderScreen(
         ctx,
-        '⚠️ Please enter a valid Binance Pay <b>Order ID</b> (1–128 characters):',
+        `${tgEmoji('⚠️')} Please enter a valid Binance Pay <b>Order ID</b> (1–128 characters):`,
         topupCancelKeyboard(),
         { forceNewMessage: true },
       );
@@ -494,9 +496,9 @@ export async function handleTopupTextInput(
     await renderScreen(
       ctx,
       [
-        '🟡 <b>Binance Pay Verification (2/2)</b>',
+        `${tgEmoji('🟡')} <b>Binance Pay Verification (2/2)</b>`,
         '',
-        `🧾 <b>Order ID:</b> <code>${escapeHtml(parsedOrder.data)}</code>`,
+        `${tgEmoji('🧾')} <b>Order ID:</b> <code>${escapeHtml(parsedOrder.data)}</code>`,
         '',
         'Now please enter your <b>Sender Binance ID</b>:',
       ].join('\n'),
@@ -515,7 +517,7 @@ export async function handleTopupTextInput(
     if (!parsed.success) {
       await renderScreen(
         ctx,
-        '⚠️ Please enter a valid <b>Sender Binance ID</b> (1–128 characters):',
+        `${tgEmoji('⚠️')} Please enter a valid <b>Sender Binance ID</b> (1–128 characters):`,
         topupCancelKeyboard(),
         { forceNewMessage: true },
       );
@@ -548,7 +550,7 @@ export async function handleTopupTextInput(
     if (!parsedUid.success) {
       await renderScreen(
         ctx,
-        '⚠️ Please enter a valid <b>Sender Bybit UID</b> (1–128 characters):',
+        `${tgEmoji('⚠️')} Please enter a valid <b>Sender Bybit UID</b> (1–128 characters):`,
         topupCancelKeyboard(),
         { forceNewMessage: true },
       );
@@ -566,9 +568,9 @@ export async function handleTopupTextInput(
     await renderScreen(
       ctx,
       [
-        '🟠 <b>Bybit Pay Verification (2/2)</b>',
+        `${tgEmoji('🟠')} <b>Bybit Pay Verification (2/2)</b>`,
         '',
-        `🆔 <b>Sender Bybit UID:</b> <code>${escapeHtml(parsedUid.data)}</code>`,
+        `${tgEmoji('🆔')} <b>Sender Bybit UID:</b> <code>${escapeHtml(parsedUid.data)}</code>`,
         '',
         'Now please enter the Bybit internal transfer <b>TxID</b>:',
       ].join('\n'),
@@ -587,7 +589,7 @@ export async function handleTopupTextInput(
     if (!parsed.success) {
       await renderScreen(
         ctx,
-        '⚠️ Please enter a valid Bybit <b>TxID</b> (1–128 characters):',
+        `${tgEmoji('⚠️')} Please enter a valid Bybit <b>TxID</b> (1–128 characters):`,
         topupCancelKeyboard(),
         { forceNewMessage: true },
       );
@@ -621,7 +623,7 @@ export async function handleTopupTextInput(
       await renderScreen(
         ctx,
         [
-          '⚠️ <b>Invalid BSC wallet address.</b>',
+          `${tgEmoji('⚠️')} <b>Invalid BSC wallet address.</b>`,
           '',
           'Must be a valid <code>0x</code>-prefixed 40-hex BSC wallet address (42 characters total).',
           'Please enter your <b>Sender BSC Wallet Address</b> again:',
@@ -643,9 +645,9 @@ export async function handleTopupTextInput(
     await renderScreen(
       ctx,
       [
-        '⛓ <b>BEP-20 Verification (2/2)</b>',
+        `${tgEmoji('⛓')} <b>BEP-20 Verification (2/2)</b>`,
         '',
-        `👛 <b>Sender Wallet:</b> <code>${escapeHtml(parsedAddress.data)}</code>`,
+        `${tgEmoji('👛')} <b>Sender Wallet:</b> <code>${escapeHtml(parsedAddress.data)}</code>`,
         '',
         'Now please enter your BSC (BEP-20) <b>TxHash</b> (<code>0x...</code>):',
       ].join('\n'),
@@ -661,7 +663,7 @@ export async function handleTopupTextInput(
       await renderScreen(
         ctx,
         [
-          '⚠️ <b>Invalid transaction hash.</b>',
+          `${tgEmoji('⚠️')} <b>Invalid transaction hash.</b>`,
           '',
           'Must be a valid <code>0x</code>-prefixed 64-hex BSC transaction hash (66 characters total).',
           'Please enter your BEP-20 <b>TxHash</b> again:',
@@ -686,19 +688,19 @@ export async function handleTopupTextInput(
       const html =
         deposit.status === DepositStatus.VERIFIED_CREDITED
           ? [
-              '✅ <b>BEP-20 Deposit Credited</b>',
+              `${tgEmoji('✅')} <b>BEP-20 Deposit Credited</b>`,
               '',
-              `🔖 <b>Deposit:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
-              `💵 <b>Credited:</b> <code>+${escapeHtml(deposit.creditedAmount)} USDT</code>`,
-              `🔗 <b>TxHash:</b> <code>${escapeHtml(deposit.txHash ?? parsedHash.data)}</code>`,
+              `${tgEmoji('🔖')} <b>Deposit:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
+              `${tgEmoji('💵')} <b>Credited:</b> <code>+${escapeHtml(deposit.creditedAmount)} USDT</code>`,
+              `${tgEmoji('🔗')} <b>TxHash:</b> <code>${escapeHtml(deposit.txHash ?? parsedHash.data)}</code>`,
             ].join('\n')
           : [
-              '🔄 <b>BEP-20 Transaction Submitted</b>',
+              `${tgEmoji('🔄')} <b>BEP-20 Transaction Submitted</b>`,
               '',
-              `🔖 <b>Deposit:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
-              `📌 <b>Status:</b> <b>${escapeHtml(deposit.status)}</b>`,
-              `🔗 <b>TxHash:</b> <code>${escapeHtml(deposit.txHash ?? parsedHash.data)}</code>`,
-              `🛡 <b>Confirmations:</b> ${confs}/${BSC_MIN_CONFIRMATIONS}`,
+              `${tgEmoji('🔖')} <b>Deposit:</b> <code>${escapeHtml(deposit.depositCode)}</code>`,
+              `${tgEmoji('📌')} <b>Status:</b> <b>${escapeHtml(deposit.status)}</b>`,
+              `${tgEmoji('🔗')} <b>TxHash:</b> <code>${escapeHtml(deposit.txHash ?? parsedHash.data)}</code>`,
+              `${tgEmoji('🛡')} <b>Confirmations:</b> ${confs}/${BSC_MIN_CONFIRMATIONS}`,
               '',
               `Your wallet will be credited automatically once <b>${BSC_MIN_CONFIRMATIONS}</b> confirmations are reached on BSC.`,
             ].join('\n');
@@ -815,7 +817,7 @@ export function registerTopupCallbacks(
     await renderScreen(
       ctx,
       [
-        '🟡 <b>Binance Pay Verification (1/2)</b>',
+        `${tgEmoji('🟡')} <b>Binance Pay Verification (1/2)</b>`,
         '',
         'Please enter your Binance Pay <b>Order ID</b>:',
       ].join('\n'),
@@ -846,7 +848,7 @@ export function registerTopupCallbacks(
     await renderScreen(
       ctx,
       [
-        '🟠 <b>Bybit Pay Verification (1/2)</b>',
+        `${tgEmoji('🟠')} <b>Bybit Pay Verification (1/2)</b>`,
         '',
         'Please enter your <b>Sender Bybit UID</b>:',
       ].join('\n'),
@@ -877,7 +879,7 @@ export function registerTopupCallbacks(
     await renderScreen(
       ctx,
       [
-        '⛓ <b>BEP-20 Transaction Hash</b>',
+        `${tgEmoji('⛓')} <b>BEP-20 Transaction Hash</b>`,
         '',
         'Please enter your BSC (BEP-20) transaction hash / TxID (<code>0x...</code>):',
       ].join('\n'),
@@ -894,7 +896,7 @@ export function registerTopupCallbacks(
     }
     await renderScreen(
       ctx,
-      '❌ <b>Top-up action cancelled.</b>',
+      `${tgEmoji('❌')} <b>Top-up action cancelled.</b>`,
       new InlineKeyboard()
         .text('Top Up Wallet', 'topup:home')
         .text('Wallet', 'wallet:home')

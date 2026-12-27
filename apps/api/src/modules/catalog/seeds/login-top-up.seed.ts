@@ -1,3 +1,4 @@
+import { CATALOG_EMOJI_IDS } from '../../notifications/custom-emojis';
 import { FulfillmentMode, InputFieldType, ProductType } from '@dsdukan/shared';
 import {
   EFOOTBALL_LOGIN_SCHEMA,
@@ -9,11 +10,11 @@ import {
 } from './seed-types';
 
 export const LOGIN_TOP_UP_SUB_CATEGORIES: SeedCategoryDef[] = [
-  { slug: 'login-pubg-mobile', parentSlug: 'login-game-top-up', name: 'PUBG Mobile Login', fallbackEmoji: '🔫', sortOrder: 1 },
-  { slug: 'login-efootball', parentSlug: 'login-game-top-up', name: 'eFootball', fallbackEmoji: '⚽', sortOrder: 2 },
-  { slug: 'login-yalla-ludo', parentSlug: 'login-game-top-up', name: 'Yalla Ludo Login', fallbackEmoji: '🎲', sortOrder: 3 },
-  { slug: 'login-call-of-duty', parentSlug: 'login-game-top-up', name: 'Call of Duty', fallbackEmoji: '🎖️', sortOrder: 4 },
-  { slug: 'login-tiktok-coins', parentSlug: 'login-game-top-up', name: 'TikTok Coins', fallbackEmoji: '🎵', sortOrder: 5 },
+  { slug: 'login-pubg-mobile', parentSlug: 'login-game-top-up', name: 'PUBG Mobile Login', fallbackEmoji: '🔫', customEmojiId: CATALOG_EMOJI_IDS.pubg, sortOrder: 1 },
+  { slug: 'login-efootball', parentSlug: 'login-game-top-up', name: 'eFootball', fallbackEmoji: '⚽', customEmojiId: CATALOG_EMOJI_IDS.football, sortOrder: 2 },
+  { slug: 'login-yalla-ludo', parentSlug: 'login-game-top-up', name: 'Yalla Ludo Login', fallbackEmoji: '🎲', customEmojiId: CATALOG_EMOJI_IDS.dice, sortOrder: 3 },
+  { slug: 'login-call-of-duty', parentSlug: 'login-game-top-up', name: 'Call of Duty', fallbackEmoji: '🎖️', customEmojiId: CATALOG_EMOJI_IDS.callOfDuty, sortOrder: 4 },
+  { slug: 'login-tiktok-coins', parentSlug: 'login-game-top-up', name: 'TikTok Coins', fallbackEmoji: '🎵', customEmojiId: CATALOG_EMOJI_IDS.tiktok, sortOrder: 5 },
 ];
 
 export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
@@ -22,6 +23,8 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'pubg-mobile-login-qr-huawei',
     name: 'PUBG Mobile Login QR (Huawei)',
     fallbackEmoji: '🔫',
+    customEmojiId: CATALOG_EMOJI_IDS.huawei,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.pubgUc,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: PUBG_QR_LOGIN_SCHEMA,
@@ -40,6 +43,8 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'pubg-mobile-login-qr-ios',
     name: 'PUBG Mobile Login QR (iOS)',
     fallbackEmoji: '🍎',
+    customEmojiId: CATALOG_EMOJI_IDS.apple,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.pubgUc,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: PUBG_QR_LOGIN_SCHEMA,
@@ -57,6 +62,7 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'pubg-mobile-wow-token-qr-huawei',
     name: 'PUBG Mobile WOW Token QR (Huawei)',
     fallbackEmoji: '🎁',
+    customEmojiId: CATALOG_EMOJI_IDS.pubgUc,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: PUBG_QR_LOGIN_SCHEMA,
@@ -74,6 +80,8 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'efootball-coin-android',
     name: 'eFootball Coin (Android)',
     fallbackEmoji: '⚽',
+    customEmojiId: CATALOG_EMOJI_IDS.android,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.efootballCoin,
     description: 'Sold Out',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -93,6 +101,8 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'efootball-coin-ios',
     name: 'eFootball Coin (iOS)',
     fallbackEmoji: '⚽',
+    customEmojiId: CATALOG_EMOJI_IDS.apple,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.efootballCoin,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: EFOOTBALL_LOGIN_SCHEMA,
@@ -111,6 +121,8 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'yalla-ludo-mail-login',
     name: 'Yalla Ludo Login (Google)',
     fallbackEmoji: '🎲',
+    customEmojiId: CATALOG_EMOJI_IDS.google,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.diamond,
     description: 'Coming Soon',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -129,6 +141,8 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'yalla-ludo-login-huawei',
     name: 'Yalla Ludo Login (Huawei)',
     fallbackEmoji: '🎲',
+    customEmojiId: CATALOG_EMOJI_IDS.huawei,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.diamond,
     description: 'Sold Out',
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
@@ -147,6 +161,8 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'call-of-duty-mobile',
     name: 'Call of Duty CP (Google)',
     fallbackEmoji: '🎖️',
+    customEmojiId: CATALOG_EMOJI_IDS.google,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.codCpCoin,
     description:
       'Method: Google | Login: Activision / Game Mail + Password | Processing Time: 5-40 min.',
     productType: ProductType.MANUAL_DIRECT,
@@ -176,6 +192,8 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'call-of-duty-cp-ios',
     name: 'Call of Duty CP (iOS)',
     fallbackEmoji: '🎖️',
+    customEmojiId: CATALOG_EMOJI_IDS.apple,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.codCpCoin,
     description:
       'Method: iOS | Login: Activision / Game Mail + Password | Processing Time: 5-40 min.',
     productType: ProductType.MANUAL_DIRECT,
@@ -205,6 +223,8 @@ export const LOGIN_TOP_UP_PRODUCTS: SeedProductDef[] = [
     slug: 'tiktok-coins-login-visa',
     name: 'TikTok Coins Login (Visa Card)',
     fallbackEmoji: '🎵',
+    customEmojiId: CATALOG_EMOJI_IDS.visa,
+    packageCustomEmojiId: CATALOG_EMOJI_IDS.tiktok,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
     inputSchema: TIKTOK_LOGIN_SCHEMA,

@@ -1,17 +1,19 @@
+import { CATALOG_EMOJI_IDS, tgEmoji, UI_EMOJI_IDS, type UiEmoji } from '../../../notifications/custom-emojis';
+import { withButtonIcons } from '../../../notifications/button-icons';
 import { UserStatus } from '@dsdukan/shared';
 import { InlineKeyboard } from 'grammy';
-import type { ReplyKeyboardMarkup } from 'grammy/types';
+import type { InlineKeyboardMarkup, ReplyKeyboardMarkup } from 'grammy/types';
 import { CUSTOMER_COPY } from '../../../notifications/customer-copy';
 import {
   buildEmojiCallbackButton,
   buildEmojiReplyButton,
   editHtmlWithEmojiFallback,
+  executeWithEmojiFallback,
   extractTelegramErrorInfo,
   renderEmojiTag,
   sendHtmlWithEmojiFallback,
   TelegramEditExtra,
   TelegramHtmlApi,
-  TelegramSendExtra,
 } from '../../../notifications/telegram-html.util';
 import { SystemSettingsView } from '../../../settings/settings.service';
 import { UserView } from '../../../users/users.service';
@@ -62,7 +64,7 @@ export async function renderScreen(
   }
 
   const api = toTelegramHtmlApi(ctx);
-  const extra: TelegramSendExtra | undefined = keyboard ? { reply_markup: keyboard } : undefined;
+  const extra = withButtonIcons(keyboard ? { reply_markup: keyboard } : undefined);
   const editMsgId = ctx.callbackQuery?.message?.message_id;
 
   if (!options?.forceNewMessage && typeof editMsgId === 'number') {
@@ -109,6 +111,19 @@ export async function renderScreen(
     ctx.session.activeMessageId = newMsgId;
   }
   return newMsgId;
+}
+
+/** For sends that bypass renderScreen (photos, captions): adds button icons with the Unicode fallback. */
+export async function sendWithButtonIcons<T>(
+  keyboard: InlineKeyboard,
+  send: (replyMarkup: InlineKeyboardMarkup) => Promise<T>,
+): Promise<T> {
+  const result = await executeWithEmojiFallback(
+    '',
+    withButtonIcons({ reply_markup: keyboard }),
+    (_text, extra) => send((extra?.reply_markup as InlineKeyboardMarkup | undefined) ?? keyboard),
+  );
+  return result as T;
 }
 
 export function resetSession(
@@ -167,48 +182,63 @@ export function formatCatalogListLine(emojiTag: string, htmlBody: string): strin
   return emojiTag ? `${emojiTag} ${htmlBody}` : `• ${htmlBody}`;
 }
 
-export function homeMenuKeyboard(): InlineKeyboard {
-  return new InlineKeyboard()
-    .text('Discover Products', 'cat:root')
-    .row()
-    .text('Search Games', 'cat:search')
-    .text('My Orders', 'orders:1')
-    .row()
-    .text('My Wallet', 'wallet:home')
-    .text('Top Up Wallet', 'topup:home')
-    .row()
-    .text('Player Check', 'nick:home')
-    .text('Referrals', 'ref:home')
-    .row()
-    .text('Customer Support', 'support:home');
+export function menuButton(
+  text: string,
+  callbackData: string,
+  emoji: UiEmoji,
+  customEmojiId: string = UI_EMOJI_IDS[emoji],
+): ReturnType<typeof buildEmojiCallbackButton> {
+  return buildEmojiCallbackButton({
+    text,
+    callbackData,
+    customEmojiId,
+    fallbackEmoji: emoji,
+  });
 }
 
-/** Collapsible bottom Reply Keyboard (⊞ icon in Telegram input bar) with clean text-only labels. */
+export function homeMenuKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .add(menuButton('Discover Products', 'cat:root', '🎮', CATALOG_EMOJI_IDS.shop))
+    .row()
+    .add(menuButton('Search Games', 'cat:search', '🔍'))
+    .add(menuButton('My Orders', 'orders:1', '🧾'))
+    .row()
+    .add(menuButton('My Wallet', 'wallet:home', '👛'))
+    .add(menuButton('Top Up Wallet', 'topup:home', '💳'))
+    .row()
+    .add(menuButton('Player Check', 'nick:home', '🔎'))
+    .add(menuButton('Referrals', 'ref:home', '🤝'))
+    .row()
+    .add(menuButton('Customer Support', 'support:home', '🛟'));
+}
+
+/** Collapsible bottom Reply Keyboard (⊞ icon in Telegram input bar) with animated icons. */
 export function buildPersistentMenuMarkup(): ReplyKeyboardMarkup {
   return {
     keyboard: [
       [
-        buildEmojiReplyButton({ text: 'Discover Products', fallbackEmoji: '' }),
-        buildEmojiReplyButton({ text: 'My Wallet', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'Discover Products', customEmojiId: CATALOG_EMOJI_IDS.shop, fallbackEmoji: '🎮' }),
+        buildEmojiReplyButton({ text: 'My Wallet', customEmojiId: UI_EMOJI_IDS['👛'], fallbackEmoji: '👛' }),
       ],
       [
-        buildEmojiReplyButton({ text: 'My Orders', fallbackEmoji: '' }),
-        buildEmojiReplyButton({ text: 'PUBG UC ( AUTO )', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'My Orders', customEmojiId: UI_EMOJI_IDS['🧾'], fallbackEmoji: '🧾' }),
+        buildEmojiReplyButton({ text: 'PUBG UC ( AUTO )', customEmojiId: CATALOG_EMOJI_IDS.pubgUc, fallbackEmoji: '⚡' }),
       ],
       [
-        buildEmojiReplyButton({ text: 'Search Games', fallbackEmoji: '' }),
-        buildEmojiReplyButton({ text: 'Player Name Check', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'Search Games', customEmojiId: UI_EMOJI_IDS['🔍'], fallbackEmoji: '🔍' }),
+        buildEmojiReplyButton({ text: 'Player Name Check', customEmojiId: UI_EMOJI_IDS['🔎'], fallbackEmoji: '🔎' }),
       ],
       [
         buildEmojiReplyButton({
           text: 'Top Up Wallet',
-          fallbackEmoji: '',
+          customEmojiId: UI_EMOJI_IDS['💳'],
+          fallbackEmoji: '💳',
           style: 'success',
         }),
       ],
       [
-        buildEmojiReplyButton({ text: 'Referral Program', fallbackEmoji: '' }),
-        buildEmojiReplyButton({ text: 'Support', fallbackEmoji: '' }),
+        buildEmojiReplyButton({ text: 'Referral Program', customEmojiId: UI_EMOJI_IDS['🤝'], fallbackEmoji: '🤝' }),
+        buildEmojiReplyButton({ text: 'Support', customEmojiId: UI_EMOJI_IDS['🛟'], fallbackEmoji: '🛟' }),
       ],
     ],
     resize_keyboard: true,
@@ -274,7 +304,7 @@ export async function sendPersistentMenuDock(ctx: CustomerBotContext): Promise<v
   await sendHtmlWithEmojiFallback(
     toTelegramHtmlApi(ctx),
     chatId,
-    '⚡ <b>Quick Menu ready</b> — tap the ⊞ button below anytime.',
+    `${tgEmoji('⚡')} <b>Quick Menu ready</b> — tap the ⊞ button below anytime.`,
     { reply_markup: buildPersistentMenuMarkup() },
   );
 }
