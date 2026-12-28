@@ -42,7 +42,7 @@ describe('Structured Loaded Accounts Stock & Delivery', () => {
     ).toBeNull();
   });
 
-  it('parses iTunes (12h), Xbox (48h + default link), and PSN (72h, no password) bulk lines', () => {
+  it('parses iTunes structured lines and freeform Xbox/PSN pasted account details', () => {
     const itunes = parseLoadedAccountLine(
       'itunes',
       'torijames682@yahoo.com | Saa112211 | https://8x-sms.com/api/public/message?key=abc',
@@ -58,31 +58,30 @@ describe('Structured Loaded Accounts Stock & Delivery', () => {
       expect(maskLoadedAccountPayload(itunes.payload)).toBe('iTunes: tor***@yahoo.com');
     }
 
-    const xboxDefault = parseLoadedAccountLine('xbox', 'player1@outlook.com | XbPass99');
-    expect(xboxDefault.ok).toBe(true);
-    if (xboxDefault.ok) {
-      expect(xboxDefault.payload).toEqual({
+    const xboxRawPaste = 'Mail: player1@outlook.com\nPass: XbPass99\nBackup: 1122-3344';
+    const xboxParsed = parseLoadedAccountLine('xbox', xboxRawPaste);
+    expect(xboxParsed.ok).toBe(true);
+    if (xboxParsed.ok) {
+      expect(xboxParsed.payload).toEqual({
         __loadedAccount: 'xbox',
-        email: 'player1@outlook.com',
-        password: 'XbPass99',
-        secondMailLink: XBOX_DEFAULT_SECOND_MAIL_LINK,
+        details: xboxRawPaste,
       });
-      expect(maskLoadedAccountPayload(xboxDefault.payload)).toBe('Xbox: pla***@outlook.com');
+      expect(maskLoadedAccountPayload(xboxParsed.payload)).toBe('Xbox: pla***@outlook.com');
     }
 
-    const psn = parseLoadedAccountLine('psn', 'psnuser@gmail.com | VKEY-9988-7766');
-    expect(psn.ok).toBe(true);
-    if (psn.ok) {
-      expect(psn.payload).toEqual({
+    const psnRawPaste = 'Email: psnuser@gmail.com\nKey: VKEY-9988-7766\nRegion: USA';
+    const psnParsed = parseLoadedAccountLine('psn', psnRawPaste);
+    expect(psnParsed.ok).toBe(true);
+    if (psnParsed.ok) {
+      expect(psnParsed.payload).toEqual({
         __loadedAccount: 'psn',
-        email: 'psnuser@gmail.com',
-        verificationKey: 'VKEY-9988-7766',
+        details: psnRawPaste,
       });
-      expect(maskLoadedAccountPayload(psn.payload)).toBe('PSN: psn***@gmail.com');
+      expect(maskLoadedAccountPayload(psnParsed.payload)).toBe('PSN: psn***@gmail.com');
     }
   });
 
-  it('renders exact Telegram delivery cards for iTunes (12h), Xbox (48h), and PSN (72h)', () => {
+  it('renders iTunes structured card and verbatim Xbox (48h) / PSN (72h) account details', () => {
     const itunesRaw = serializeLoadedAccountPayload({
       __loadedAccount: 'itunes',
       email: 'torijames682@yahoo.com',
@@ -107,12 +106,12 @@ describe('Structured Loaded Accounts Stock & Delivery', () => {
     expect(itunesHtml).toContain('Code Collect Link :');
     expect(itunesHtml).toContain('https://8x-sms.com/api/public/message?key=0197');
 
+    const xboxPasted = 'Email: xb@outlook.com\nPass: XboxPass1\nLink: http://mail.hc0210.top/mail/';
     const xboxRaw = serializeLoadedAccountPayload({
       __loadedAccount: 'xbox',
-      email: 'xb@outlook.com',
-      password: 'XboxPass1',
-      secondMailLink: XBOX_DEFAULT_SECOND_MAIL_LINK,
+      details: xboxPasted,
     });
+    expect(xboxRaw).not.toContain('\n');
     const xboxHtml = CUSTOMER_COPY.orderReceiptDelivered({
       orderCode: 'ORD-XB01',
       productName: 'Xbox USA Account',
@@ -122,13 +121,12 @@ describe('Structured Loaded Accounts Stock & Delivery', () => {
       deliveredItems: [xboxRaw],
     });
     expect(xboxHtml).toContain("48 Hour's Warranty");
-    expect(xboxHtml).toContain('2nd Mail Login Link :');
-    expect(xboxHtml).toContain('http://mail.hc0210.top/mail/');
+    expect(xboxHtml).toContain(xboxPasted);
 
+    const psnPasted = 'Email: psn@gmail.com\nVerification Key: KEY-1234\nNote: Do not change pass';
     const psnRaw = serializeLoadedAccountPayload({
       __loadedAccount: 'psn',
-      email: 'psn@gmail.com',
-      verificationKey: 'KEY-1234',
+      details: psnPasted,
     });
     const psnHtml = CUSTOMER_COPY.orderReceiptDelivered({
       orderCode: 'ORD-PS01',
@@ -139,8 +137,24 @@ describe('Structured Loaded Accounts Stock & Delivery', () => {
       deliveredItems: [psnRaw],
     });
     expect(psnHtml).toContain("72 Hour's Warranty");
-    expect(psnHtml).toContain('Verification Key :');
-    expect(psnHtml).toContain('KEY-1234');
-    expect(psnHtml).not.toContain('Password');
+    expect(psnHtml).toContain(psnPasted);
+
+    // Backward compatibility with previously stored structured Xbox items
+    const legacyXboxRaw = serializeLoadedAccountPayload({
+      __loadedAccount: 'xbox',
+      email: 'legacy@outlook.com',
+      password: 'OldPassword1',
+      secondMailLink: XBOX_DEFAULT_SECOND_MAIL_LINK,
+    });
+    const legacyXboxHtml = CUSTOMER_COPY.orderReceiptDelivered({
+      orderCode: 'ORD-XB02',
+      productName: 'Xbox USA Account',
+      packageName: '$300 USA Account',
+      quantity: 1,
+      totalAmount: '240.0000',
+      deliveredItems: [legacyXboxRaw],
+    });
+    expect(legacyXboxHtml).toContain('2nd Mail Login Link :');
+    expect(legacyXboxHtml).toContain('http://mail.hc0210.top/mail/');
   });
 });

@@ -13,15 +13,17 @@ export interface ItunesLoadedAccountPayload {
 
 export interface XboxLoadedAccountPayload {
   __loadedAccount: 'xbox';
-  email: string;
-  password: string;
-  secondMailLink: string;
+  details?: string;
+  email?: string;
+  password?: string;
+  secondMailLink?: string;
 }
 
 export interface PsnLoadedAccountPayload {
   __loadedAccount: 'psn';
-  email: string;
-  verificationKey: string;
+  details?: string;
+  email?: string;
+  verificationKey?: string;
 }
 
 export type LoadedAccountPayload =
@@ -70,17 +72,29 @@ export function serializeLoadedAccountPayload(payload: LoadedAccountPayload): st
         codeCollectLink: payload.codeCollectLink.trim(),
       });
     case 'xbox':
+      if (typeof payload.details === 'string' && payload.details.trim()) {
+        return JSON.stringify({
+          __loadedAccount: 'xbox',
+          details: payload.details.trim(),
+        });
+      }
       return JSON.stringify({
         __loadedAccount: 'xbox',
-        email: payload.email.trim(),
-        password: payload.password.trim(),
-        secondMailLink: payload.secondMailLink.trim() || XBOX_DEFAULT_SECOND_MAIL_LINK,
+        email: (payload.email ?? '').trim(),
+        password: (payload.password ?? '').trim(),
+        secondMailLink: (payload.secondMailLink ?? '').trim() || XBOX_DEFAULT_SECOND_MAIL_LINK,
       });
     case 'psn':
+      if (typeof payload.details === 'string' && payload.details.trim()) {
+        return JSON.stringify({
+          __loadedAccount: 'psn',
+          details: payload.details.trim(),
+        });
+      }
       return JSON.stringify({
         __loadedAccount: 'psn',
-        email: payload.email.trim(),
-        verificationKey: payload.verificationKey.trim(),
+        email: (payload.email ?? '').trim(),
+        verificationKey: (payload.verificationKey ?? '').trim(),
       });
   }
 }
@@ -102,6 +116,10 @@ export function parseLoadedAccountPayload(raw: string): LoadedAccountPayload | n
       return { __loadedAccount: 'itunes', email, password, codeCollectLink };
     }
     if (parsed.__loadedAccount === 'xbox') {
+      const details = typeof parsed.details === 'string' ? parsed.details.trim() : '';
+      if (details) {
+        return { __loadedAccount: 'xbox', details };
+      }
       const email = typeof parsed.email === 'string' ? parsed.email.trim() : '';
       const password = typeof parsed.password === 'string' ? parsed.password.trim() : '';
       const secondMailLink =
@@ -112,6 +130,10 @@ export function parseLoadedAccountPayload(raw: string): LoadedAccountPayload | n
       return { __loadedAccount: 'xbox', email, password, secondMailLink };
     }
     if (parsed.__loadedAccount === 'psn') {
+      const details = typeof parsed.details === 'string' ? parsed.details.trim() : '';
+      if (details) {
+        return { __loadedAccount: 'psn', details };
+      }
       const email = typeof parsed.email === 'string' ? parsed.email.trim() : '';
       const verificationKey =
         typeof parsed.verificationKey === 'string' ? parsed.verificationKey.trim() : '';
@@ -127,7 +149,7 @@ export function parseLoadedAccountPayload(raw: string): LoadedAccountPayload | n
 export function parseLoadedAccountLine(
   kind: LoadedAccountKind,
   rawLine: string,
-  defaultSecondMailLink = XBOX_DEFAULT_SECOND_MAIL_LINK,
+  _defaultSecondMailLink = XBOX_DEFAULT_SECOND_MAIL_LINK,
 ): { ok: true; payload: LoadedAccountPayload } | { ok: false; error: string } {
   const trimmed = rawLine.trim();
   if (!trimmed) {
@@ -145,53 +167,27 @@ export function parseLoadedAccountLine(
     return { ok: true, payload: existingJson };
   }
 
+  if (kind === 'xbox' || kind === 'psn') {
+    return {
+      ok: true,
+      payload: { __loadedAccount: kind, details: trimmed },
+    };
+  }
+
   const parts = (trimmed.includes('|') ? trimmed.split('|') : trimmed.split('\t')).map((p) =>
     p.trim(),
   );
 
-  if (kind === 'itunes') {
-    const [email, password, codeCollectLink] = parts;
-    if (!email || !password || !codeCollectLink) {
-      return {
-        ok: false,
-        error: 'iTunes format must be: Email | Password | Code Collect Link',
-      };
-    }
-    return {
-      ok: true,
-      payload: { __loadedAccount: 'itunes', email, password, codeCollectLink },
-    };
-  }
-
-  if (kind === 'xbox') {
-    const [email, password, customLink] = parts;
-    if (!email || !password) {
-      return {
-        ok: false,
-        error: 'Xbox format must be: Email | Password (or Email | Password | 2nd Mail Login Link)',
-      };
-    }
-    return {
-      ok: true,
-      payload: {
-        __loadedAccount: 'xbox',
-        email,
-        password,
-        secondMailLink: customLink || defaultSecondMailLink || XBOX_DEFAULT_SECOND_MAIL_LINK,
-      },
-    };
-  }
-
-  const [email, verificationKey] = parts;
-  if (!email || !verificationKey) {
+  const [email, password, codeCollectLink] = parts;
+  if (!email || !password || !codeCollectLink) {
     return {
       ok: false,
-      error: 'PSN format must be: Email | Verification Key',
+      error: 'iTunes format must be: Email | Password | Code Collect Link',
     };
   }
   return {
     ok: true,
-    payload: { __loadedAccount: 'psn', email, verificationKey },
+    payload: { __loadedAccount: 'itunes', email, password, codeCollectLink },
   };
 }
 
@@ -208,15 +204,28 @@ function maskEmail(email: string): string {
   return `${trimmed.slice(0, 3)}***${trimmed.slice(-2)}`;
 }
 
+function maskRawDetails(details: string): string {
+  const emailMatch = details.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+  if (emailMatch?.[0]) {
+    return maskEmail(emailMatch[0]);
+  }
+  const firstLine =
+    details
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? details.trim();
+  if (firstLine.length <= 4) return '****';
+  return `${firstLine.slice(0, 3)}***${firstLine.slice(-3)}`;
+}
+
 export function maskLoadedAccountPayload(payload: LoadedAccountPayload): string {
-  const maskedEmail = maskEmail(payload.email);
   switch (payload.__loadedAccount) {
     case 'itunes':
-      return `iTunes: ${maskedEmail}`;
+      return `iTunes: ${maskEmail(payload.email)}`;
     case 'xbox':
-      return `Xbox: ${maskedEmail}`;
+      return `Xbox: ${payload.details ? maskRawDetails(payload.details) : maskEmail(payload.email ?? '')}`;
     case 'psn':
-      return `PSN: ${maskedEmail}`;
+      return `PSN: ${payload.details ? maskRawDetails(payload.details) : maskEmail(payload.email ?? '')}`;
   }
 }
 
@@ -229,15 +238,17 @@ export function formatLoadedAccountPlaintext(payload: LoadedAccountPayload): str
         `Code Collect Link : ${payload.codeCollectLink}`,
       ].join('\n');
     case 'xbox':
+      if (payload.details) return payload.details;
       return [
-        `Email : ${payload.email}`,
-        `Password : ${payload.password}`,
-        `2nd Mail Login Link : ${payload.secondMailLink}`,
+        `Email : ${payload.email ?? ''}`,
+        `Password : ${payload.password ?? ''}`,
+        `2nd Mail Login Link : ${payload.secondMailLink ?? XBOX_DEFAULT_SECOND_MAIL_LINK}`,
       ].join('\n');
     case 'psn':
+      if (payload.details) return payload.details;
       return [
-        `Email : ${payload.email}`,
-        `Verification Key : ${payload.verificationKey}`,
+        `Email : ${payload.email ?? ''}`,
+        `Verification Key : ${payload.verificationKey ?? ''}`,
       ].join('\n');
   }
 }

@@ -2,7 +2,6 @@
 
 import {
   LoadedAccountKind,
-  XBOX_DEFAULT_SECOND_MAIL_LINK,
   bulkUploadStockSchema,
   getLoadedAccountWarrantyHours,
   parseLoadedAccountLine,
@@ -41,17 +40,15 @@ interface LoadedAccountFormRow {
   email: string;
   password: string;
   codeCollectLink: string;
-  secondMailLink: string;
-  verificationKey: string;
+  details: string;
 }
 
-function createEmptyRow(xboxDefaultLink = XBOX_DEFAULT_SECOND_MAIL_LINK): LoadedAccountFormRow {
+function createEmptyRow(): LoadedAccountFormRow {
   return {
     email: '',
     password: '',
     codeCollectLink: '',
-    secondMailLink: xboxDefaultLink,
-    verificationKey: '',
+    details: '',
   };
 }
 
@@ -77,7 +74,6 @@ export function BulkUploadModal({
   const [rawText, setRawText] = useState('');
   const [uploadTab, setUploadTab] = useState<'form' | 'bulk'>('form');
   const [rows, setRows] = useState<LoadedAccountFormRow[]>([createEmptyRow()]);
-  const [xboxDefaultLink, setXboxDefaultLink] = useState(XBOX_DEFAULT_SECOND_MAIL_LINK);
   const [preview, setPreview] = useState<BulkPreviewResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,8 +100,7 @@ export function BulkUploadModal({
       setPackageId(initialPackageId || '');
       setRawText('');
       setUploadTab('form');
-      setXboxDefaultLink(XBOX_DEFAULT_SECOND_MAIL_LINK);
-      setRows([createEmptyRow(XBOX_DEFAULT_SECOND_MAIL_LINK)]);
+      setRows([createEmptyRow()]);
       setPreview(null);
       setError(null);
     }
@@ -136,6 +131,33 @@ export function BulkUploadModal({
       return { ok: true, rawText };
     }
 
+    if (loadedKind === 'xbox' || loadedKind === 'psn') {
+      const serialized: string[] = [];
+      for (let i = 0; i < rows.length; i += 1) {
+        const details = rows[i]!.details.trim();
+        if (!details && rows.length > 1) {
+          continue;
+        }
+        if (!details) {
+          return {
+            ok: false,
+            error: `Account #${i + 1}: Please paste the account details.`,
+          };
+        }
+        serialized.push(
+          serializeLoadedAccountPayload({
+            __loadedAccount: loadedKind,
+            details,
+          }),
+        );
+      }
+
+      if (serialized.length === 0) {
+        return { ok: false, error: 'Please paste at least one account.' };
+      }
+      return { ok: true, rawText: serialized.join('\n') };
+    }
+
     if (uploadTab === 'form') {
       const serialized: string[] = [];
       for (let i = 0; i < rows.length; i += 1) {
@@ -143,65 +165,26 @@ export function BulkUploadModal({
         const email = row.email.trim();
         const password = row.password.trim();
         const codeCollectLink = row.codeCollectLink.trim();
-        const secondMailLink =
-          row.secondMailLink.trim() || xboxDefaultLink.trim() || XBOX_DEFAULT_SECOND_MAIL_LINK;
-        const verificationKey = row.verificationKey.trim();
 
-        const isRowBlank =
-          loadedKind === 'itunes'
-            ? !email && !password && !codeCollectLink
-            : loadedKind === 'xbox'
-              ? !email && !password
-              : !email && !verificationKey;
+        const isRowBlank = !email && !password && !codeCollectLink;
         if (isRowBlank && rows.length > 1) {
           continue;
         }
 
-        if (loadedKind === 'itunes') {
-          if (!email || !password || !codeCollectLink) {
-            return {
-              ok: false,
-              error: `Account #${i + 1}: Email, Password, and Code Collect Link are all required.`,
-            };
-          }
-          serialized.push(
-            serializeLoadedAccountPayload({
-              __loadedAccount: 'itunes',
-              email,
-              password,
-              codeCollectLink,
-            }),
-          );
-        } else if (loadedKind === 'xbox') {
-          if (!email || !password) {
-            return {
-              ok: false,
-              error: `Account #${i + 1}: Email and Password are required.`,
-            };
-          }
-          serialized.push(
-            serializeLoadedAccountPayload({
-              __loadedAccount: 'xbox',
-              email,
-              password,
-              secondMailLink,
-            }),
-          );
-        } else {
-          if (!email || !verificationKey) {
-            return {
-              ok: false,
-              error: `Account #${i + 1}: Email and Verification Key are required.`,
-            };
-          }
-          serialized.push(
-            serializeLoadedAccountPayload({
-              __loadedAccount: 'psn',
-              email,
-              verificationKey,
-            }),
-          );
+        if (!email || !password || !codeCollectLink) {
+          return {
+            ok: false,
+            error: `Account #${i + 1}: Email, Password, and Code Collect Link are all required.`,
+          };
         }
+        serialized.push(
+          serializeLoadedAccountPayload({
+            __loadedAccount: 'itunes',
+            email,
+            password,
+            codeCollectLink,
+          }),
+        );
       }
 
       if (serialized.length === 0) {
@@ -210,7 +193,7 @@ export function BulkUploadModal({
       return { ok: true, rawText: serialized.join('\n') };
     }
 
-    // Bulk Paste tab for Loaded Accounts
+    // Bulk Paste tab for iTunes Loaded Accounts
     const lines = rawText
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -220,7 +203,7 @@ export function BulkUploadModal({
     }
     const serialized: string[] = [];
     for (let i = 0; i < lines.length; i += 1) {
-      const parsed = parseLoadedAccountLine(loadedKind, lines[i]!, xboxDefaultLink.trim());
+      const parsed = parseLoadedAccountLine('itunes', lines[i]!);
       if (!parsed.ok) {
         return { ok: false, error: `Line ${i + 1}: ${parsed.error}` };
       }
@@ -311,11 +294,7 @@ export function BulkUploadModal({
   const bulkPlaceholder =
     loadedKind === 'itunes'
       ? 'user1@yahoo.com | Pass1234 | https://8x-sms.com/api/public/message?key=abc\nuser2@yahoo.com | Pass5678 | https://8x-sms.com/api/public/message?key=xyz'
-      : loadedKind === 'xbox'
-        ? 'xbox1@outlook.com | Pass1234\nxbox2@outlook.com | Pass5678 | http://mail.hc0210.top/mail/'
-        : loadedKind === 'psn'
-          ? 'psn1@gmail.com | VERIFY-KEY-1111\npsn2@gmail.com | VERIFY-KEY-2222'
-          : 'CODE-1111-2222\nCODE-3333-4444';
+      : 'CODE-1111-2222\nCODE-3333-4444';
 
   return (
     <Dialog
@@ -390,43 +369,93 @@ export function BulkUploadModal({
                   {getLoadedAccountWarrantyHours(loadedKind)}h Warranty
                 </Badge>
               </div>
-              <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 text-xs">
-                <button
-                  type="button"
-                  disabled={Boolean(preview)}
-                  onClick={() => {
-                    setUploadTab('form');
-                    setError(null);
-                  }}
-                  className={cn(
-                    'rounded-md px-2.5 py-1 font-medium transition-colors',
-                    uploadTab === 'form'
-                      ? 'bg-cyan-500/20 text-cyan-200'
-                      : 'text-muted hover:text-ink',
-                  )}
-                >
-                  Structured Form
-                </button>
-                <button
-                  type="button"
-                  disabled={Boolean(preview)}
-                  onClick={() => {
-                    setUploadTab('bulk');
-                    setError(null);
-                  }}
-                  className={cn(
-                    'rounded-md px-2.5 py-1 font-medium transition-colors',
-                    uploadTab === 'bulk'
-                      ? 'bg-cyan-500/20 text-cyan-200'
-                      : 'text-muted hover:text-ink',
-                  )}
-                >
-                  Bulk Paste
-                </button>
-              </div>
+              {loadedKind === 'itunes' ? (
+                <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 text-xs">
+                  <button
+                    type="button"
+                    disabled={Boolean(preview)}
+                    onClick={() => {
+                      setUploadTab('form');
+                      setError(null);
+                    }}
+                    className={cn(
+                      'rounded-md px-2.5 py-1 font-medium transition-colors',
+                      uploadTab === 'form'
+                        ? 'bg-cyan-500/20 text-cyan-200'
+                        : 'text-muted hover:text-ink',
+                    )}
+                  >
+                    Structured Form
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(preview)}
+                    onClick={() => {
+                      setUploadTab('bulk');
+                      setError(null);
+                    }}
+                    className={cn(
+                      'rounded-md px-2.5 py-1 font-medium transition-colors',
+                      uploadTab === 'bulk'
+                        ? 'bg-cyan-500/20 text-cyan-200'
+                        : 'text-muted hover:text-ink',
+                    )}
+                  >
+                    Bulk Paste
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[11px] text-muted">Sent to customer as pasted</span>
+              )}
             </div>
 
-            {uploadTab === 'form' ? (
+            {loadedKind === 'xbox' || loadedKind === 'psn' ? (
+              <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
+                {rows.map((row, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-2 rounded-xl border border-border bg-[#0B1120] p-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Account #{idx + 1}
+                      </span>
+                      {rows.length > 1 && !preview && (
+                        <button
+                          type="button"
+                          onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}
+                          className="inline-flex items-center gap-1 text-[11px] text-rose-400 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Remove
+                        </button>
+                      )}
+                    </div>
+
+                    <Textarea
+                      rows={5}
+                      disabled={Boolean(preview)}
+                      placeholder="Paste full account details here — the bot will send this text to the customer exactly as entered."
+                      className="font-mono text-xs"
+                      value={row.details}
+                      onChange={(e) => updateRow(idx, { details: e.target.value })}
+                    />
+                  </div>
+                ))}
+
+                {!preview && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setRows((prev) => [...prev, createEmptyRow()])}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Another Account
+                  </Button>
+                )}
+              </div>
+            ) : uploadTab === 'form' ? (
               <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
                 {rows.map((row, idx) => (
                   <div
@@ -452,7 +481,7 @@ export function BulkUploadModal({
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       <div>
                         <label className="mb-1 block text-[11px] font-medium text-muted">
-                          {loadedKind === 'itunes' ? 'iCloud Mail (Email)' : 'Email'}
+                          iCloud Mail (Email)
                         </label>
                         <Input
                           disabled={Boolean(preview)}
@@ -463,63 +492,32 @@ export function BulkUploadModal({
                         />
                       </div>
 
-                      {loadedKind === 'psn' ? (
-                        <div>
-                          <label className="mb-1 block text-[11px] font-medium text-muted">
-                            Verification Key
-                          </label>
-                          <Input
-                            disabled={Boolean(preview)}
-                            placeholder="Enter verification key"
-                            className="font-mono text-xs"
-                            value={row.verificationKey}
-                            onChange={(e) => updateRow(idx, { verificationKey: e.target.value })}
-                          />
-                        </div>
-                      ) : (
-                        <div>
-                          <label className="mb-1 block text-[11px] font-medium text-muted">
-                            Password
-                          </label>
-                          <Input
-                            disabled={Boolean(preview)}
-                            placeholder="Account password"
-                            className="font-mono text-xs"
-                            value={row.password}
-                            onChange={(e) => updateRow(idx, { password: e.target.value })}
-                          />
-                        </div>
-                      )}
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-muted">
+                          Password
+                        </label>
+                        <Input
+                          disabled={Boolean(preview)}
+                          placeholder="Account password"
+                          className="font-mono text-xs"
+                          value={row.password}
+                          onChange={(e) => updateRow(idx, { password: e.target.value })}
+                        />
+                      </div>
                     </div>
 
-                    {loadedKind === 'itunes' && (
-                      <div>
-                        <label className="mb-1 block text-[11px] font-medium text-muted">
-                          Code Collect Link
-                        </label>
-                        <Input
-                          disabled={Boolean(preview)}
-                          placeholder="https://8x-sms.com/api/public/message?key=..."
-                          className="font-mono text-xs"
-                          value={row.codeCollectLink}
-                          onChange={(e) => updateRow(idx, { codeCollectLink: e.target.value })}
-                        />
-                      </div>
-                    )}
-
-                    {loadedKind === 'xbox' && (
-                      <div>
-                        <label className="mb-1 block text-[11px] font-medium text-muted">
-                          2nd Mail Login Link (Default pre-filled)
-                        </label>
-                        <Input
-                          disabled={Boolean(preview)}
-                          className="font-mono text-xs"
-                          value={row.secondMailLink}
-                          onChange={(e) => updateRow(idx, { secondMailLink: e.target.value })}
-                        />
-                      </div>
-                    )}
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-muted">
+                        Code Collect Link
+                      </label>
+                      <Input
+                        disabled={Boolean(preview)}
+                        placeholder="https://8x-sms.com/api/public/message?key=..."
+                        className="font-mono text-xs"
+                        value={row.codeCollectLink}
+                        onChange={(e) => updateRow(idx, { codeCollectLink: e.target.value })}
+                      />
+                    </div>
                   </div>
                 ))}
 
@@ -528,7 +526,7 @@ export function BulkUploadModal({
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setRows((prev) => [...prev, createEmptyRow(xboxDefaultLink)])}
+                    onClick={() => setRows((prev) => [...prev, createEmptyRow()])}
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Another Account
@@ -536,42 +534,22 @@ export function BulkUploadModal({
                 )}
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {loadedKind === 'xbox' && (
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-muted">
-                      Default 2nd Mail Login Link (applied automatically when omitted)
-                    </label>
-                    <Input
-                      disabled={Boolean(preview)}
-                      className="font-mono text-xs"
-                      value={xboxDefaultLink}
-                      onChange={(e) => setXboxDefaultLink(e.target.value)}
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="bulk-stock-lines"
-                    className="mb-1 block text-xs font-medium text-ink"
-                  >
-                    {loadedKind === 'itunes'
-                      ? 'One per line: Email | Password | Code Collect Link'
-                      : loadedKind === 'xbox'
-                        ? 'One per line: Email | Password (optional: | 2nd Mail Login Link)'
-                        : 'One per line: Email | Verification Key'}
-                  </label>
-                  <Textarea
-                    id="bulk-stock-lines"
-                    rows={6}
-                    disabled={Boolean(preview)}
-                    placeholder={bulkPlaceholder}
-                    className="font-mono text-xs"
-                    value={rawText}
-                    onChange={(e) => setRawText(e.target.value)}
-                  />
-                </div>
+              <div>
+                <label
+                  htmlFor="bulk-stock-lines"
+                  className="mb-1 block text-xs font-medium text-ink"
+                >
+                  One per line: Email | Password | Code Collect Link
+                </label>
+                <Textarea
+                  id="bulk-stock-lines"
+                  rows={6}
+                  disabled={Boolean(preview)}
+                  placeholder={bulkPlaceholder}
+                  className="font-mono text-xs"
+                  value={rawText}
+                  onChange={(e) => setRawText(e.target.value)}
+                />
               </div>
             )}
           </div>

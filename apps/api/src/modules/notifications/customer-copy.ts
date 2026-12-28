@@ -61,18 +61,24 @@ function formatLoadedAccountHtmlBlock(payload: LoadedAccountPayload): string {
         `<b>Code Collect Link :</b> ${escapeHtml(payload.codeCollectLink)}`,
       ].join('\n');
     case 'xbox':
+      if (payload.details) {
+        return escapeHtml(payload.details);
+      }
       return [
-        `<b>Email :</b> <code>${escapeHtml(payload.email)}</code>`,
+        `<b>Email :</b> <code>${escapeHtml(payload.email ?? '')}</code>`,
         '',
-        `<b>Password :</b> <code>${escapeHtml(payload.password)}</code>`,
+        `<b>Password :</b> <code>${escapeHtml(payload.password ?? '')}</code>`,
         '',
-        `<b>2nd Mail Login Link :</b> ${escapeHtml(payload.secondMailLink)}`,
+        `<b>2nd Mail Login Link :</b> ${escapeHtml(payload.secondMailLink ?? '')}`,
       ].join('\n');
     case 'psn':
+      if (payload.details) {
+        return escapeHtml(payload.details);
+      }
       return [
-        `<b>Email :</b> <code>${escapeHtml(payload.email)}</code>`,
+        `<b>Email :</b> <code>${escapeHtml(payload.email ?? '')}</code>`,
         '',
-        `<b>Verification Key :</b> <code>${escapeHtml(payload.verificationKey)}</code>`,
+        `<b>Verification Key :</b> <code>${escapeHtml(payload.verificationKey ?? '')}</code>`,
       ].join('\n');
   }
 }

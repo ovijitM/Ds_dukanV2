@@ -149,48 +149,56 @@ export function SecretRevealDialog({
               </Button>
             </div>
             {parsedLoadedAccount ? (
-              <dl className="space-y-2 rounded-xl border border-emerald-500/30 bg-[#070B14] p-3.5 text-xs">
-                <div>
-                  <dt className="text-[11px] text-muted">
-                    {parsedLoadedAccount.__loadedAccount === 'itunes' ? 'iCloud Mail' : 'Email'}
-                  </dt>
-                  <dd className="mt-0.5 select-all break-all font-mono text-sm text-emerald-300">
-                    {parsedLoadedAccount.email}
-                  </dd>
+              parsedLoadedAccount.__loadedAccount !== 'itunes' && parsedLoadedAccount.details ? (
+                <div className="rounded-xl border border-emerald-500/30 bg-[#070B14] p-3.5">
+                  <pre className="select-all whitespace-pre-wrap break-words font-mono text-sm text-emerald-300">
+                    {parsedLoadedAccount.details}
+                  </pre>
                 </div>
-                {parsedLoadedAccount.__loadedAccount !== 'psn' && (
+              ) : (
+                <dl className="space-y-2 rounded-xl border border-emerald-500/30 bg-[#070B14] p-3.5 text-xs">
                   <div>
-                    <dt className="text-[11px] text-muted">Password</dt>
+                    <dt className="text-[11px] text-muted">
+                      {parsedLoadedAccount.__loadedAccount === 'itunes' ? 'iCloud Mail' : 'Email'}
+                    </dt>
                     <dd className="mt-0.5 select-all break-all font-mono text-sm text-emerald-300">
-                      {parsedLoadedAccount.password}
+                      {parsedLoadedAccount.email}
                     </dd>
                   </div>
-                )}
-                {parsedLoadedAccount.__loadedAccount === 'itunes' && (
-                  <div>
-                    <dt className="text-[11px] text-muted">Code Collect Link</dt>
-                    <dd className="mt-0.5 select-all break-all font-mono text-xs text-cyan-300">
-                      {parsedLoadedAccount.codeCollectLink}
-                    </dd>
-                  </div>
-                )}
-                {parsedLoadedAccount.__loadedAccount === 'xbox' && (
-                  <div>
-                    <dt className="text-[11px] text-muted">2nd Mail Login Link</dt>
-                    <dd className="mt-0.5 select-all break-all font-mono text-xs text-cyan-300">
-                      {parsedLoadedAccount.secondMailLink}
-                    </dd>
-                  </div>
-                )}
-                {parsedLoadedAccount.__loadedAccount === 'psn' && (
-                  <div>
-                    <dt className="text-[11px] text-muted">Verification Key</dt>
-                    <dd className="mt-0.5 select-all break-all font-mono text-sm text-emerald-300">
-                      {parsedLoadedAccount.verificationKey}
-                    </dd>
-                  </div>
-                )}
-              </dl>
+                  {parsedLoadedAccount.__loadedAccount !== 'psn' && (
+                    <div>
+                      <dt className="text-[11px] text-muted">Password</dt>
+                      <dd className="mt-0.5 select-all break-all font-mono text-sm text-emerald-300">
+                        {parsedLoadedAccount.password}
+                      </dd>
+                    </div>
+                  )}
+                  {parsedLoadedAccount.__loadedAccount === 'itunes' && (
+                    <div>
+                      <dt className="text-[11px] text-muted">Code Collect Link</dt>
+                      <dd className="mt-0.5 select-all break-all font-mono text-xs text-cyan-300">
+                        {parsedLoadedAccount.codeCollectLink}
+                      </dd>
+                    </div>
+                  )}
+                  {parsedLoadedAccount.__loadedAccount === 'xbox' && (
+                    <div>
+                      <dt className="text-[11px] text-muted">2nd Mail Login Link</dt>
+                      <dd className="mt-0.5 select-all break-all font-mono text-xs text-cyan-300">
+                        {parsedLoadedAccount.secondMailLink}
+                      </dd>
+                    </div>
+                  )}
+                  {parsedLoadedAccount.__loadedAccount === 'psn' && (
+                    <div>
+                      <dt className="text-[11px] text-muted">Verification Key</dt>
+                      <dd className="mt-0.5 select-all break-all font-mono text-sm text-emerald-300">
+                        {parsedLoadedAccount.verificationKey}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              )
             ) : (
               <div className="rounded-xl border border-emerald-500/30 bg-[#070B14] px-3.5 py-3">
                 <code className="select-all break-all font-mono text-sm text-emerald-300">

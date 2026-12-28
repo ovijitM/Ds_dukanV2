@@ -131,13 +131,15 @@ function formatOrderDetailHtml(ord: CustomerOrderView): string {
           lines.push(
             `${prefix}<b>iCloud Mail :</b> <code>${escapeHtml(loaded.email)}</code>\n<b>Password  :</b> <code>${escapeHtml(loaded.password)}</code>\n<b>Code Collect Link :</b> ${escapeHtml(loaded.codeCollectLink)}`,
           );
+        } else if (loaded.details) {
+          lines.push(`${prefix}${escapeHtml(loaded.details)}`);
         } else if (loaded.__loadedAccount === 'xbox') {
           lines.push(
-            `${prefix}<b>Email :</b> <code>${escapeHtml(loaded.email)}</code>\n<b>Password :</b> <code>${escapeHtml(loaded.password)}</code>\n<b>2nd Mail Login Link :</b> ${escapeHtml(loaded.secondMailLink)}`,
+            `${prefix}<b>Email :</b> <code>${escapeHtml(loaded.email ?? '')}</code>\n<b>Password :</b> <code>${escapeHtml(loaded.password ?? '')}</code>\n<b>2nd Mail Login Link :</b> ${escapeHtml(loaded.secondMailLink ?? '')}`,
           );
         } else {
           lines.push(
-            `${prefix}<b>Email :</b> <code>${escapeHtml(loaded.email)}</code>\n<b>Verification Key :</b> <code>${escapeHtml(loaded.verificationKey)}</code>`,
+            `${prefix}<b>Email :</b> <code>${escapeHtml(loaded.email ?? '')}</code>\n<b>Verification Key :</b> <code>${escapeHtml(loaded.verificationKey ?? '')}</code>`,
           );
         }
       } else {
