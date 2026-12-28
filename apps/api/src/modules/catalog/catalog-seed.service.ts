@@ -17,7 +17,7 @@ import {
   VOUCHER_PRODUCTS,
 } from './seeds';
 
-const VOUCHER_ROOT_SLUG = 'voucher-products';
+const VOUCHER_SLUGS = new Set(VOUCHER_PRODUCTS.map((p) => p.slug));
 
 export interface CatalogSeedSummary {
   categories: number;
@@ -35,22 +35,11 @@ export class CatalogSeedService {
   ) {}
 
   /**
-   * Seeds only the voucher categories, products and packages; the rest of the catalog is untouched.
-   * Unlike the full seed, it also updates the cost price of existing packages.
+   * Idempotently seeds the whole 4-step catalog (Discover -> Game -> Variant -> Packages), vouchers
+   * included, and migrates legacy categories cleanly. Existing `syncPackages` products get their default
+   * sell prices back; existing cost prices are only updated for vouchers.
    */
-  async seedVouchers(actor?: AuditActorMeta): Promise<CatalogSeedSummary> {
-    return this.seedDefaultTaxonomy(actor, true);
-  }
-
-  /** Idempotently seeds the 4-step gaming taxonomy (Discover -> Game -> Variant -> Packages) and migrates legacy categories cleanly. */
-  async seedDefaultTaxonomy(
-    actor?: AuditActorMeta,
-    vouchersOnly = false,
-  ): Promise<CatalogSeedSummary> {
-    const seedCategories = vouchersOnly
-      ? SEED_CATEGORIES.filter((c) => [c.slug, c.parentSlug].includes(VOUCHER_ROOT_SLUG))
-      : SEED_CATEGORIES;
-    const seedProducts = vouchersOnly ? VOUCHER_PRODUCTS : SEED_PRODUCTS;
+  async seedDefaultTaxonomy(actor?: AuditActorMeta): Promise<CatalogSeedSummary> {
     const legacyCategories = await this.categoryModel
       .find({ slug: { $in: [...LEGACY_CATEGORY_SLUGS] } })
       .select({ _id: 1, slug: 1 })
@@ -61,7 +50,7 @@ export class CatalogSeedService {
     const categoryIdBySlug = new Map<string, Types.ObjectId>();
     const parentCategoryIdBySubSlug = new Map<string, Types.ObjectId>();
 
-    for (const cat of seedCategories) {
+    for (const cat of SEED_CATEGORIES) {
       const parentId = cat.parentSlug ? (categoryIdBySlug.get(cat.parentSlug) ?? null) : null;
       const doc = await this.categoryModel
         .findOneAndUpdate(
@@ -103,7 +92,7 @@ export class CatalogSeedService {
     }
 
     let pkgTotal = 0;
-    for (const prod of seedProducts) {
+    for (const prod of SEED_PRODUCTS) {
       const categoryId = categoryIdBySlug.get(prod.categorySlug)!;
       const prodDoc = await this.productModel
         .findOneAndUpdate(
@@ -237,7 +226,7 @@ export class CatalogSeedService {
         }
         if (prod.syncPackages) {
           pkgPatch.price = toDecimal128(pkg.price);
-          if (vouchersOnly) {
+          if (VOUCHER_SLUGS.has(prod.slug)) {
             pkgPatch.costPrice = toDecimal128(pkg.costPrice);
           }
           pkgPatch.fallbackEmoji = prod.fallbackEmoji;
@@ -268,7 +257,7 @@ export class CatalogSeedService {
     }
 
     // Safely hide retired default placeholders if untouched
-    for (const retired of vouchersOnly ? [] : RETIRED_DEFAULT_PRODUCTS) {
+    for (const retired of RETIRED_DEFAULT_PRODUCTS) {
       await this.productModel
         .updateOne(
           { slug: retired.slug, name: retired.name },
@@ -278,7 +267,7 @@ export class CatalogSeedService {
     }
 
     // Remove retired categories only if no products or subcategories remain under them
-    for (const legacyCat of vouchersOnly ? [] : legacyCategories) {
+    for (const legacyCat of legacyCategories) {
       const [prodCount, childCount] = await Promise.all([
         this.productModel.countDocuments({ categoryId: legacyCat._id }).exec(),
         this.categoryModel.countDocuments({ parentId: legacyCat._id }).exec(),
@@ -289,8 +278,8 @@ export class CatalogSeedService {
     }
 
     const summary = {
-      categories: seedCategories.length,
-      products: seedProducts.length,
+      categories: SEED_CATEGORIES.length,
+      products: SEED_PRODUCTS.length,
       packages: pkgTotal,
     };
 
@@ -299,7 +288,7 @@ export class CatalogSeedService {
         ...actor,
         action: 'CATALOG_SEEDED',
         module: 'catalog',
-        targetId: vouchersOnly ? VOUCHER_ROOT_SLUG : 'default-taxonomy',
+        targetId: 'default-taxonomy',
         afterSnapshot: summary,
       });
     }

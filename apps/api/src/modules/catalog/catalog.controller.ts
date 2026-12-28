@@ -160,18 +160,7 @@ export class CatalogController {
   @Post('seed')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions(Permission.CATALOG_MANAGE)
-  async seed(@CurrentStaff() staff: AuthenticatedStaff): Promise<{
-    categories: number;
-    products: number;
-    packages: number;
-  }> {
+  async seed(@CurrentStaff() staff: AuthenticatedStaff): Promise<CatalogSeedSummary> {
     return this.catalogSeedService.seedDefaultTaxonomy(this.toActor(staff));
-  }
-
-  @Post('seed/vouchers')
-  @HttpCode(HttpStatus.OK)
-  @RequirePermissions(Permission.CATALOG_MANAGE)
-  async seedVouchers(@CurrentStaff() staff: AuthenticatedStaff): Promise<CatalogSeedSummary> {
-    return this.catalogSeedService.seedVouchers(this.toActor(staff));
   }
 }

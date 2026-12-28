@@ -323,7 +323,7 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     expect(auditCount).toBeGreaterThanOrEqual(3);
   });
 
-  it('POST /api/v1/catalog/seed/vouchers updates vouchers and leaves other products untouched', async () => {
+  it('POST /api/v1/catalog/seed resets vouchers and prices in one run without touching stock', async () => {
     const post = (url: string, cookie: string) =>
       ctx.app.inject({ method: 'POST', url, headers: { cookie } });
     const pkgsOf = async (slug: string) => {
@@ -331,12 +331,15 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       return packageModel.find({ productId: prod?._id }).sort({ sortOrder: 1 }).lean();
     };
 
-    expect((await post('/api/v1/catalog/seed/vouchers', supportCookie)).statusCode).toBe(403);
+    expect((await post('/api/v1/catalog/seed', supportCookie)).statusCode).toBe(403);
+    expect((await post('/api/v1/catalog/seed/vouchers', managerCookie)).statusCode).toBe(404);
     expect((await post('/api/v1/catalog/seed', managerCookie)).statusCode).toBe(200);
 
-    // Admin edits outside vouchers must survive; stale voucher data must be replaced
     const [uc] = await pkgsOf('pubg-auto-top-up');
-    await packageModel.updateOne({ _id: uc._id }, { $set: { price: '77.0000', isActive: false } });
+    await packageModel.updateOne(
+      { _id: uc._id },
+      { $set: { price: '77.0000', costPrice: '66.0000' } },
+    );
     const key660 = (await pkgsOf('pubg-game-keys')).find((p) => p.name === 'PUBG 660 UC Code')!;
     await packageModel.updateOne(
       { _id: key660._id },
@@ -350,23 +353,16 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       price: '0.9200',
       costPrice: '0.8400',
     });
-    const nonVoucherIds = (
-      await productModel
-        .find({ slug: { $nin: VOUCHER_PRODUCTS.map((p) => p.slug) } })
-        .select({ _id: 1 })
-        .lean()
-    ).map((p) => p._id);
-    const snapshot = async () =>
-      JSON.stringify([
-        await productModel.find({ _id: { $in: nonVoucherIds } }).sort({ _id: 1 }).lean(),
-        await packageModel.find({ productId: { $in: nonVoucherIds } }).sort({ _id: 1 }).lean(),
-      ]);
-    const before = await snapshot();
 
-    const res = await post('/api/v1/catalog/seed/vouchers', managerCookie);
+    const res = await post('/api/v1/catalog/seed', managerCookie);
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ categories: 4, products: 5, packages: 34 });
-    expect(await snapshot()).toBe(before);
+    expect(res.json().products).toBe(SEED_PRODUCTS.length);
+
+    // Outside vouchers the sell price is reset, but an edited cost price is kept
+    const ucAfter = await packageModel.findById(uc._id).lean();
+    expect(ucAfter?.price.toString()).toBe(uc.price.toString());
+    expect(ucAfter?.costPrice.toString()).toBe('66.0000');
+    await packageModel.updateOne({ _id: uc._id }, { $set: { costPrice: uc.costPrice } });
 
     const updated = await packageModel.findById(key660._id).lean();
     expect(updated?.price.toString()).toBe('8.6500');
