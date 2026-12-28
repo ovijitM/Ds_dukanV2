@@ -18,6 +18,9 @@ import {
   supportHomeKeyboard,
 } from './ui.helpers';
 
+const SUPPORT_ADMIN_USERNAME = '@dssupportadmin';
+const SUPPORT_ADMIN_URL = 'https://t.me/dssupportadmin';
+
 function supportTicketHtml(
   ticket: Awaited<ReturnType<SupportService['getUserTicketById']>>,
 ): string {
@@ -65,8 +68,16 @@ export async function handleSupportInput(
       resetSession(ctx);
       await renderScreen(
         ctx,
-        `${tgEmoji('✅')} Ticket <code>${escapeHtml(ticket.ticketCode)}</code> was created.`,
-        new InlineKeyboard().text('My Tickets', 'support:tickets:1').text('Home', 'nav:home'),
+        [
+          `${tgEmoji('✅')} Ticket <code>${escapeHtml(ticket.ticketCode)}</code> was created.`,
+          '',
+          `💬 You can also contact our support admin directly: <b>${SUPPORT_ADMIN_USERNAME}</b>`,
+        ].join('\n'),
+        new InlineKeyboard()
+          .url('💬 Message Support Admin', SUPPORT_ADMIN_URL)
+          .row()
+          .text('My Tickets', 'support:tickets:1')
+          .text('Home', 'nav:home'),
         { forceNewMessage: true },
       );
       return;

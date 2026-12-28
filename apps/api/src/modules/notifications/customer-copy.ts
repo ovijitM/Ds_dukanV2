@@ -653,7 +653,11 @@ export const CUSTOMER_COPY = {
   },
 
   supportTicketCreated(params: { ticketCode: string }): string {
-    return `<b>Ticket Created:</b> <code>${escapeHtml(params.ticketCode)}</code>\n\nReply here anytime to add more details.`;
+    return [
+      `<b>Ticket Created:</b> <code>${escapeHtml(params.ticketCode)}</code>`,
+      '',
+      'Reply here anytime to add more details, or message our support admin directly: <b>@dssupportadmin</b>',
+    ].join('\n');
   },
 
   supportStaffReplied(params: { ticketCode: string; message: string }): string {
