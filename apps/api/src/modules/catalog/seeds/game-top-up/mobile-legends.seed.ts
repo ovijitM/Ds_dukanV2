@@ -28,7 +28,7 @@ export const MOBILE_LEGENDS_PRODUCTS: SeedProductDef[] = [
   {
     categorySlug: 'mobile-legends',
     slug: 'mobile-legends-global',
-    name: 'Mobile Legends (Global/USA)',
+    name: 'Mobile Legends Global/USA (Auto)',
     fallbackEmoji: '🌐',
     customEmojiId: CATALOG_EMOJI_IDS.globe,
     productType: ProductType.API_TOPUP,
@@ -74,7 +74,7 @@ export const MOBILE_LEGENDS_PRODUCTS: SeedProductDef[] = [
   {
     categorySlug: 'mobile-legends',
     slug: 'mobile-legends-singapore',
-    name: 'Mobile Legends (Malaysia/Singapore)',
+    name: 'Mobile Legends MY/SG (Auto)',
     fallbackEmoji: '🇸🇬',
     customEmojiId: CATALOG_EMOJI_IDS.flags.sg,
     productType: ProductType.API_TOPUP,
@@ -105,7 +105,7 @@ export const MOBILE_LEGENDS_PRODUCTS: SeedProductDef[] = [
   {
     categorySlug: 'mobile-legends',
     slug: 'mobile-legends-russia',
-    name: 'Mobile Legends (Russia)',
+    name: 'Mobile Legends Russia (Auto)',
     fallbackEmoji: '🇷🇺',
     customEmojiId: CATALOG_EMOJI_IDS.flags.ru,
     productType: ProductType.API_TOPUP,
@@ -134,7 +134,7 @@ export const MOBILE_LEGENDS_PRODUCTS: SeedProductDef[] = [
   {
     categorySlug: 'mobile-legends',
     slug: 'mobile-legends-philippines',
-    name: 'Mobile Legends (Philippines)',
+    name: 'Mobile Legends Philippines (Auto)',
     fallbackEmoji: '🇵🇭',
     customEmojiId: CATALOG_EMOJI_IDS.flags.ph,
     productType: ProductType.API_TOPUP,
@@ -164,7 +164,7 @@ export const MOBILE_LEGENDS_PRODUCTS: SeedProductDef[] = [
   {
     categorySlug: 'mobile-legends',
     slug: 'mobile-legends-indonesia',
-    name: 'Mobile Legends (Indonesia)',
+    name: 'Mobile Legends Indonesia (Auto)',
     fallbackEmoji: '🇮🇩',
     customEmojiId: CATALOG_EMOJI_IDS.flags.id,
     productType: ProductType.API_TOPUP,

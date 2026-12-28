@@ -303,14 +303,19 @@ export const CUSTOMER_COPY = {
     }
 
     if (params.parentCategorySlug === 'game-top-up' || params.categorySlug === 'game-top-up') {
+      const isAutoApi = params.fulfillmentMode === FulfillmentMode.AUTO_API;
       const lines = [
         `${brandEmoji('🎮')} <b>${escapeHtml(params.name.toUpperCase())}</b>`,
         '',
-        `${tgEmoji('⏱')} <b>Delivery Time:</b> 5–20 Minutes`,
+        isAutoApi
+          ? `${tgEmoji('⚡')} <b>Delivery Time:</b> Instant (Auto Top-Up)`
+          : `${tgEmoji('⏱')} <b>Delivery Time:</b> 5–20 Minutes`,
         '',
         `${tgEmoji('✅')} <b>100% Legit Products with Warranty.</b>`,
         '',
-        `${tgEmoji('📌')} <b>Note:</b> Delivery may occasionally be delayed due to stock availability, server issues, or high order volume. Thank you for your patience and understanding!`,
+        isAutoApi
+          ? `${tgEmoji('📌')} <b>Note:</b> Automated instant delivery right after confirmation. Rarely delayed during game server maintenance.`
+          : `${tgEmoji('📌')} <b>Note:</b> Delivery may occasionally be delayed due to stock availability, server issues, or high order volume. Thank you for your patience and understanding!`,
       ];
       if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
         lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);

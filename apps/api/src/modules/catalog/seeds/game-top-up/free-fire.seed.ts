@@ -62,7 +62,7 @@ export const FREE_FIRE_PRODUCTS: SeedProductDef[] = [
   {
     categorySlug: 'free-fire-top-up',
     slug: 'free-fire-indonesia',
-    name: 'Free Fire Indonesia',
+    name: 'Free Fire Indonesia (Auto)',
     fallbackEmoji: '🇮🇩',
     customEmojiId: CATALOG_EMOJI_IDS.flags.id,
     packageCustomEmojiId: CATALOG_EMOJI_IDS.freeFireDiamond,
