@@ -44,6 +44,7 @@ import {
 } from '../src/modules/notifications/telegram-html.util';
 import { Order } from '../src/modules/orders/schemas/order.schema';
 import { OrdersService } from '../src/modules/orders/orders.service';
+import { ReferralsService } from '../src/modules/referrals/referrals.service';
 import { StaffService } from '../src/modules/staff/staff.service';
 import { StockService } from '../src/modules/stock/stock.service';
 import { UsersService } from '../src/modules/users/users.service';
@@ -796,6 +797,8 @@ describe('Post-Commit Notifications Integration in OrdersService & WalletService
     expect(refCommissionJob!.html).toContain(checkout.order.orderCode);
     expect(refCommissionJob!.html).toContain('0.3000 USDT');
 
+    // Weekly payout moves the pending commission into the wallet, so the refund must claw it back
+    await ctx.app.get(ReferralsService).distributePendingWeeklyCommissions();
     transport.clear();
 
     // 4. FULL refund -> buyer refund alert + referrer clawback alert
@@ -879,6 +882,7 @@ describe('Post-Commit Notifications Integration in OrdersService & WalletService
     expect(secondOrder.order.status).toBe(OrderStatus.COMPLETED);
     spy.mockRestore();
 
+    await ctx.app.get(ReferralsService).distributePendingWeeklyCommissions();
     transport.clear();
     const orderDetail = await ordersService.findById(secondOrder.order.id);
     const firstItemId = orderDetail.stockItems[0]!.id;

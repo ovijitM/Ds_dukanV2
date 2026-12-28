@@ -56,7 +56,7 @@ Required production values in `.env`:
 
 ## 3. Launch Production Stack
 
-Every push to `main` (except docs-only changes) runs `.github/workflows/images.yml`: it builds the images, publishes them to GHCR, then connects to the VPS over SSH and runs `infra/scripts/deploy.sh`. The VPS never builds. The run fails if a container does not become healthy.
+Every push to `main` (except docs-only changes) runs `.github/workflows/images.yml`: it runs lint, typecheck and all tests, and stops there if anything fails. It then builds the images, publishes them to GHCR, then connects to the VPS over SSH and runs `infra/scripts/deploy.sh`. The VPS never builds. The run fails if a container does not become healthy.
 
 The workflow needs three GitHub secrets: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` and `DEPLOY_TARGET` (`user@host`). The matching public key in the VPS `~/.ssh/authorized_keys` must be restricted to the deploy command:
 

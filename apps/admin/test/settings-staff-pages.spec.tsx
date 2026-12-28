@@ -117,17 +117,18 @@ describe('Staff & System Settings pages', () => {
     await waitFor(() => {
       expect(screen.getByText(/greater than or equal to 5/i)).toBeInTheDocument();
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1); // Only initial GET
+    // The page also loads Spark diagnostics, so count saves rather than all requests
+    const patchCalls = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH');
+    expect(patchCalls()).toHaveLength(0);
 
     // Valid value submits PATCH without payment fields
     fireEvent.change(manualSlaInput, { target: { value: '35' } });
     fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(patchCalls()).toHaveLength(1);
     });
-    const [, patchInit] = fetchMock.mock.calls[1];
-    expect(patchInit?.method).toBe('PATCH');
+    const [, patchInit] = patchCalls()[0];
     const submitted = JSON.parse(String(patchInit?.body)) as Record<string, unknown>;
     expect(submitted.manualSlaMinutes).toBe(35);
     expect(submitted.minDepositUsdt).toBeUndefined();

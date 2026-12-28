@@ -649,7 +649,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       username: 'bep20_confirm_flow',
     });
 
-    const intentTime = new Date('2026-12-05T14:00:00Z');
+    const intentTime = new Date();
     const deposit = await paymentsService.createDepositIntent({
       userId: user.id,
       method: DepositMethod.BEP20_USDT,
@@ -782,7 +782,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       username: 'bep20_pending_lag',
     });
 
-    const now = new Date('2026-12-05T19:00:00Z');
+    const now = new Date();
     const deposit = await paymentsService.createDepositIntent({
       userId: user.id,
       method: DepositMethod.BEP20_USDT,
@@ -871,7 +871,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       username: 'bep20_exceptions',
     });
 
-    const now = new Date('2026-12-05T18:00:00Z');
+    const now = new Date();
     const recentBlockSec = Math.floor((now.getTime() - 30 * 60_000) / 1000);
     const oldBlockSec = Math.floor((now.getTime() - 25 * 3_600_000) / 1000);
 
@@ -1079,7 +1079,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       username: 'bep20_cap_and_clear',
     });
 
-    const now = new Date('2026-12-05T20:00:00Z');
+    const now = new Date();
     const unminedDep = await paymentsService.createDepositIntent({
       userId: user.id,
       method: DepositMethod.BEP20_USDT,
@@ -1209,7 +1209,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       username: 'bep20_addr_pin',
     });
 
-    const now = new Date('2026-12-05T21:00:00Z');
+    const now = new Date();
     const pinnedDeposit = await paymentsService.createDepositIntent({
       userId: user.id,
       method: DepositMethod.BEP20_USDT,
@@ -1289,7 +1289,7 @@ describe('PaymentsService BEP-20 Submission, Verification (>=15 Confs), Recheck 
       username: 'bep20_owner',
     });
 
-    const now = new Date('2026-12-05T22:00:00Z');
+    const now = new Date();
     const recentTsSec = Math.floor((now.getTime() - 60_000) / 1000);
     const hijackHash = `0x${'deafbeef'.repeat(8)}`;
 

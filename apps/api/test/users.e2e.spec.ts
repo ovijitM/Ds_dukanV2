@@ -202,6 +202,7 @@ describe('Users Module, Immutable Referrals & CRM RBAC (e2e)', () => {
       totalReferred: 0,
       qualifiedReferred: 0,
       totalEarned: '0.0000',
+      pendingEarned: '0.0000',
     });
 
     const foundByTg = await usersService.findByTelegramId('1001');

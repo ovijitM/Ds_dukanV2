@@ -26,6 +26,7 @@ import { ManualFulfillmentService } from '../src/modules/fulfillment/manual-fulf
 import { InMemoryNotificationTransport } from '../src/modules/notifications/notifications.service';
 import { NOTIFICATION_TRANSPORT } from '../src/modules/notifications/notifications.types';
 import { OrdersService } from '../src/modules/orders/orders.service';
+import { ReferralsService } from '../src/modules/referrals/referrals.service';
 import { Order } from '../src/modules/orders/schemas/order.schema';
 import { StaffService } from '../src/modules/staff/staff.service';
 import { SupportService } from '../src/modules/support/support.service';
@@ -659,7 +660,10 @@ describe('Phase 4 Verification Gate 4 (Multi-Order-Bots, AUTO_API, MANUAL_GROUP,
     const completedAuto = await orderModel.findById(createdAuto!.id).exec();
     expect(completedAuto!.status).toBe(OrderStatus.COMPLETED);
     expect(completedAuto!.externalApiRef).toBe(`pubg_mock-${completedAuto!.orderCode}`);
-    expect(completedAuto!.referralCommissionPaid).toBe(true);
+    expect(completedAuto!.referralCommissionPaid).toBe(false);
+    expect((await usersService.findById(referrerUserId)).walletBalance).toBe('0.0000');
+    await ctx.app.get(ReferralsService).distributePendingWeeklyCommissions();
+    expect((await orderModel.findById(createdAuto!.id).exec())!.referralCommissionPaid).toBe(true);
     const refUser = await usersService.findById(referrerUserId);
     expect(refUser.walletBalance).toBe('0.0200');
 

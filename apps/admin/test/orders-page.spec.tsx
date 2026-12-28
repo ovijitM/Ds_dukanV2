@@ -555,7 +555,8 @@ describe('/orders Console & Partial Refund Modal', () => {
         );
       }
       if (url.includes(`/orders/${ORDER_COMPLETED_ID}`)) {
-        return new Response(JSON.stringify(detailOrderCompleted), {
+        // Only the PUBG top-up products are invoice-eligible
+        return new Response(JSON.stringify({ ...detailOrderCompleted, invoiceEligible: true }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });

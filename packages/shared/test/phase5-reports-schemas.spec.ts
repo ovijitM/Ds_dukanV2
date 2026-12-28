@@ -39,7 +39,9 @@ describe('Phase 5 reports Zod schemas', () => {
   });
 
   it('validates overview chart window days (7, 14, 30)', () => {
-    expect(overviewMetricsQuerySchema.parse({}).days).toBe(14);
+    // No default here: the API falls back to `range`, then to 14 days
+    expect(overviewMetricsQuerySchema.parse({}).days).toBeUndefined();
+    expect(overviewMetricsQuerySchema.parse({ days: '14' }).days).toBe(14);
     expect(overviewMetricsQuerySchema.parse({ days: '30' }).days).toBe(30);
     expect(() => overviewMetricsQuerySchema.parse({ days: '90' })).toThrow();
   });
