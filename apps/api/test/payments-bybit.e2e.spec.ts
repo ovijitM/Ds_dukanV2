@@ -284,7 +284,7 @@ describe('PaymentsService Bybit Pay Master Read-Only V5 Verification (e2e)', () 
       username: 'bybit_happy',
     });
 
-    const now = new Date('2026-12-05T14:00:00Z');
+    const now = new Date();
     const deposit = await paymentsService.createDepositIntent({
       userId: user.id,
       method: DepositMethod.BYBIT_PAY_RO,
@@ -352,7 +352,7 @@ describe('PaymentsService Bybit Pay Master Read-Only V5 Verification (e2e)', () 
       username: 'bybit_replay_second',
     });
 
-    const now = new Date('2026-12-05T15:00:00Z');
+    const now = new Date();
     const txId = 'BYBIT-REPLAY-TX-1';
     mockedBybitRows = [
       {
@@ -410,7 +410,7 @@ describe('PaymentsService Bybit Pay Master Read-Only V5 Verification (e2e)', () 
       username: 'bybit_real_owner',
     });
 
-    const now = new Date('2026-12-05T16:00:00Z');
+    const now = new Date();
     const txId = 'BYBIT-HIJACK-TX-1';
     mockedBybitRows = [
       {
@@ -472,7 +472,7 @@ describe('PaymentsService Bybit Pay Master Read-Only V5 Verification (e2e)', () 
       username: 'bybit_status_states',
     });
 
-    const now = new Date('2026-12-05T17:00:00Z');
+    const now = new Date();
     const processingDeposit = await paymentsService.createDepositIntent({
       userId: user.id,
       method: DepositMethod.BYBIT_PAY_RO,
@@ -565,7 +565,7 @@ describe('PaymentsService Bybit Pay Master Read-Only V5 Verification (e2e)', () 
       username: 'bybit_other_user',
     });
 
-    const now = new Date('2026-12-05T18:00:00Z');
+    const now = new Date();
     mockedBybitRows = [
       {
         txID: 'BYBIT-NON-USDT',
@@ -688,7 +688,7 @@ describe('PaymentsService Bybit Pay Master Read-Only V5 Verification (e2e)', () 
       username: 'bybit_precheck_owner',
     });
 
-    const now = new Date('2026-12-05T19:00:00Z');
+    const now = new Date();
     const procTxId = 'BYBIT-PRECHECK-PROC-1';
     const failTxId = 'BYBIT-PRECHECK-FAIL-3';
     mockedBybitRows = [
@@ -803,7 +803,7 @@ describe('PaymentsService Bybit Pay Master Read-Only V5 Verification (e2e)', () 
       username: 'bybit_guards_and_dismiss',
     });
 
-    const now = new Date('2026-12-05T20:00:00Z');
+    const now = new Date();
     const dismissedDep = await paymentsService.createDepositIntent({
       userId: user.id,
       method: DepositMethod.BYBIT_PAY_RO,

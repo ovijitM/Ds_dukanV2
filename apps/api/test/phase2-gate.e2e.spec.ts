@@ -19,6 +19,7 @@ import { Package } from '../src/modules/catalog/schemas/package.schema';
 import { InMemoryNotificationTransport } from '../src/modules/notifications/notifications.service';
 import { NOTIFICATION_TRANSPORT } from '../src/modules/notifications/notifications.types';
 import { OrdersService } from '../src/modules/orders/orders.service';
+import { ReferralsService } from '../src/modules/referrals/referrals.service';
 import { Order } from '../src/modules/orders/schemas/order.schema';
 import { StaffService } from '../src/modules/staff/staff.service';
 import { StockItem } from '../src/modules/stock/schemas/stock-item.schema';
@@ -429,7 +430,11 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
       notificationTransport.getJobs().filter((j) => j.metadata?.kind === 'ORDER_DELIVERED'),
     ).toHaveLength(0);
 
-    // Step 5: Assert User B balance 5.0000, User A balance 0.0300 (1% of $3.00 profit), $10 pkg stockCountCached === 1
+    // Step 5: commission (1% of $3.00 profit) stays pending until the weekly payout credits User A
+    const userAPending = await userModel.findById(userAView.id).lean();
+    expect(fromDecimal128(userAPending!.walletBalance)).toBe('0.0000');
+    expect(fromDecimal128(userAPending!.referralStats.pendingEarned)).toBe('0.0300');
+    await ctx.app.get(ReferralsService).distributePendingWeeklyCommissions();
     const userADocAfterBuy = await userModel.findById(userAView.id).lean();
     const userBDocAfterBuy = await userModel.findById(userBView.id).lean();
     expect(fromDecimal128(userBDocAfterBuy!.walletBalance)).toBe('5.0000');
@@ -443,7 +448,7 @@ describe('Phase 2 Verification Gate 2 (Admin + Customer Bot + Wallet + Stock + R
       .getJobs()
       .find(
         (j) =>
-          j.metadata?.kind === 'REFERRAL_COMMISSION' &&
+          j.metadata?.kind === 'REFERRAL_COMMISSION_PENDING' &&
           j.chatId === String(userATgId),
       );
     expect(commissionNotif).toBeDefined();

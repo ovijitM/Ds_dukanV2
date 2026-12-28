@@ -1,7 +1,10 @@
 import {
   addUsdt,
+  FulfillmentMode,
   formatUsdt4,
+  OrderStatus,
   Permission,
+  ReferralCommissionStatus,
   StaffRole,
   UserStatus,
   WalletReferenceType,
@@ -10,9 +13,11 @@ import {
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { Connection, Model } from 'mongoose';
+import { Connection, Model, Types } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { toDecimal128 } from '../src/common/db/decimal128.util';
 import { AdminAuditLog } from '../src/modules/audit/schemas/admin-audit-log.schema';
+import { Order } from '../src/modules/orders/schemas/order.schema';
 import { ReferralsService } from '../src/modules/referrals/referrals.service';
 import { StaffService } from '../src/modules/staff/staff.service';
 import { User } from '../src/modules/users/schemas/user.schema';
@@ -412,6 +417,7 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
       referrer.referralCode,
     );
     expect(buyer.referredBy).toBe(referrer.id);
+    const commOrderId = new Types.ObjectId().toString();
 
     // referralCommissionEnabled: false skips ledger write
     const disabledRes = await runInTx((session) =>
@@ -447,11 +453,11 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
       await walletTxModel.countDocuments({ userId: referrer.id }),
     ).toBe(0);
 
-    // Valid order 20.0000 -> 0.2000 commission updates walletBalance and referralStats.totalEarned
+    // Valid order 20.0000 -> 0.2000 commission accrues as pending, without touching the wallet
     const commRes = await runInTx((session) =>
       referralsService.creditCommissionForCompletedOrder(
         {
-          orderId: 'ord-comm-1',
+          orderId: commOrderId,
           buyerUserId: buyer.id,
           orderTotalAmount: '20.0000',
           referralCommissionEnabled: true,
@@ -464,19 +470,43 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
       ratePct: 1,
       tierName: 'Starter',
       referrerId: referrer.id,
+      status: ReferralCommissionStatus.PENDING,
+      pendingTotalAfter: '0.2000',
     });
 
     const referrerAfterComm = await usersService.findByTelegramId('2010');
-    expect(referrerAfterComm?.walletBalance).toBe('0.2000');
-    expect(referrerAfterComm?.referralStats.totalEarned).toBe('0.2000');
+    expect(referrerAfterComm?.walletBalance).toBe('0.0000');
+    expect(referrerAfterComm?.referralStats.totalEarned).toBe('0.0000');
+    expect(referrerAfterComm?.referralStats.pendingEarned).toBe('0.2000');
     expect(referrerAfterComm?.referralStats.totalReferred).toBe(1);
     expect(referrerAfterComm?.referralStats.qualifiedReferred).toBe(1);
+
+    const orderModel = ctx.app.get<Model<Order>>(getModelToken(Order.name));
+    await orderModel.create([
+      {
+        _id: new Types.ObjectId(commOrderId),
+        orderCode: 'ORD-REFCOMM1',
+        idempotencyKey: 'ref-comm-order-1',
+        userId: new Types.ObjectId(buyer.id),
+        productId: new Types.ObjectId(),
+        packageId: new Types.ObjectId(),
+        quantity: 1,
+        unitPrice: toDecimal128('20.0000'),
+        totalAmount: toDecimal128('20.0000'),
+        fulfillmentMode: FulfillmentMode.AUTO_STOCK,
+        status: OrderStatus.COMPLETED,
+        referralCommissionStatus: ReferralCommissionStatus.PENDING,
+        referralCommissionAmount: toDecimal128('0.2000'),
+        referralCommissionRatePct: 1,
+        referralReferrerId: new Types.ObjectId(referrer.id),
+      },
+    ]);
 
     // Idempotent replay of creditCommissionForCompletedOrder for same orderId -> no double credit
     await runInTx((session) =>
       referralsService.creditCommissionForCompletedOrder(
         {
-          orderId: 'ord-comm-1',
+          orderId: commOrderId,
           buyerUserId: buyer.id,
           orderTotalAmount: '20.0000',
           referralCommissionEnabled: true,
@@ -485,8 +515,18 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
       ),
     );
     const referrerAfterReplay = await usersService.findByTelegramId('2010');
-    expect(referrerAfterReplay?.walletBalance).toBe('0.2000');
-    expect(referrerAfterReplay?.referralStats.totalEarned).toBe('0.2000');
+    expect(referrerAfterReplay?.walletBalance).toBe('0.0000');
+    expect(referrerAfterReplay?.referralStats.pendingEarned).toBe('0.2000');
+
+    // Weekly payout credits the wallet exactly once, even when it runs twice
+    const firstPayout = await referralsService.distributePendingWeeklyCommissions();
+    expect(firstPayout).toMatchObject({ paidOrders: 1, totalDistributedUsdt: '0.2000' });
+    const secondPayout = await referralsService.distributePendingWeeklyCommissions();
+    expect(secondPayout).toMatchObject({ paidOrders: 0, totalDistributedUsdt: '0.0000' });
+    const referrerAfterPayout = await usersService.findByTelegramId('2010');
+    expect(referrerAfterPayout?.walletBalance).toBe('0.2000');
+    expect(referrerAfterPayout?.referralStats.totalEarned).toBe('0.2000');
+    expect(referrerAfterPayout?.referralStats.pendingEarned).toBe('0.0000');
 
     // Review Focus #3: Referrer spends 0.2000 (balance === '0.0000')
     await runInTx((session) =>
@@ -507,7 +547,7 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
     const clawbackRes = await runInTx((session) =>
       referralsService.clawbackForRefundedOrder(
         {
-          orderId: 'ord-comm-1',
+          orderId: commOrderId,
           buyerUserId: buyer.id,
           refundAmount: '20.0000',
           refundSeq: '1',
@@ -518,6 +558,7 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
     );
     expect(clawbackRes).toEqual({
       clawbackAmount: '0.2000',
+      pendingReducedAmount: '0.0000',
       referrerId: referrer.id,
     });
 
@@ -554,7 +595,7 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
     expect(clawbackTx?.amount.toString()).toBe('-0.2000');
     expect(clawbackTx?.balanceBefore.toString()).toBe('0.0000');
     expect(clawbackTx?.balanceAfter.toString()).toBe('-0.2000');
-    expect(clawbackTx?.idempotencyKey).toBe('ref_clawback:ord-comm-1:1');
+    expect(clawbackTx?.idempotencyKey).toBe(`ref_clawback:${commOrderId}:1`);
 
     // Ledger invariant: balanceBefore + amount === balanceAfter for every referrer transaction
     const referrerTxs = await walletTxModel.find({ userId: referrer.id }).lean();
@@ -564,14 +605,17 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
       );
     }
     expect(
-      await walletTxModel.countDocuments({ idempotencyKey: 'ref_comm:ord-comm-1' }),
+      await walletTxModel.countDocuments({
+        userId: referrer.id,
+        type: WalletTxType.REFERRAL_COMMISSION,
+      }),
     ).toBe(1);
 
     // Idempotent replay of clawback -> no double clawback
     await runInTx((session) =>
       referralsService.clawbackForRefundedOrder(
         {
-          orderId: 'ord-comm-1',
+          orderId: commOrderId,
           buyerUserId: buyer.id,
           refundAmount: '20.0000',
           refundSeq: '1',
@@ -602,7 +646,7 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
     const tinyClawback = await runInTx((session) =>
       referralsService.clawbackForRefundedOrder(
         {
-          orderId: 'ord-comm-1',
+          orderId: commOrderId,
           buyerUserId: buyer.id,
           refundAmount: '0.0050',
           refundSeq: '2',
@@ -613,7 +657,7 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
     );
     expect(tinyClawback.clawbackAmount).toBe('0.0000');
     expect(
-      await walletTxModel.countDocuments({ idempotencyKey: 'ref_clawback:ord-comm-1:2' }),
+      await walletTxModel.countDocuments({ idempotencyKey: `ref_clawback:${commOrderId}:2` }),
     ).toBe(0);
 
     // Next ADMIN_CREDIT of 1.0000 settles negative balance cleanly to 0.8000
@@ -739,7 +783,11 @@ describe('Wallet Ledger, ACID Balance Ops & 1% Referral Engine (e2e)', () => {
         session,
       ),
     );
-    expect(clawbackTier2).toEqual({ clawbackAmount: '0.1000', referrerId: tierReferrer.id });
+    expect(clawbackTier2).toEqual({
+      clawbackAmount: '0.1000',
+      pendingReducedAmount: '0.0000',
+      referrerId: tierReferrer.id,
+    });
   });
 
   it('supports negative-capable ADMIN_DEBIT, concurrent idempotent adjustments, and validation guards', async () => {

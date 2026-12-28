@@ -9,6 +9,12 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const mockSearchParams = new URLSearchParams();
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => mockSearchParams,
+}));
+
 import StockPage from '../src/app/(dashboard)/stock/page';
 import { BulkUploadModal } from '../src/components/stock/bulk-upload-modal';
 import { SecretRevealDialog } from '../src/components/stock/secret-reveal-dialog';
@@ -193,13 +199,13 @@ describe('/stock Encrypted Vault page', () => {
 
     renderStockPage(StaffRole.MANAGER);
 
+    // Only AUTO_STOCK products get a card; stock rows load after choosing one
+    const steamCard = await screen.findByRole('heading', { name: 'Steam Gift Card' });
+    expect(screen.queryByText('Manual Topup')).not.toBeInTheDocument();
+    fireEvent.click(steamCard);
+
     // Stock item masked preview renders
     expect(await screen.findByText('STEAM-****-9911')).toBeInTheDocument();
-
-    // Only AUTO_STOCK product should appear in product filter options
-    const productSelect = screen.getByLabelText(/Filter by product/i);
-    expect(productSelect).toHaveTextContent('Steam Gift Card');
-    expect(productSelect).not.toHaveTextContent('Manual Topup');
 
     // Reveal Secret is visible and fetches GET /stock/:id/reveal
     const revealBtn = screen.getByRole('button', { name: /Reveal Secret/i });
@@ -208,7 +214,7 @@ describe('/stock Encrypted Vault page', () => {
     fireEvent.click(screen.getByRole('button', { name: /Close dialog/i }));
 
     // Open Bulk Upload modal and execute 2-step preview -> upload
-    fireEvent.click(screen.getByRole('button', { name: /Bulk Upload/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Upload Stock/i }));
 
     const linesInput = await screen.findByLabelText(/Credentials \/ codes/i);
     fireEvent.change(linesInput, {
@@ -261,6 +267,8 @@ describe('/stock Encrypted Vault page', () => {
 
     renderStockPage(StaffRole.OPERATOR, [Permission.STOCK_UPLOAD]);
 
+    // The vault opens on product cards; stock rows load after choosing a product
+    fireEvent.click(await screen.findByRole('heading', { name: 'Steam Gift Card' }));
     expect(await screen.findByText('STEAM-****-9911')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Reveal Secret/i })).not.toBeInTheDocument();
   });
@@ -363,15 +371,14 @@ describe('/stock Encrypted Vault page', () => {
 
     renderStockPage(StaffRole.MANAGER);
 
-    // Secondary product package name resolves in table and package dropdown
-    expect(await screen.findByText('XBOX-****-7788')).toBeInTheDocument();
-    expect(screen.getByText('Xbox $25 US')).toBeInTheDocument();
+    // Each product card lists its own packages, and no stock is requested yet
+    const xboxCard = await screen.findByRole('heading', { name: 'Xbox Gift Card' });
+    expect(await screen.findByText('Xbox $25 US')).toBeInTheDocument();
     expect(screen.getByText('Steam $10 Global')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/api/v1/stock'))).toBe(false);
 
-    // Selecting Xbox Gift Card (which has 2 packages) sends productId to GET /stock
-    fireEvent.change(screen.getByLabelText(/Filter by product/i), {
-      target: { value: AUTO_PRODUCT_2_ID },
-    });
+    // Opening the Xbox Gift Card (which has 2 packages) sends productId to GET /stock
+    fireEvent.click(xboxCard);
 
     await waitFor(() => {
       const productFilteredCall = fetchMock.mock.calls.find(([u]) =>
@@ -382,7 +389,9 @@ describe('/stock Encrypted Vault page', () => {
     });
     expect(await screen.findByText('XBOX-****-7788')).toBeInTheDocument();
     expect(screen.queryByText('STEAM-****-9911')).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/Filter by package/i)).not.toHaveTextContent('Steam $10 Global');
+    // Package name resolves in both the package filter and the table row
+    expect(screen.getAllByText('Xbox $25 US')).toHaveLength(2);
+    expect(screen.queryByText('Steam $10 Global')).not.toBeInTheDocument();
   });
 
   it('preserves BulkUploadModal initialPackageId across async package load and keeps rawText on products refetch', async () => {
@@ -521,6 +530,8 @@ describe('/stock Encrypted Vault page', () => {
 
     renderStockPage(StaffRole.MANAGER);
 
+    // The vault opens on product cards; stock rows load after choosing a product
+    fireEvent.click(await screen.findByRole('heading', { name: 'Steam Gift Card' }));
     expect(await screen.findByText('STEAM-****-9911')).toBeInTheDocument();
 
     const orderIdInput = screen.getByLabelText(/Filter by order ID/i);

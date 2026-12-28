@@ -20,7 +20,6 @@ import {
 import {
   ensureUser,
   guardNotBlocked,
-  homeOnlyKeyboard,
   renderScreen,
   resetSession,
   safeAnswerCallback,

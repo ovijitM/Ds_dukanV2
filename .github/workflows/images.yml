@@ -1,10 +1,12 @@
 name: Build and deploy
 
-# Builds both production images, then tells the VPS to pull and restart.
+# Runs lint, typecheck and every test. Only if they all pass on main does it build both
+# production images and tell the VPS to pull and restart. Pull requests stop after the tests.
 on:
   push:
     branches: [main]
     paths-ignore: ['**.md', 'docs/**']
+  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -13,7 +15,36 @@ concurrency:
 permissions: {}
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: static checks
+            run: pnpm typecheck && pnpm lint
+          - name: api tests
+            run: node apps/api/test/helpers/cache-mongo-binary.mjs && pnpm --filter @dsdukan/api test
+          - name: admin and shared tests
+            run: pnpm --filter @dsdukan/admin test && pnpm --filter @dsdukan/shared test
+    name: ${{ matrix.name }}
+    env:
+      MONGOMS_DISABLE_POSTINSTALL: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @dsdukan/shared build
+      - run: ${{ matrix.run }}
+
   build:
+    needs: test
     # Never publish :latest from a manual run on another branch.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

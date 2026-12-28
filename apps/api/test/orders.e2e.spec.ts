@@ -8,6 +8,7 @@ import {
   StockItemStatus,
   UserStatus,
   WalletTxType,
+  ReferralCommissionStatus,
 } from '@dsdukan/shared';
 import {
   BadRequestException,
@@ -23,6 +24,7 @@ import { AdminAuditLog } from '../src/modules/audit/schemas/admin-audit-log.sche
 import { Package } from '../src/modules/catalog/schemas/package.schema';
 import { Order } from '../src/modules/orders/schemas/order.schema';
 import { OrdersService } from '../src/modules/orders/orders.service';
+import { ReferralsService } from '../src/modules/referrals/referrals.service';
 import { SettingsService } from '../src/modules/settings/settings.service';
 import { StaffService } from '../src/modules/staff/staff.service';
 import { StockItem } from '../src/modules/stock/schemas/stock-item.schema';
@@ -428,7 +430,15 @@ describe('Orders Module: AUTO_STOCK Multi-Qty Checkout, Partial Refunds & Guards
     expect(JSON.stringify(rawOrder?.customerInputsPlain)).not.toContain('TOP-SECRET-PIN');
     expect(rawOrder?.deliveryDataEncrypted?.startsWith('v1:')).toBe(true);
     expect(rawOrder?.deliveryDataEncrypted).not.toContain('ORD-CODE-1');
-    expect(rawOrder?.referralCommissionPaid).toBe(true);
+    // Commission accrues as PENDING and only reaches the wallet in the weekly payout
+    expect(rawOrder?.referralCommissionPaid).toBe(false);
+    expect(rawOrder?.referralCommissionStatus).toBe(ReferralCommissionStatus.PENDING);
+    const pendingReferrer = await usersService.findByTelegramId('5001');
+    expect(pendingReferrer?.walletBalance).toBe('0.0000');
+    expect(pendingReferrer?.referralStats.pendingEarned).toBe('0.0100');
+    const payout = await ctx.app.get(ReferralsService).distributePendingWeeklyCommissions();
+    expect(payout.totalDistributedUsdt).toBe('0.0100');
+    expect((await orderModel.findById(checkout.order.id).lean())?.referralCommissionPaid).toBe(true);
 
     // Wallet, referral, and stock count state (profit = 6.0000 - 5.0000 = 1.0000; Tier 1 1% = 0.0100)
     expect((await usersService.findByTelegramId('5002'))?.walletBalance).toBe('14.0000');

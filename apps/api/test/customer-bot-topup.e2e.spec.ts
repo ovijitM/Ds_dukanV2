@@ -385,7 +385,7 @@ describe('CustomerBot Top-Up Wallet & Deposit History FSM (e2e)', () => {
     expect(allCallbacks).toContain('topup:method:BEP20_USDT');
   });
 
-  it('runs Binance Pay flow: creates PENDING deposit with DEP- note + 2h grace and verifies 2-step Order ID fallback', async () => {
+  it('runs Binance Pay flow: creates PENDING deposit with DEP- note + 1h window and verifies 2-step Order ID fallback', async () => {
     const userA = (await usersService.findByTelegramId(String(userATgId)))!;
 
     const res = await sendWebhook(makeCallbackUpdate(userATgId, 'topup:method:BINANCE_PAY_RO'));
@@ -395,7 +395,7 @@ describe('CustomerBot Top-Up Wallet & Deposit History FSM (e2e)', () => {
     const text = String(msgCall.payload.text);
     expect(text).toContain('BINANCE-PAY-888111');
     expect(text).toMatch(/DEP-[A-F0-9]{6}/);
-    expect(text).toContain('2h');
+    expect(text).toContain('Auto-Verification Window (1h)');
 
     const markup = msgCall.payload.reply_markup as InlineKeyboardMarkup;
     const fallbackCb = flattenCallbackData(markup).find((c) => c.startsWith('topup:binance:fallback:'));
