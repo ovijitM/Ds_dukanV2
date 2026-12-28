@@ -15,6 +15,13 @@ export const ORDERS_PAGE_SIZE = 5;
 export const WALLET_LEDGER_PAGE_SIZE = 5;
 export const DEPOSITS_PAGE_SIZE = 5;
 
+export interface RequiredChannelConfig {
+  enabled: boolean;
+  chatId: string;
+  url: string;
+  label?: string;
+}
+
 export interface CustomerBotHandlerDeps {
   usersService: UsersService;
   walletService: WalletService;
@@ -27,4 +34,5 @@ export interface CustomerBotHandlerDeps {
   fulfillmentService?: FulfillmentService;
   manualFulfillmentService?: ManualFulfillmentService;
   supportService?: SupportService;
+  requiredChannel?: RequiredChannelConfig;
 }

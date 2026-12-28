@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { CATALOG_EMOJI_IDS, tgEmoji, UI_EMOJI_IDS, type UiEmoji } from '../../../notifications/custom-emojis';
 import { withButtonIcons } from '../../../notifications/button-icons';
 import { UserStatus } from '@dsdukan/shared';
@@ -22,7 +23,10 @@ import {
   CustomerBotContext,
   CustomerSessionData,
 } from '../customer-bot.context';
-import { CustomerBotHandlerDeps } from './types';
+import { CustomerBotHandlerDeps, RequiredChannelConfig } from './types';
+
+const CHANNEL_VERIFY_CACHE_TTL_MS = 5 * 60 * 1000;
+const channelGateLogger = new Logger('CustomerBotChannelGate');
 
 function extractMessageId(result: unknown): number | null {
   if (typeof result === 'object' && result !== null && 'message_id' in result) {
@@ -133,9 +137,11 @@ export function resetSession(
   const activeMessageId = options?.clearActiveMessage
     ? null
     : (ctx.session?.activeMessageId ?? null);
+  const channelVerifiedAt = ctx.session?.channelVerifiedAt ?? null;
   ctx.session = {
     ...createInitialCustomerSession(),
     activeMessageId,
+    channelVerifiedAt,
   };
 }
 
@@ -146,6 +152,7 @@ export function setSessionState(
   ctx.session = {
     ...createInitialCustomerSession(),
     activeMessageId: ctx.session?.activeMessageId ?? null,
+    channelVerifiedAt: ctx.session?.channelVerifiedAt ?? null,
     ...patch,
   };
 }
@@ -399,6 +406,7 @@ export async function showHomeScreen(
   ctx: CustomerBotContext,
   user: UserView,
   referredByApplied = false,
+  options?: { forceNewMessage?: boolean },
 ): Promise<void> {
   const html = CUSTOMER_COPY.welcome({
     firstName: user.firstName,
@@ -406,5 +414,75 @@ export async function showHomeScreen(
     referralCode: user.referralCode,
     referredByApplied,
   });
-  await renderScreen(ctx, html, homeMenuKeyboard());
+  await renderScreen(ctx, html, homeMenuKeyboard(), options);
+}
+
+export function channelJoinKeyboard(channelUrl: string): InlineKeyboard {
+  return new InlineKeyboard()
+    .url('📢 Join Channel', channelUrl)
+    .row()
+    .text("✅ I've Joined", 'channel:verify');
+}
+
+export async function checkChannelSubscription(
+  ctx: CustomerBotContext,
+  channel: RequiredChannelConfig | undefined,
+  options?: { bypassCache?: boolean },
+): Promise<boolean> {
+  if (!channel?.enabled || !channel.chatId.trim() || !ctx.from) {
+    return true;
+  }
+
+  const verifiedAt = ctx.session?.channelVerifiedAt;
+  if (
+    !options?.bypassCache &&
+    typeof verifiedAt === 'number' &&
+    Date.now() - verifiedAt < CHANNEL_VERIFY_CACHE_TTL_MS
+  ) {
+    return true;
+  }
+
+  try {
+    const member = await ctx.api.getChatMember(channel.chatId.trim(), ctx.from.id);
+    const status = member?.status;
+    const isSubscribed =
+      status === 'creator' ||
+      status === 'administrator' ||
+      status === 'member' ||
+      (status === 'restricted' && Boolean((member as { is_member?: boolean }).is_member));
+
+    if (isSubscribed) {
+      if (ctx.session) {
+        ctx.session.channelVerifiedAt = Date.now();
+      }
+      return true;
+    }
+
+    if (ctx.session) {
+      ctx.session.channelVerifiedAt = null;
+    }
+    return false;
+  } catch (err: unknown) {
+    const info = extractTelegramErrorInfo(err);
+    channelGateLogger.warn(
+      `Failed checking channel membership for user=${ctx.from.id} channel=${channel.chatId}: code=${info.errorCode ?? 'unknown'} ${info.description}. Ensure the Customer Bot is an Admin of ${channel.chatId}.`,
+    );
+    if (ctx.session) {
+      ctx.session.channelVerifiedAt = null;
+    }
+    return false;
+  }
+}
+
+export async function showChannelJoinGate(
+  ctx: CustomerBotContext,
+  channel: RequiredChannelConfig,
+  options?: { forceNewMessage?: boolean },
+): Promise<void> {
+  const label = channel.label?.trim() || channel.chatId.trim();
+  const html = CUSTOMER_COPY.channelSubscriptionRequired({
+    channelLabel: label,
+    channelUrl: channel.url,
+  });
+  await renderScreen(ctx, html, channelJoinKeyboard(channel.url), options);
 }

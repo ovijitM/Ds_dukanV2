@@ -104,6 +104,17 @@ export const CUSTOMER_COPY = {
     return lines.join('\n');
   },
 
+  channelSubscriptionRequired(params: { channelLabel: string; channelUrl: string }): string {
+    return [
+      '📢 <b>Join Our Official Channel First</b>',
+      DIVIDER,
+      'To use <b>DS Dukan Pro Bot</b>, please join our official Telegram channel first:',
+      `👉 <a href="${escapeHtml(params.channelUrl)}">${escapeHtml(params.channelLabel)}</a>`,
+      '',
+      'After joining, tap <b>✅ I\'ve Joined</b> below to unlock full bot access.',
+    ].join('\n');
+  },
+
   maintenance(message?: string | null): string {
     const text = message?.trim()
       ? escapeHtml(message.trim())

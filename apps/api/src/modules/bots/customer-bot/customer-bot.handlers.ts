@@ -30,6 +30,7 @@ import {
 import { CustomerBotHandlerDeps } from './handlers/types';
 import {
   buildPersistentMenuMarkup,
+  checkChannelSubscription,
   ensureUser,
   guardNotBlocked,
   homeMenuKeyboard,
@@ -38,6 +39,7 @@ import {
   resetSession,
   safeAnswerCallback,
   sendPersistentMenuDock,
+  showChannelJoinGate,
   showHomeScreen,
   supportHomeKeyboard,
 } from './handlers/ui.helpers';
@@ -50,6 +52,77 @@ export function registerCustomerBotHandlers(
   bot: Bot<CustomerBotContext>,
   deps: CustomerBotHandlerDeps,
 ): void {
+  // Force-join channel gate: blocks all bot activity (except /start & channel:verify) until subscribed
+  bot.use(async (ctx, next) => {
+    const channel = deps.requiredChannel;
+    if (!channel?.enabled || !ctx.from) {
+      await next();
+      return;
+    }
+
+    const text = ctx.message?.text?.trim() ?? '';
+    const isStartCommand = /^\/start(?:@[A-Za-z0-9_]+)?(?:\s|$)/i.test(text);
+    const isVerifyCallback = ctx.callbackQuery?.data === 'channel:verify';
+    if (isStartCommand || isVerifyCallback) {
+      await next();
+      return;
+    }
+
+    const subscribed = await checkChannelSubscription(ctx, channel);
+    if (!subscribed) {
+      if (ctx.callbackQuery) {
+        await safeAnswerCallback(
+          ctx,
+          `Please join ${channel.label || channel.chatId} first to continue.`,
+        );
+      }
+      await showChannelJoinGate(ctx, channel, {
+        forceNewMessage: !ctx.callbackQuery,
+      });
+      return;
+    }
+
+    await next();
+  });
+
+  bot.callbackQuery('channel:verify', async (ctx) => {
+    const channel = deps.requiredChannel;
+    if (!ctx.from) {
+      await safeAnswerCallback(ctx);
+      return;
+    }
+
+    if (channel?.enabled) {
+      const subscribed = await checkChannelSubscription(ctx, channel, { bypassCache: true });
+      if (!subscribed) {
+        await ctx
+          .answerCallbackQuery({
+            text: `❌ Please join ${channel.label || channel.chatId} first, then tap "I've Joined" again.`,
+            show_alert: true,
+          })
+          .catch(() => undefined);
+        await showChannelJoinGate(ctx, channel);
+        return;
+      }
+    }
+
+    await safeAnswerCallback(ctx, '✅ Verified! Welcome to DS Dukan Pro.');
+    const referralApplied = Boolean(ctx.session?.pendingReferralApplied);
+    const gateMessageId = ctx.callbackQuery?.message?.message_id;
+    const chatId = ctx.chat?.id ?? ctx.from.id;
+    resetSession(ctx, { clearActiveMessage: true });
+
+    const user = await ensureUser(ctx, deps);
+    if (!user || !(await guardNotBlocked(ctx, user))) {
+      return;
+    }
+    if (typeof gateMessageId === 'number') {
+      await ctx.api.deleteMessage(chatId, gateMessageId).catch(() => undefined);
+    }
+    await sendPersistentMenuDock(ctx);
+    await showHomeScreen(ctx, user, referralApplied, { forceNewMessage: true });
+  });
+
   bot.command('start', async (ctx) => {
     if (!ctx.from) {
       return;
@@ -72,6 +145,17 @@ export function registerCustomerBotHandlers(
     if (!(await guardNotBlocked(ctx, result.user))) {
       return;
     }
+
+    const channel = deps.requiredChannel;
+    if (channel?.enabled) {
+      const subscribed = await checkChannelSubscription(ctx, channel, { bypassCache: true });
+      if (!subscribed) {
+        ctx.session.pendingReferralApplied = result.referralApplied;
+        await showChannelJoinGate(ctx, channel, { forceNewMessage: true });
+        return;
+      }
+    }
+
     await sendPersistentMenuDock(ctx);
     await showHomeScreen(ctx, result.user, result.referralApplied);
   });

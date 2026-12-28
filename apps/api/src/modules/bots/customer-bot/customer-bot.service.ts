@@ -124,6 +124,17 @@ export class CustomerBotService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(`Unhandled grammY error on update=${updateId}: ${detail}`);
     });
 
+    const requiredChannelEnabled =
+      !isTest &&
+      (this.configService.get<string>('REQUIRED_CHANNEL_ENABLED') ?? 'true')
+        .trim()
+        .toLowerCase() !== 'false';
+    const requiredChannelChatId =
+      this.configService.get<string>('REQUIRED_CHANNEL_CHAT_ID')?.trim() || '@dsdukantopup';
+    const requiredChannelUrl =
+      this.configService.get<string>('REQUIRED_CHANNEL_URL')?.trim() ||
+      'https://t.me/dsdukantopup';
+
     registerCustomerBotHandlers(bot, {
       usersService: this.usersService,
       walletService: this.walletService,
@@ -136,6 +147,12 @@ export class CustomerBotService implements OnModuleInit, OnModuleDestroy {
       fulfillmentService: this.fulfillmentService,
       manualFulfillmentService: this.manualFulfillmentService,
       supportService: this.supportService,
+      requiredChannel: {
+        enabled: requiredChannelEnabled,
+        chatId: requiredChannelChatId,
+        url: requiredChannelUrl,
+        label: requiredChannelChatId,
+      },
     });
 
     this.bot = bot;
