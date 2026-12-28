@@ -50,6 +50,8 @@ export type TopupStatusResult = TopupSubmitResult;
 export interface TopupParams {
   orderCode: string;
   playerId: string;
+  server?: string;
+  customerInputs?: Record<string, string>;
   externalProductId: string;
   packageCode: string | null;
   packageName?: string | null;

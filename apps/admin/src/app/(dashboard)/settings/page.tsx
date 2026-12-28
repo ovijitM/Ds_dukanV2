@@ -12,6 +12,7 @@ import {
   IntegrationStatusGrid,
   IntegrationsStatusSnapshot,
 } from '@/components/settings/integration-status-grid';
+import { GleShopDiagnosticsCard } from '@/components/settings/gle-shop-diagnostics-card';
 import { SparkDiagnosticsCard } from '@/components/settings/spark-diagnostics-card';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { Button } from '@/components/ui/button';
@@ -162,6 +163,7 @@ export default function SettingsPage() {
       )}
 
       <SparkDiagnosticsCard enabled={allowed} />
+      <GleShopDiagnosticsCard enabled={allowed} />
 
       {settingsQuery.isLoading ? (
         <Card className="p-6 text-sm text-muted">Loading settings...</Card>

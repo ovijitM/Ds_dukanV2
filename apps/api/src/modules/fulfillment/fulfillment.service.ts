@@ -58,9 +58,24 @@ export class FulfillmentService implements OnModuleInit {
       if (res.modifiedCount > 0) {
         this.logger.log('Migrated pubg-auto-top-up apiProviderConfig.providerKey from pubg_mock to spark_pubg');
       }
+      const ffRes = await this.productModel
+        .updateOne(
+          { slug: 'free-fire-bd', 'apiProviderConfig.providerKey': 'freefire_bd_mock' },
+          {
+            $set: {
+              'apiProviderConfig.providerKey': 'gle_shop',
+              'apiProviderConfig.externalProductId': 'free-fire-bangladesh',
+              'apiProviderConfig.supportsNicknameCheck': false,
+            },
+          },
+        )
+        .exec();
+      if (ffRes.modifiedCount > 0) {
+        this.logger.log('Migrated free-fire-bd apiProviderConfig.providerKey from freefire_bd_mock to gle_shop');
+      }
     } catch (error) {
       this.logger.warn(
-        `Unable to auto-migrate pubg-auto-top-up providerKey: ${error instanceof Error ? error.message : String(error)}`,
+        `Unable to auto-migrate providerKey: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
@@ -288,13 +303,21 @@ export class FulfillmentService implements OnModuleInit {
       customerInputs: Record<string, string>;
     },
   ): TopupParams {
-    const playerEntry = Object.entries(input.customerInputs).find(([key]) =>
-      /player|account|uid|id/i.test(key),
-    );
-    const playerId = playerEntry?.[1] ?? Object.values(input.customerInputs)[0] ?? '';
+    const entries = Object.entries(input.customerInputs);
+    const serverEntry = entries.find(([key]) => /^(zone_id|server|server_id|zone)$/i.test(key.trim()));
+    const playerEntry =
+      entries.find(([key]) => /^(user_id|player_uid|player_id|uid|account_id)$/i.test(key.trim())) ??
+      entries.find(
+        ([key]) =>
+          key !== serverEntry?.[0] && /player|account|uid|user_id|id/i.test(key),
+      );
+    const playerId = playerEntry?.[1]?.trim() ?? Object.values(input.customerInputs)[0]?.trim() ?? '';
+    const server = serverEntry?.[1]?.trim() || undefined;
     return {
       orderCode: input.orderCode,
       playerId,
+      ...(server ? { server } : {}),
+      customerInputs: input.customerInputs,
       externalProductId: product.apiProviderConfig?.externalProductId ?? '',
       packageCode: input.packageCode,
       ...(input.packageName ? { packageName: input.packageName } : {}),
@@ -365,6 +388,8 @@ export class FulfillmentService implements OnModuleInit {
     }
 
     if (result.status === 'PENDING_JOB') {
+      const isGle = providerKey === 'gle_shop';
+      const pollDelayMs = isGle ? 5_000 : 1_500;
       if (attempt === 0) {
         await this.ordersService.recordApiJobStarted(order.id, result.externalApiRef, {
           ...(providerKey ? { providerKey } : {}),
@@ -372,7 +397,7 @@ export class FulfillmentService implements OnModuleInit {
           sparkJobId: result.externalApiRef,
           apiJobStartedAt: new Date().toISOString(),
         });
-        await this.queue.enqueueApiStatusPoll(order.id, 1, 1_000);
+        await this.queue.enqueueApiStatusPoll(order.id, 1, isGle ? 3_000 : 1_000);
         return;
       }
 
@@ -381,10 +406,11 @@ export class FulfillmentService implements OnModuleInit {
       const startedAtMs = startedAtIso ? Date.parse(startedAtIso) : order.createdAt.getTime();
       const elapsedMs = Number.isFinite(startedAtMs) ? Date.now() - startedAtMs : 0;
 
-      // Never treat an in-flight Spark job as stuck until BOTH poll budget is reached AND >= 4 min elapsed
+      // Never treat an in-flight API job as stuck until BOTH poll budget is reached AND >= 4 min elapsed
       if (attempt >= maxPolls && elapsedMs >= SPARK_INFLIGHT_STUCK_MS) {
+        const providerLabel = isGle ? 'GLE Shop' : 'Spark';
         await this.ordersService.escalateApiOrderToAdmin(order.id, {
-          reason: `Spark job ${result.externalApiRef} remained pending after ${Math.round(elapsedMs / 1000)}s (${attempt} checks): ${result.reason ?? 'still pending'}`,
+          reason: `${providerLabel} order ${result.externalApiRef} remained pending after ${Math.round(elapsedMs / 1000)}s (${attempt} checks): ${result.reason ?? 'still pending'}`,
           externalApiRef: result.externalApiRef,
           fulfillmentMeta: {
             ...(providerKey ? { providerKey } : {}),
@@ -394,7 +420,7 @@ export class FulfillmentService implements OnModuleInit {
         return;
       }
 
-      await this.queue.enqueueApiStatusPoll(order.id, attempt + 1, 1_500);
+      await this.queue.enqueueApiStatusPoll(order.id, attempt + 1, pollDelayMs);
       return;
     }
 

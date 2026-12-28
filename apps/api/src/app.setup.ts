@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import fastifyCookie from '@fastify/cookie';
 import fastifyHelmet from '@fastify/helmet';
 import fastifyRateLimit from '@fastify/rate-limit';
@@ -19,6 +20,23 @@ export async function configureApiApp(app: NestFastifyApplication): Promise<void
   await app.register(fastifyHelmet, {
     contentSecurityPolicy: false,
   });
+
+  // Preserve exact raw JSON body for HMAC-SHA256 verification on /webhooks/gle-shop
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addHook('preParsing', async (request, _reply, payload) => {
+      if (!request.url.startsWith('/webhooks/gle-shop')) {
+        return payload;
+      }
+      const chunks: Buffer[] = [];
+      for await (const chunk of payload) {
+        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : (chunk as Buffer));
+      }
+      const rawBuffer = Buffer.concat(chunks);
+      (request as unknown as { rawBody?: string }).rawBody = rawBuffer.toString('utf8');
+      return Readable.from(rawBuffer);
+    });
 
   const enableRateLimit =
     process.env.NODE_ENV !== 'test' || process.env.ENABLE_RATE_LIMIT_IN_TEST === 'true';

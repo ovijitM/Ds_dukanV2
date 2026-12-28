@@ -4,6 +4,7 @@ import { CatalogModule } from '../catalog/catalog.module';
 import { OrdersModule } from '../orders/orders.module';
 import { OrderBotsModule } from '../bots/order-bots/order-bots.module';
 import { FulfillmentQueueModule } from './fulfillment-queue.module';
+import { GleShopWebhookController } from './adapters/gle-shop/gle-shop-webhook.controller';
 import { TopupAdaptersModule } from './adapters/topup-adapters.module';
 import { FulfillmentService } from './fulfillment.service';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
@@ -30,6 +31,7 @@ import { OrdersService } from '../orders/orders.service';
       { name: User.name, schema: UserSchema },
     ]),
   ],
+  controllers: [GleShopWebhookController],
   providers: [
     FulfillmentService,
     ManualFulfillmentService,

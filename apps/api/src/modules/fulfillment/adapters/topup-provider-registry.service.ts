@@ -38,13 +38,14 @@ export class TopupProviderRegistryService {
 
   private resolveProviderKey(providerKey: string | undefined): string | undefined {
     if (!providerKey) return undefined;
-    // Never run the mock PUBG activator outside automated tests — route legacy DB records to Spark.
-    if (
-      providerKey === 'pubg_mock' &&
-      process.env.NODE_ENV !== 'test' &&
-      this.adaptersByKey.has('spark_pubg')
-    ) {
-      return 'spark_pubg';
+    // Never run mock activators outside automated tests — route legacy DB records to live providers.
+    if (process.env.NODE_ENV !== 'test') {
+      if (providerKey === 'pubg_mock' && this.adaptersByKey.has('spark_pubg')) {
+        return 'spark_pubg';
+      }
+      if (providerKey === 'freefire_bd_mock' && this.adaptersByKey.has('gle_shop')) {
+        return 'gle_shop';
+      }
     }
     return providerKey;
   }

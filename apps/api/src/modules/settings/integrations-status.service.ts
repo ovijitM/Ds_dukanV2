@@ -7,6 +7,7 @@ import { Connection } from 'mongoose';
 import { REDIS_CLIENT } from '../../common/redis/redis.module';
 import { CustomerBotService } from '../bots/customer-bot/customer-bot.service';
 import { OrderBotRegistryService } from '../bots/order-bots/order-bot-registry.service';
+import { GleShopApiClient } from '../fulfillment/adapters/gle-shop/gle-shop-api.client';
 import { SparkApiClient } from '../fulfillment/adapters/spark/spark-api.client';
 import { TopupProviderRegistryService } from '../fulfillment/adapters/topup-provider-registry.service';
 import { WorkerHeartbeatService } from '../observability/worker-heartbeat.service';
@@ -60,6 +61,26 @@ export interface SparkDiagnosticsSnapshot {
     byDenominationUc: Record<string, number>;
     denominations: number[];
   } | null;
+}
+
+export interface GleShopDiagnosticsSnapshot {
+  configured: boolean;
+  reachable: boolean;
+  baseUrl: string;
+  checkedAt: string;
+  latencyMs: number | null;
+  error: string | null;
+  merchant: {
+    id: number;
+    name: string;
+    storeName: string | null;
+    level: string | null;
+    status: string | null;
+  } | null;
+  balanceUsd: number | null;
+  formattedBalance: string | null;
+  ipWhitelistActive: boolean | null;
+  clientIp: string | null;
 }
 
 @Injectable()
@@ -587,6 +608,72 @@ export class IntegrationsStatusService {
     };
   }
 
+  async collectGleShopDiagnostics(): Promise<GleShopDiagnosticsSnapshot> {
+    const checkedAt = new Date().toISOString();
+    const client = this.resolveOptional(GleShopApiClient);
+    const baseUrl =
+      client?.getBaseUrl() ??
+      (this.envTrim('GLE_SHOP_API_URL') || 'https://reseller.gle-shop.com');
+    const configured = client?.isConfigured() ?? Boolean(this.envTrim('GLE_SHOP_API_KEY'));
+
+    if (!client || !configured) {
+      return {
+        configured: false,
+        reachable: false,
+        baseUrl,
+        checkedAt,
+        latencyMs: null,
+        error: 'GLE_SHOP_API_KEY is not configured in server environment',
+        merchant: null,
+        balanceUsd: null,
+        formattedBalance: null,
+        ipWhitelistActive: null,
+        clientIp: null,
+      };
+    }
+
+    const start = Date.now();
+    try {
+      const bal = await client.getBalance();
+      return {
+        configured: true,
+        reachable: true,
+        baseUrl,
+        checkedAt,
+        latencyMs: Date.now() - start,
+        error: null,
+        merchant: bal.merchant
+          ? {
+              id: bal.merchant.id,
+              name: bal.merchant.name,
+              storeName: bal.merchant.storeName ?? null,
+              level: bal.merchant.level ?? null,
+              status: bal.merchant.status ?? null,
+            }
+          : null,
+        balanceUsd: typeof bal.balance === 'number' ? bal.balance : null,
+        formattedBalance: bal.formattedBalance ?? null,
+        ipWhitelistActive:
+          typeof bal.ipWhitelistActive === 'boolean' ? bal.ipWhitelistActive : null,
+        clientIp: bal.clientIp ?? null,
+      };
+    } catch (error) {
+      return {
+        configured: true,
+        reachable: false,
+        baseUrl,
+        checkedAt,
+        latencyMs: Date.now() - start,
+        error: error instanceof Error ? error.message : String(error),
+        merchant: null,
+        balanceUsd: null,
+        formattedBalance: null,
+        ipWhitelistActive: null,
+        clientIp: null,
+      };
+    }
+  }
+
   private checkTopupProviders(): IntegrationStatusItem {
     const registry = this.resolveOptional(TopupProviderRegistryService);
     const keys = registry?.listProviderKeys() ?? [];
@@ -604,16 +691,30 @@ export class IntegrationsStatusService {
     const allMock = keys.every((k) => k.includes('mock'));
     const hasSparkKey = Boolean(this.envTrim('SPARK_API_KEY'));
     const hasSparkAdapter = keys.includes('spark_pubg');
+    const hasGleKey = Boolean(this.envTrim('GLE_SHOP_API_KEY'));
+    const hasGleAdapter = keys.includes('gle_shop');
+
+    const liveLabels: string[] = [];
+    if (hasSparkAdapter && hasSparkKey) liveLabels.push('Spark Live');
+    if (hasGleAdapter && hasGleKey) liveLabels.push('GLE Shop Live');
+
     const sparkNote = hasSparkAdapter
       ? `Spark PUBG: ${hasSparkKey ? 'API key configured' : 'SPARK_API_KEY missing (Admin fallback active)'}`
       : 'Spark PUBG: Not registered';
+    const gleNote = hasGleAdapter
+      ? `GLE Shop (FF & MLBB): ${hasGleKey ? 'API key configured' : 'GLE_SHOP_API_KEY missing (Admin fallback active)'}`
+      : 'GLE Shop: Not registered';
+
+    const missingLiveKey =
+      (hasSparkAdapter && !hasSparkKey) || (hasGleAdapter && !hasGleKey);
+
     return {
       id: 'topup_providers',
       name: 'Auto Top-Up API Providers',
       category: 'apis',
-      status: hasSparkAdapter && !hasSparkKey ? 'DEGRADED' : 'CONFIGURED',
-      summary: `${keys.length} adapter(s) loaded${allMock ? ' (Sandbox/Mock)' : hasSparkKey ? ' (Spark Live)' : ''}`,
-      details: [`Providers: ${keys.join(', ')}`, sparkNote],
+      status: missingLiveKey ? 'DEGRADED' : 'CONFIGURED',
+      summary: `${keys.length} adapter(s) loaded${allMock ? ' (Sandbox/Mock)' : liveLabels.length ? ` (${liveLabels.join(' · ')})` : ''}`,
+      details: [`Providers: ${keys.join(', ')}`, sparkNote, gleNote],
       latencyMs: null,
     };
   }

@@ -155,7 +155,12 @@ export class CatalogSeedService {
           prod.apiProviderConfig &&
           (!prodDoc.apiProviderConfig ||
             (prod.slug === 'pubg-auto-top-up' &&
-              prodDoc.apiProviderConfig.providerKey === 'pubg_mock'))
+              prodDoc.apiProviderConfig.providerKey === 'pubg_mock') ||
+            (prod.apiProviderConfig.providerKey === 'gle_shop' &&
+              (prodDoc.apiProviderConfig.providerKey === 'freefire_bd_mock' ||
+                prodDoc.apiProviderConfig.providerKey !== 'gle_shop' ||
+                prodDoc.apiProviderConfig.externalProductId !==
+                  prod.apiProviderConfig.externalProductId)))
         ) {
           prodPatch.apiProviderConfig = prod.apiProviderConfig;
         }
@@ -226,7 +231,7 @@ export class CatalogSeedService {
         }
         if (prod.syncPackages) {
           pkgPatch.price = toDecimal128(pkg.price);
-          if (VOUCHER_SLUGS.has(prod.slug)) {
+          if (VOUCHER_SLUGS.has(prod.slug) || prod.apiProviderConfig?.providerKey === 'gle_shop') {
             pkgPatch.costPrice = toDecimal128(pkg.costPrice);
           }
           pkgPatch.fallbackEmoji = prod.fallbackEmoji;

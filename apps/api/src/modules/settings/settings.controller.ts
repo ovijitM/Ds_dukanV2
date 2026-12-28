@@ -6,6 +6,7 @@ import { PermissionsGuard } from '../../common/auth/permissions.guard';
 import { RequirePermissions } from '../../common/auth/require-permissions.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
+  GleShopDiagnosticsSnapshot,
   IntegrationsStatusService,
   IntegrationsStatusSnapshot,
   SparkDiagnosticsSnapshot,
@@ -41,6 +42,11 @@ export class SettingsController {
   @Get('spark-diagnostics')
   async getSparkDiagnostics(): Promise<SparkDiagnosticsSnapshot> {
     return this.integrationsStatus.collectSparkDiagnostics();
+  }
+
+  @Get('gle-shop-diagnostics')
+  async getGleShopDiagnostics(): Promise<GleShopDiagnosticsSnapshot> {
+    return this.integrationsStatus.collectGleShopDiagnostics();
   }
 
   @Patch()
