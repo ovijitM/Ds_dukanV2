@@ -235,7 +235,9 @@ export class CatalogSeedService {
             pkgPatch.costPrice = toDecimal128(pkg.costPrice);
           }
           pkgPatch.fallbackEmoji = prod.fallbackEmoji;
-          pkgPatch.sortOrder = j + 1;
+          if (!pkgDoc.sortOrder || pkgDoc.sortOrder <= 0) {
+            pkgPatch.sortOrder = j + 1;
+          }
           pkgPatch.isActive = pkg.isActive ?? true;
           if (pkg.apiPackageCode !== undefined) {
             pkgPatch.apiPackageCode = pkg.apiPackageCode;

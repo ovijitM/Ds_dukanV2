@@ -445,8 +445,8 @@ export async function showProductDetail(
         buildCatalogButton({
           text: `${pkg.name} — ${formatDisplayUsdt(pkg.price)} USDT${stockTag}`,
           callbackData: `pkg:${pkg.id}`,
-          customEmojiId: pkg.customEmojiId,
-          fallbackEmoji: pkg.fallbackEmoji,
+          customEmojiId: pkg.customEmojiId || product.customEmojiId,
+          fallbackEmoji: pkg.fallbackEmoji || product.fallbackEmoji,
         }),
       )
       .row();
@@ -501,7 +501,10 @@ export async function showPackageDetail(
       : pkg.maxQuantity;
 
   const detailHtml = CUSTOMER_COPY.packageDetail({
-    emoji: renderCustomEmojiOnly(pkg.customEmojiId, pkg.fallbackEmoji),
+    emoji: renderCustomEmojiOnly(
+      pkg.customEmojiId || product.customEmojiId,
+      pkg.fallbackEmoji || product.fallbackEmoji,
+    ),
     productName: product.name,
     packageName: pkg.name,
     price: pkg.price,

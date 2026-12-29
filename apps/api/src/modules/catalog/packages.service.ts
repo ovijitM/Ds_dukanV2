@@ -122,10 +122,24 @@ export class PackagesService {
     const maxQuantity = dto.maxQuantity ?? 1;
     this.assertQuantityRules(product.fulfillmentMode, minQuantity, maxQuantity);
 
+    let nextSortOrder = dto.sortOrder;
+    if (nextSortOrder === undefined) {
+      const last = await this.packageModel
+        .findOne({ productId: new Types.ObjectId(dto.productId) })
+        .sort({ sortOrder: -1 })
+        .select('sortOrder')
+        .lean()
+        .exec();
+      nextSortOrder = (last?.sortOrder ?? 0) + 1;
+    }
+
+    const resolvedCustomEmojiId =
+      dto.customEmojiId?.trim() || product.customEmojiId?.trim() || null;
+
     const doc = await this.packageModel.create({
       productId: new Types.ObjectId(dto.productId),
       name: dto.name,
-      customEmojiId: dto.customEmojiId ?? null,
+      customEmojiId: resolvedCustomEmojiId,
       fallbackEmoji: dto.fallbackEmoji,
       price: toDecimal128(dto.price),
       costPrice: toDecimal128(dto.costPrice),
@@ -134,7 +148,7 @@ export class PackagesService {
       minQuantity,
       maxQuantity,
       isActive: dto.isActive ?? true,
-      sortOrder: dto.sortOrder ?? 0,
+      sortOrder: nextSortOrder,
     });
 
     const view = this.toView(doc);
@@ -199,6 +213,67 @@ export class PackagesService {
       afterSnapshot: after,
     });
     return after;
+  }
+
+  async reorder(
+    productId: string,
+    orderedPackageIds: string[],
+    actor: AuditActorMeta,
+  ): Promise<PackageView[]> {
+    if (!Types.ObjectId.isValid(productId)) {
+      throw new BadRequestException('Invalid productId');
+    }
+    if (!Array.isArray(orderedPackageIds) || orderedPackageIds.length === 0) {
+      throw new BadRequestException('orderedPackageIds must be a non-empty array');
+    }
+
+    const uniqueIds = Array.from(new Set(orderedPackageIds.map((id) => String(id).trim())));
+    if (uniqueIds.length !== orderedPackageIds.length) {
+      throw new BadRequestException('Duplicate package IDs in reorder list');
+    }
+    for (const id of uniqueIds) {
+      if (!Types.ObjectId.isValid(id)) {
+        throw new BadRequestException(`Invalid package id: ${id}`);
+      }
+    }
+
+    const productObjectId = new Types.ObjectId(productId);
+    const existing = await this.packageModel
+      .find({ productId: productObjectId })
+      .sort({ sortOrder: 1, name: 1 })
+      .exec();
+
+    const existingIdSet = new Set(existing.map((doc) => doc._id.toString()));
+    for (const id of uniqueIds) {
+      if (!existingIdSet.has(id)) {
+        throw new BadRequestException(`Package ${id} does not belong to product ${productId}`);
+      }
+    }
+
+    // Preserve any packages not explicitly listed at the end in their previous relative order
+    const remainingIds = existing
+      .map((doc) => doc._id.toString())
+      .filter((id) => !uniqueIds.includes(id));
+    const finalOrder = [...uniqueIds, ...remainingIds];
+
+    await this.packageModel.bulkWrite(
+      finalOrder.map((id, idx) => ({
+        updateOne: {
+          filter: { _id: new Types.ObjectId(id), productId: productObjectId },
+          update: { $set: { sortOrder: idx + 1 } },
+        },
+      })),
+    );
+
+    await this.auditService.record({
+      ...actor,
+      action: 'PACKAGES_REORDERED',
+      module: 'catalog',
+      targetId: productId,
+      afterSnapshot: { orderedPackageIds: finalOrder },
+    });
+
+    return this.findAll(productId);
   }
 
   async remove(id: string, actor: AuditActorMeta): Promise<{ deleted: true; id: string }> {

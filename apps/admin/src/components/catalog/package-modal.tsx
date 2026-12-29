@@ -51,6 +51,7 @@ export function PackageModal({
   const isSingleQtyOnly = fulfillmentMode === FulfillmentMode.AUTO_API;
 
   const [name, setName] = useState('');
+  const [customEmojiId, setCustomEmojiId] = useState('');
   const [fallbackEmoji, setFallbackEmoji] = useState('💎');
   const [price, setPrice] = useState('');
   const [costPrice, setCostPrice] = useState('');
@@ -66,6 +67,7 @@ export function PackageModal({
     setError(null);
     if (editing) {
       setName(editing.name);
+      setCustomEmojiId(editing.customEmojiId ?? '');
       setFallbackEmoji(editing.fallbackEmoji);
       setPrice(editing.price);
       setCostPrice(editing.costPrice);
@@ -76,6 +78,7 @@ export function PackageModal({
       setIsActive(editing.isActive);
     } else {
       setName('');
+      setCustomEmojiId('');
       setFallbackEmoji('💎');
       setPrice('');
       setCostPrice('');
@@ -94,7 +97,7 @@ export function PackageModal({
     const payload = {
       ...(editing ? {} : { productId }),
       name,
-      customEmojiId: null,
+      customEmojiId: customEmojiId.trim() || null,
       fallbackEmoji,
       price: price.trim(),
       costPrice: costPrice.trim(),
@@ -164,6 +167,19 @@ export function PackageModal({
               id="pkg-emoji"
               value={fallbackEmoji}
               onChange={(e) => setFallbackEmoji(e.target.value)}
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label htmlFor="pkg-custom-emoji" className="mb-1 block text-xs font-medium text-ink">
+              Animated Telegram Emoji ID (optional)
+            </label>
+            <Input
+              id="pkg-custom-emoji"
+              className="font-mono text-xs"
+              placeholder="Leave blank to inherit parent product emoji"
+              value={customEmojiId}
+              onChange={(e) => setCustomEmojiId(e.target.value)}
             />
           </div>
 

@@ -14,6 +14,7 @@ import {
   updateProductSchema,
 } from '@dsdukan/shared';
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -136,6 +137,23 @@ export class CatalogController {
     @Body(new ZodValidationPipe(createPackageSchema)) dto: CreatePackageDto,
   ): Promise<PackageView> {
     return this.packagesService.create(dto, this.toActor(staff));
+  }
+
+  @Patch('packages/reorder')
+  @RequirePermissions(Permission.CATALOG_MANAGE)
+  async reorderPackages(
+    @CurrentStaff() staff: AuthenticatedStaff,
+    @Body() body: { productId?: unknown; orderedPackageIds?: unknown },
+  ): Promise<{ items: PackageView[] }> {
+    if (typeof body?.productId !== 'string' || !Array.isArray(body?.orderedPackageIds)) {
+      throw new BadRequestException('productId and orderedPackageIds array are required');
+    }
+    const items = await this.packagesService.reorder(
+      body.productId,
+      body.orderedPackageIds.map((id) => String(id)),
+      this.toActor(staff),
+    );
+    return { items };
   }
 
   @Patch('packages/:id')

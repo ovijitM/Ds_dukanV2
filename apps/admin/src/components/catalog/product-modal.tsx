@@ -74,6 +74,7 @@ export function ProductModal({
   const [categoryId, setCategoryId] = useState('');
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
+  const [customEmojiId, setCustomEmojiId] = useState('');
   const [fallbackEmoji, setFallbackEmoji] = useState('🎯');
   const [description, setDescription] = useState('');
   const [productType, setProductType] = useState<ProductType>(ProductType.MANUAL_DIRECT);
@@ -97,6 +98,7 @@ export function ProductModal({
       setCategoryId(editing.categoryId);
       setName(editing.name);
       setSlug(editing.slug);
+      setCustomEmojiId(editing.customEmojiId ?? '');
       setFallbackEmoji(editing.fallbackEmoji);
       setDescription(editing.description);
       setProductType(editing.productType);
@@ -113,6 +115,7 @@ export function ProductModal({
       setCategoryId(defaultCategoryId || categories[0]?.id || '');
       setName('');
       setSlug('');
+      setCustomEmojiId('');
       setFallbackEmoji('🎯');
       setDescription('');
       setProductType(ProductType.MANUAL_DIRECT);
@@ -143,7 +146,7 @@ export function ProductModal({
       categoryId,
       name,
       slug,
-      customEmojiId: null,
+      customEmojiId: customEmojiId.trim() || null,
       fallbackEmoji,
       description,
       productType,
@@ -296,7 +299,7 @@ export function ProductModal({
             </div>
           </div>
 
-          <div className="sm:col-span-2">
+          <div>
             <label htmlFor="prod-fallback" className="mb-1 block text-xs font-medium text-ink">
               Emoji
             </label>
@@ -304,6 +307,19 @@ export function ProductModal({
               id="prod-fallback"
               value={fallbackEmoji}
               onChange={(e) => setFallbackEmoji(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="prod-custom-emoji" className="mb-1 block text-xs font-medium text-ink">
+              Animated Telegram Emoji ID (optional)
+            </label>
+            <Input
+              id="prod-custom-emoji"
+              className="font-mono text-xs"
+              placeholder="Telegram custom_emoji_id"
+              value={customEmojiId}
+              onChange={(e) => setCustomEmojiId(e.target.value)}
             />
           </div>
         </div>

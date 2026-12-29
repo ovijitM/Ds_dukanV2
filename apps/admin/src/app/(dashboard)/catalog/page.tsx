@@ -2,7 +2,7 @@
 
 import { Permission } from '@dsdukan/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, Sprout, Trash2 } from 'lucide-react';
+import { GripVertical, Pencil, Plus, Sprout, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CategoryModal, CategoryView, FulfillmentGroupOption } from '@/components/catalog/category-modal';
 import { PackageModal, PackageView } from '@/components/catalog/package-modal';
@@ -43,6 +43,8 @@ export default function CatalogPage() {
 
   const [pkgModalOpen, setPkgModalOpen] = useState(false);
   const [editingPackage, setEditingPackage] = useState<PackageView | null>(null);
+  const [draggingPackageId, setDraggingPackageId] = useState<string | null>(null);
+  const [dragOverPackageId, setDragOverPackageId] = useState<string | null>(null);
 
   const categoriesQuery = useQuery({
     queryKey: ['catalog', 'categories'],
@@ -112,6 +114,77 @@ export default function CatalogPage() {
     },
     onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Delete failed'),
   });
+
+  const reorderPackagesMutation = useMutation({
+    mutationFn: ({
+      productId,
+      orderedPackageIds,
+    }: {
+      productId: string;
+      orderedPackageIds: string[];
+    }) =>
+      apiFetch<{ items: PackageView[] }>('/catalog/packages/reorder', {
+        method: 'PATCH',
+        body: JSON.stringify({ productId, orderedPackageIds }),
+      }),
+    onMutate: async ({ productId, orderedPackageIds }) => {
+      setActionError(null);
+      const key = ['catalog', 'packages', productId];
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<{ items: PackageView[] }>(key);
+      if (previous) {
+        const byId = new Map(previous.items.map((item) => [item.id, item]));
+        const nextItems = orderedPackageIds
+          .map((id, idx) => {
+            const item = byId.get(id);
+            return item ? { ...item, sortOrder: idx + 1 } : null;
+          })
+          .filter((item): item is PackageView => item !== null);
+        queryClient.setQueryData(key, { items: nextItems });
+      }
+      return { previous, key };
+    },
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(['catalog', 'packages', variables.productId], data);
+    },
+    onError: (err, _variables, ctx) => {
+      if (ctx?.previous) {
+        queryClient.setQueryData(ctx.key, ctx.previous);
+      }
+      setActionError(err instanceof ApiError ? err.message : 'Unable to save package order');
+    },
+  });
+
+  const handleDropPackage = (targetPackageId: string) => {
+    if (
+      !canManage ||
+      !selectedProductId ||
+      !draggingPackageId ||
+      draggingPackageId === targetPackageId
+    ) {
+      setDraggingPackageId(null);
+      setDragOverPackageId(null);
+      return;
+    }
+
+    const currentItems = packagesQuery.data?.items ?? [];
+    const fromIndex = currentItems.findIndex((p) => p.id === draggingPackageId);
+    const toIndex = currentItems.findIndex((p) => p.id === targetPackageId);
+    setDraggingPackageId(null);
+    setDragOverPackageId(null);
+
+    if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+
+    const reordered = [...currentItems];
+    const [moved] = reordered.splice(fromIndex, 1);
+    if (!moved) return;
+    reordered.splice(toIndex, 0, moved);
+
+    reorderPackagesMutation.mutate({
+      productId: selectedProductId,
+      orderedPackageIds: reordered.map((p) => p.id),
+    });
+  };
 
   const categories = useMemo(() => categoriesQuery.data?.items ?? [], [categoriesQuery.data]);
   const products = useMemo(() => productsQuery.data?.items ?? [], [productsQuery.data]);
@@ -545,6 +618,7 @@ export default function CatalogPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {canManage && <TableHead className="w-8 px-2" aria-label="Reorder" />}
                     <TableHead>Package</TableHead>
                     <TableHead>Price</TableHead>
                     <TableHead>Cost</TableHead>
@@ -553,51 +627,95 @@ export default function CatalogPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(packagesQuery.data?.items ?? []).map((pkg) => (
-                    <TableRow key={pkg.id}>
-                      <TableCell>
-                        <p className="flex items-center gap-1.5 text-xs font-medium text-ink">
-                          <span className="shrink-0 leading-none">{pkg.fallbackEmoji || '📦'}</span>
-                          <span>{pkg.name}</span>
-                        </p>
-                        {pkg.regionLabel && (
-                          <span className="text-[11px] text-muted">{pkg.regionLabel}</span>
+                  {(packagesQuery.data?.items ?? []).map((pkg) => {
+                    const isDragging = draggingPackageId === pkg.id;
+                    const isDragOver = dragOverPackageId === pkg.id && draggingPackageId !== pkg.id;
+                    return (
+                      <TableRow
+                        key={pkg.id}
+                        draggable={canManage}
+                        onDragStart={(e) => {
+                          if (!canManage) return;
+                          setDraggingPackageId(pkg.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', pkg.id);
+                        }}
+                        onDragOver={(e) => {
+                          if (!canManage || !draggingPackageId) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverPackageId !== pkg.id) {
+                            setDragOverPackageId(pkg.id);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverPackageId === pkg.id) {
+                            setDragOverPackageId(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          handleDropPackage(pkg.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingPackageId(null);
+                          setDragOverPackageId(null);
+                        }}
+                        className={cn(
+                          canManage && 'cursor-grab active:cursor-grabbing',
+                          isDragging && 'opacity-45',
+                          isDragOver && 'border-t-2 border-cyan-400 bg-cyan-500/10',
                         )}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs tabular-nums text-emerald-400">
-                        {pkg.price}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs tabular-nums text-muted">
-                        {pkg.costPrice}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs tabular-nums">
-                        {pkg.minQuantity}–{pkg.maxQuantity}
-                      </TableCell>
-                      {canManage && (
+                      >
+                        {canManage && (
+                          <TableCell className="w-8 px-2 text-muted">
+                            <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                          </TableCell>
+                        )}
                         <TableCell>
-                          <div className="flex gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setEditingPackage(pkg);
-                                setPkgModalOpen(true);
-                              }}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => deletePackageMutation.mutate(pkg.id)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-rose-400" />
-                            </Button>
-                          </div>
+                          <p className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                            <span className="shrink-0 leading-none">{pkg.fallbackEmoji || '📦'}</span>
+                            <span>{pkg.name}</span>
+                          </p>
+                          {pkg.regionLabel && (
+                            <span className="text-[11px] text-muted">{pkg.regionLabel}</span>
+                          )}
                         </TableCell>
-                      )}
-                    </TableRow>
-                  ))}
+                        <TableCell className="font-mono text-xs tabular-nums text-emerald-400">
+                          {pkg.price}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs tabular-nums text-muted">
+                          {pkg.costPrice}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs tabular-nums">
+                          {pkg.minQuantity}–{pkg.maxQuantity}
+                        </TableCell>
+                        {canManage && (
+                          <TableCell>
+                            <div className="flex gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setEditingPackage(pkg);
+                                  setPkgModalOpen(true);
+                                }}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => deletePackageMutation.mutate(pkg.id)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             )}

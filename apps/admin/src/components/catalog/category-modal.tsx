@@ -58,6 +58,7 @@ export function CategoryModal({
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [parentId, setParentId] = useState('');
+  const [customEmojiId, setCustomEmojiId] = useState('');
   const [fallbackEmoji, setFallbackEmoji] = useState('🎮');
   const [sortOrder, setSortOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
@@ -71,6 +72,7 @@ export function CategoryModal({
       setName(editing.name);
       setSlug(editing.slug);
       setParentId(editing.parentId ?? '');
+      setCustomEmojiId(editing.customEmojiId ?? '');
       setFallbackEmoji(editing.fallbackEmoji);
       setSortOrder(editing.sortOrder);
       setIsActive(editing.isActive);
@@ -79,6 +81,7 @@ export function CategoryModal({
       setName('');
       setSlug('');
       setParentId(defaultParentId ?? '');
+      setCustomEmojiId('');
       setFallbackEmoji('🎮');
       setSortOrder(0);
       setIsActive(true);
@@ -94,7 +97,7 @@ export function CategoryModal({
       name,
       slug,
       parentId: parentId || null,
-      customEmojiId: null,
+      customEmojiId: customEmojiId.trim() || null,
       fallbackEmoji,
       sortOrder: Number(sortOrder) || 0,
       isActive,
@@ -210,7 +213,7 @@ export function CategoryModal({
             </Select>
           </div>
 
-          <div className="sm:col-span-2">
+          <div>
             <label htmlFor="cat-fallback" className="mb-1 block text-xs font-medium text-ink">
               Emoji
             </label>
@@ -218,6 +221,19 @@ export function CategoryModal({
               id="cat-fallback"
               value={fallbackEmoji}
               onChange={(e) => setFallbackEmoji(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="cat-custom-emoji" className="mb-1 block text-xs font-medium text-ink">
+              Animated Telegram Emoji ID (optional)
+            </label>
+            <Input
+              id="cat-custom-emoji"
+              className="font-mono text-xs"
+              placeholder="Telegram custom_emoji_id"
+              value={customEmojiId}
+              onChange={(e) => setCustomEmojiId(e.target.value)}
             />
           </div>
         </div>

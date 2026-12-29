@@ -21,6 +21,8 @@ export const PUBG_MOBILE_PRODUCTS: SeedProductDef[] = [
     syncPackages: true,
     packages: [
       { name: '60 UC', price: '0.8900', costPrice: '0.8200', apiPackageCode: 'PUBG_60' },
+      { name: '120 UC', price: '1.7800', costPrice: '1.6400', apiPackageCode: 'PUBG_120' },
+      { name: '180 UC', price: '2.6700', costPrice: '2.4600', apiPackageCode: 'PUBG_180' },
       { name: '325 UC', price: '4.4000', costPrice: '4.0500', apiPackageCode: 'PUBG_325' },
       { name: '385 UC', price: '5.2900', costPrice: '4.8700', apiPackageCode: 'PUBG_385' },
       { name: '660 UC', price: '8.7000', costPrice: '8.0000', apiPackageCode: 'PUBG_660' },
