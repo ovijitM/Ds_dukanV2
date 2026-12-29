@@ -110,7 +110,26 @@ export class FulfillmentGroupsService {
   async findActiveGroupByBotAndChatId(
     orderBotId: string,
     telegramChatId: string,
+    messageThreadId?: number | null,
   ): Promise<{ id: string; name: string; telegramChatId: string } | null> {
+    if (typeof messageThreadId === 'number') {
+      const topicDoc = await this.groupModel
+        .findOne({
+          orderBotId,
+          telegramChatId: String(telegramChatId),
+          messageThreadId,
+          isActive: true,
+        })
+        .select('_id name telegramChatId')
+        .lean();
+      if (topicDoc) {
+        return {
+          id: topicDoc._id.toString(),
+          name: topicDoc.name,
+          telegramChatId: topicDoc.telegramChatId,
+        };
+      }
+    }
     const doc = await this.groupModel
       .findOne({ orderBotId, telegramChatId: String(telegramChatId), isActive: true })
       .select('_id name telegramChatId')

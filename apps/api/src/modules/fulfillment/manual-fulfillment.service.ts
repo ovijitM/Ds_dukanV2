@@ -603,6 +603,7 @@ export class ManualFulfillmentService {
     staffTgId: string,
     actorLabel: string,
     rawText: string,
+    messageThreadId?: number | null,
   ): Promise<ManualActionResult | null> {
     const trimmed = rawText.trim();
     if (!trimmed) return null;
@@ -617,17 +618,31 @@ export class ManualFulfillmentService {
 
     let order: OrderDocument | null = null;
     if (typeof replyToMessageId === 'number') {
-      order = await this.orderModel
+      const repliedOrder = await this.orderModel
         .findOne({
           assignedOrderBotId: botId,
           groupMessageId: replyToMessageId,
-          status: { $in: [OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL] },
         })
         .exec();
-    } else {
+      if (repliedOrder) {
+        if (
+          repliedOrder.status !== OrderStatus.QUEUED_MANUAL &&
+          repliedOrder.status !== OrderStatus.IN_PROGRESS_MANUAL
+        ) {
+          return null;
+        }
+        order = repliedOrder;
+      }
+    }
+
+    if (!order) {
       let groupFilter: Record<string, unknown> = {};
       if (typeof this.groups.findActiveGroupByBotAndChatId === 'function') {
-        const matchedGroup = await this.groups.findActiveGroupByBotAndChatId(botId, chatId);
+        const matchedGroup = await this.groups.findActiveGroupByBotAndChatId(
+          botId,
+          chatId,
+          messageThreadId,
+        );
         if (!matchedGroup) return null;
         groupFilter = { assignedGroupId: matchedGroup.id };
       }

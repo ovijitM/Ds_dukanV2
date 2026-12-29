@@ -73,6 +73,10 @@ export async function handleStaffMessageUpdate(
       typeof ctx.message?.reply_to_message?.message_id === 'number'
         ? ctx.message.reply_to_message.message_id
         : null;
+    const messageThreadId =
+      typeof ctx.message?.message_thread_id === 'number'
+        ? ctx.message.message_thread_id
+        : null;
     if (isGroupMessage && chat) {
       const actorLabel = ctx.from.username
         ? `@${ctx.from.username}`
@@ -84,6 +88,7 @@ export async function handleStaffMessageUpdate(
         staffTgId,
         actorLabel,
         text,
+        messageThreadId,
       );
       if (replyResult) {
         if (replyResult.alert) {
