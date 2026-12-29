@@ -227,7 +227,11 @@ describe('PUBG CN Web / Razer Custom Copy & Reply-Only Group Flow', () => {
     expect(cantRes?.ok).toBe(true);
     expect(refundOrder).toHaveBeenCalledWith(
       orderId.toString(),
-      expect.objectContaining({ mode: 'FULL', restockItems: false }),
+      expect.objectContaining({
+        mode: 'FULL',
+        restockItems: false,
+        reason: 'Order cancelled (account error)',
+      }),
       expect.objectContaining({ staffId: 'staff-1' }),
     );
   });

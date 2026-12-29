@@ -778,7 +778,7 @@ export class ManualFulfillmentService {
     const cancelReason =
       trimmed.length > 6
         ? `Cancelled by operator: ${trimmed.slice(0, 140)}`
-        : 'Cancelled by operator (cannot fulfill)';
+        : 'Order cancelled (account error)';
     const staffDoc = await this.staff.findById(staff.id);
     const cap = staffDoc?.operatorAutoRefundCap
       ? fromDecimal128(staffDoc.operatorAutoRefundCap)
