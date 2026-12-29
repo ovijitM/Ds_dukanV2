@@ -66,8 +66,36 @@ export async function handleStaffMessageUpdate(
     }
   }
 
-  // Staff text replies for OTHER REASON failure or CUSTOM OTP/info prompts
+  // Staff text replies for reply-only groups (e.g. PUBG CN Web: "done" / "can't"),
+  // OTHER REASON failure, or CUSTOM OTP/info prompts
   if (text && !text.startsWith('/')) {
+    const replyToMessageId = ctx.message?.reply_to_message?.message_id;
+    if (isGroupMessage && chat && typeof replyToMessageId === 'number') {
+      const actorLabel = ctx.from.username
+        ? `@${ctx.from.username}`
+        : [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ').trim() || staffTgId;
+      const replyResult = await manual.handleGroupOrderReply(
+        ctx.orderBotId,
+        String(chat.id),
+        replyToMessageId,
+        staffTgId,
+        actorLabel,
+        text,
+      );
+      if (replyResult) {
+        if (replyResult.alert) {
+          await ctx
+            .reply(replyResult.ok ? `✅ ${replyResult.alert}` : `⚠️ ${replyResult.alert}`, {
+              reply_parameters: ctx.message?.message_id
+                ? { message_id: ctx.message.message_id }
+                : undefined,
+            })
+            .catch(() => undefined);
+        }
+        return true;
+      }
+    }
+
     const failReasonResult = await manual.handleFailReasonText(ctx.orderBotId, staffTgId, text);
     if (failReasonResult) {
       await cleanupTemporaryGroupMessages(ctx, failReasonResult.promptMessageId);

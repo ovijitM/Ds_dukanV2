@@ -120,10 +120,10 @@ export class ManualFulfillmentService {
     if (!runtime) throw new Error('Assigned Order Bot runtime is unavailable');
     const cardContext = await this.loadCardContext(order, group.name);
     const html = renderOrderCardHtml(order, cardContext);
-    const keyboard = buildClaimKeyboard(order.id);
+    const isReplyOnly = Boolean(cardContext.groupProfile?.replyOnlyActions);
     const message = await runtime.bot.api.sendMessage(group.telegramChatId, html, {
       parse_mode: 'HTML',
-      reply_markup: keyboard,
+      ...(isReplyOnly ? {} : { reply_markup: buildClaimKeyboard(order.id) }),
       ...(group.messageThreadId ? { message_thread_id: group.messageThreadId } : {}),
     });
     await this.orderModel
@@ -589,6 +589,134 @@ export class ManualFulfillmentService {
     await this.refreshGroupCard(order, note);
   }
 
+  /**
+   * Handles reply-only group actions (e.g. PUBG CN Web / Razer):
+   * Staff replies directly to the order text message with "done" (completes order)
+   * or "can't" (cancels and refunds order). Returns null if the message does not target
+   * an active reply-only order or does not match a command keyword.
+   */
+  async handleGroupOrderReply(
+    botId: string,
+    chatId: string,
+    replyToMessageId: number,
+    staffTgId: string,
+    actorLabel: string,
+    rawText: string,
+  ): Promise<ManualActionResult | null> {
+    const trimmed = rawText.trim();
+    if (!trimmed) return null;
+
+    const isDone = /^done(?:\b|[!.✅\s]*$)/i.test(trimmed);
+    const isCant = /^can['’`]?t(?:\b|[!.❌\s]*$)/i.test(trimmed);
+    if (!isDone && !isCant) {
+      return null;
+    }
+
+    const order = await this.orderModel
+      .findOne({
+        assignedOrderBotId: botId,
+        groupMessageId: replyToMessageId,
+        status: { $in: [OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL] },
+      })
+      .exec();
+    if (!order || !order.assignedGroupId) {
+      return null;
+    }
+
+    const group = await this.groups.getGroupById(order.assignedGroupId.toString());
+    if (String(group.telegramChatId) !== String(chatId)) {
+      return null;
+    }
+
+    const cardContext = await this.loadCardContext(order, group.name);
+    if (!cardContext.groupProfile?.replyOnlyActions) {
+      return null;
+    }
+
+    const staff = await this.staff.findActiveByTelegramUserId(staffTgId);
+    if (!staff || !WHITELISTED_ROLES.has(staff.role)) {
+      return {
+        ok: false,
+        alert: 'Your Telegram account is not authorized as staff to process orders.',
+      };
+    }
+
+    const resolvedActor = actorLabel.trim() || staff.name || staffTgId;
+    const now = new Date();
+    const claimed = await this.orderModel
+      .findOneAndUpdate(
+        {
+          _id: order._id,
+          status: { $in: [OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL] },
+        },
+        {
+          $set: {
+            status: OrderStatus.IN_PROGRESS_MANUAL,
+            claimedByOperatorTelegramId: staffTgId,
+            claimedByStaffId: staff.id,
+            claimedByActorLabel: resolvedActor,
+            claimedAt: order.claimedAt ?? now,
+          },
+        },
+        { new: true },
+      )
+      .exec();
+    if (!claimed) {
+      return { ok: false, alert: `Order ${order.orderCode} was already processed.` };
+    }
+
+    if (isDone) {
+      await this.orders.manualCompleteOrder(
+        claimed.id,
+        undefined,
+        `Completed by ${resolvedActor} via group reply (done)`,
+        this.toActor(staff),
+      );
+      return { ok: true, alert: `Order ${claimed.orderCode} marked completed.` };
+    }
+
+    const cancelReason =
+      trimmed.length > 6
+        ? `Cancelled by operator: ${trimmed.slice(0, 140)}`
+        : 'Cancelled by operator (cannot fulfill)';
+    const staffDoc = await this.staff.findById(staff.id);
+    const cap = staffDoc?.operatorAutoRefundCap
+      ? fromDecimal128(staffDoc.operatorAutoRefundCap)
+      : null;
+    const amount = fromDecimal128(claimed.totalAmount);
+
+    if (staff.role !== StaffRole.OPERATOR || (cap && compareUsdt(amount, cap) <= 0)) {
+      await this.orders.refundOrder(
+        claimed.id,
+        { mode: 'FULL', restockItems: false, reason: cancelReason },
+        this.toActor(staff),
+      );
+      return { ok: true, alert: `Order ${claimed.orderCode} cancelled and refunded.` };
+    }
+
+    claimed.status = OrderStatus.FAILED_PENDING_REFUND;
+    claimed.failureReason = cancelReason;
+    claimed.statusTimeline.push({
+      status: OrderStatus.FAILED_PENDING_REFUND,
+      actor: `staff:${staff.id}`,
+      note: `Refund cap requires review: ${cancelReason}`,
+      at: new Date(),
+    });
+    await claimed.save();
+    await this.audit.record({
+      ...this.toActor(staff),
+      action: 'ORDER_FAILED_PENDING_REFUND',
+      module: 'orders',
+      targetId: claimed.id,
+      afterSnapshot: { status: claimed.status, amount, cap, reason: cancelReason },
+    });
+    await this.refreshGroupCard(claimed, `Refund pending manager review — ${cancelReason}`);
+    return {
+      ok: true,
+      alert: `Order ${claimed.orderCode} refund exceeds your limit and was sent for manager review.`,
+    };
+  }
+
   async handleCompleteCallback(botId: string, staffTgId: string, orderId: string): Promise<ManualActionResult> {
     const auth = await this.authorizeClaimer(botId, staffTgId, orderId);
     if (!auth.ok || !auth.order || !auth.staff) return auth;
@@ -885,8 +1013,10 @@ export class ManualFulfillmentService {
     if (!order.assignedGroupId || !order.groupMessageId || !order.assignedOrderBotId) return;
     const group = await this.groups.getGroupById(order.assignedGroupId.toString());
     const cardContext = await this.loadCardContext(order, group.name);
-    const keyboard =
-      order.status === OrderStatus.QUEUED_MANUAL
+    const isReplyOnly = Boolean(cardContext.groupProfile?.replyOnlyActions);
+    const keyboard = isReplyOnly
+      ? new InlineKeyboard()
+      : order.status === OrderStatus.QUEUED_MANUAL
         ? buildClaimKeyboard(order.id)
         : order.status === OrderStatus.IN_PROGRESS_MANUAL
           ? buildActiveOrderKeyboard(
@@ -902,7 +1032,7 @@ export class ManualFulfillmentService {
       action: 'editMessageText',
       messageId: order.groupMessageId,
       html: renderOrderCardHtml(order, cardContext, note),
-      extra: { reply_markup: keyboard },
+      ...(isReplyOnly ? {} : { extra: { reply_markup: keyboard } }),
       metadata: { kind: 'ORDER_GROUP_CARD_UPDATE', orderId: order.id },
     });
   }

@@ -200,8 +200,12 @@ describe('Order Bot 1-Group-1-Bot Routing Rules & Auto-Bind Handlers', () => {
       expect(card).toContain('ORD-TEST0001');
       expect(card).toContain('<b>Status:</b>');
       const kbJson = JSON.stringify(rule.buildActiveKeyboard(fakeOrder).inline_keyboard);
-      expect(kbJson).toContain('COMPLETED');
-      expect(kbJson).toContain('OTHER REASON');
+      if (rule.replyOnlyActions) {
+        expect(kbJson).toBe('[[]]');
+      } else {
+        expect(kbJson).toContain('COMPLETED');
+        expect(kbJson).toContain('OTHER REASON');
+      }
       expect(rule.resolveFailureReason('wrong_input').length).toBeGreaterThan(5);
       expect(rule.resolveFailureReason('error').length).toBeGreaterThan(5);
     }

@@ -56,6 +56,8 @@ export interface GroupRoutingRule {
   supportsQrLogin: boolean;
   supportsCredentialsDm: boolean;
   supportsOtpRequest: boolean;
+  /** When true, group cards are sent as plain text with NO inline buttons; staff replies "done" or "can't". */
+  replyOnlyActions?: boolean;
   otpInitialPrompt?: string;
   otpResendPrompt?: string;
 

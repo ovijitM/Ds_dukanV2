@@ -425,6 +425,7 @@ export async function showProductDetail(
     emoji: renderCustomEmojiOnly(product.customEmojiId, product.fallbackEmoji),
     brandEmojiId: category?.customEmojiId || product.customEmojiId,
     name: product.name,
+    productSlug: product.slug,
     categoryName: category?.name ?? null,
     categorySlug: category?.slug ?? null,
     parentCategorySlug: parentCategory?.slug ?? null,

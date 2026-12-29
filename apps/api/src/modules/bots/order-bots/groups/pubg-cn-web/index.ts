@@ -24,6 +24,7 @@ export const pubgCnWebGroup: GroupRoutingRule = {
   supportsQrLogin: false,
   supportsCredentialsDm: false,
   supportsOtpRequest: false,
+  replyOnlyActions: true,
 
   renderCard(order: OrderDocument, ctx: GroupCardRenderContext, note?: string): string {
     const pkgLabel = order.quantity > 1 ? `${ctx.packageName} x${order.quantity}` : ctx.packageName;
@@ -53,16 +54,8 @@ export const pubgCnWebGroup: GroupRoutingRule = {
     return lines.join('\n');
   },
 
-  buildActiveKeyboard(order: OrderDocument, _opts?: GroupActiveKeyboardOptions): InlineKeyboard {
-    return new InlineKeyboard()
-      .text('COMPLETED', `mord:done:${order.id}`)
-      .text('WRONG UID', `mord:fail_wrong_uid:${order.id}`)
-      .row()
-      .text('ERROR', `mord:fail_error:${order.id}`)
-      .text('OTHER REASON', `mord:fail_other:${order.id}`)
-      .row()
-      .text('Release', `mord:release:${order.id}`)
-      .text('Reassign (Manager)', `mord:reassign_menu:${order.id}`);
+  buildActiveKeyboard(_order: OrderDocument, _opts?: GroupActiveKeyboardOptions): InlineKeyboard {
+    return new InlineKeyboard();
   },
 
   resolveFailureReason(action: GroupFailureAction): string {

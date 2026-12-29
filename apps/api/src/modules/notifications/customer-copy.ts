@@ -190,6 +190,7 @@ export const CUSTOMER_COPY = {
     /** Brand logo shown in the heading; the Unicode fallback stays unchanged. */
     brandEmojiId?: string | null;
     name: string;
+    productSlug?: string | null;
     categoryName?: string | null;
     categorySlug?: string | null;
     parentCategorySlug?: string | null;
@@ -294,6 +295,21 @@ export const CUSTOMER_COPY = {
         `${tgEmoji('✅')} <b>Validity:</b> 1-Year Stockable Redeem Code`,
         '',
         `${tgEmoji('📌')} <b>Note:</b> All codes are guaranteed to be stockable for 1 year.`,
+      ];
+      if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
+        lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
+      }
+      lines.push('', 'Select a package:');
+      return lines.join('\n');
+    }
+
+    if (params.productSlug === 'pubg-cn-web') {
+      const lines = [
+        `${brandEmoji('🎮')} <b>${escapeHtml(params.name.toUpperCase())}</b>`,
+        '',
+        `${tgEmoji('⏱')} <b>Delivery Time:</b> 5–10 Minutes ${tgEmoji('✅')}`,
+        '',
+        `${tgEmoji('📌')} <b>Note:</b> Only Done/Error, some time work slow due to high volume order, stock issue or server issue. Thank you for your patience.`,
       ];
       if (params.description?.trim() && /^coming\s+soon$/i.test(params.description.trim())) {
         lines.push('', `<i>${escapeHtml(params.description.trim())}</i>`);
