@@ -518,7 +518,7 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
 
     // Verify synced PUBG & Free Fire package counts and Coming Soon variants
     const expectedPackageCounts: Array<[string, number]> = [
-      ['pubg-auto-top-up', 12],
+      ['pubg-auto-top-up', 14],
       ['pubg-cn-web', 10],
       ['pubg-card', 10],
       ['pubg-subscription', 10],
