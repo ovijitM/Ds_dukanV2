@@ -29,13 +29,12 @@ export const pubgCnWebGroup: GroupRoutingRule = {
   renderCard(order: OrderDocument, ctx: GroupCardRenderContext, note?: string): string {
     const pkgLabel = order.quantity > 1 ? `${ctx.packageName} x${order.quantity}` : ctx.packageName;
     const plain = order.customerInputsPlain ?? {};
-    const uid = plain.player_id ?? plain.uid ?? Object.values(plain)[0] ?? '';
+    const uid = plain.player_uid ?? plain.player_id ?? plain.uid ?? Object.values(plain)[0] ?? '';
 
     const lines: string[] = [
       '<b>PUBG MOBILE CN WEB/RAZER ORDER</b>',
       DIVIDER,
       `Order ID : <code>${escapeHtml(order.orderCode)}</code>`,
-      `Order From : <code>${escapeHtml(ctx.customerLabel)}</code>`,
       `Processed By : <code>${escapeHtml(resolveOrderProcessedBy(order))}</code>`,
       '',
     ];

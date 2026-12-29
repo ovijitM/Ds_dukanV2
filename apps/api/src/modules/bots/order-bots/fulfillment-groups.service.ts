@@ -107,6 +107,18 @@ export class FulfillmentGroupsService {
     );
   }
 
+  async findActiveGroupByBotAndChatId(
+    orderBotId: string,
+    telegramChatId: string,
+  ): Promise<{ id: string; name: string; telegramChatId: string } | null> {
+    const doc = await this.groupModel
+      .findOne({ orderBotId, telegramChatId: String(telegramChatId), isActive: true })
+      .select('_id name telegramChatId')
+      .lean();
+    if (!doc) return null;
+    return { id: doc._id.toString(), name: doc.name, telegramChatId: doc.telegramChatId };
+  }
+
   async seedDefaultGroups(actor: AuditActorMeta): Promise<{
     created: number;
     existing: number;

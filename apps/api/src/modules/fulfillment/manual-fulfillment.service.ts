@@ -591,14 +591,15 @@ export class ManualFulfillmentService {
 
   /**
    * Handles reply-only group actions (e.g. PUBG CN Web / Razer):
-   * Staff replies directly to the order text message with "done" (completes order)
-   * or "can't" (cancels and refunds order). Returns null if the message does not target
-   * an active reply-only order or does not match a command keyword.
+   * - Staff replies or sends direct message "1" -> claims the order.
+   * - Staff replies or sends "+10" / "+20" / "+<int>" (or "done") -> completes the order.
+   * - Staff replies or sends "can't" -> cancels and refunds the order.
+   * Returns null if the message does not match a command keyword or target an active reply-only order.
    */
   async handleGroupOrderReply(
     botId: string,
     chatId: string,
-    replyToMessageId: number,
+    replyToMessageId: number | null,
     staffTgId: string,
     actorLabel: string,
     rawText: string,
@@ -606,19 +607,53 @@ export class ManualFulfillmentService {
     const trimmed = rawText.trim();
     if (!trimmed) return null;
 
-    const isDone = /^done(?:\b|[!.✅\s]*$)/i.test(trimmed);
+    const isClaim = /^1$/.test(trimmed);
+    const isPlusInteger = /^\+\d+(?:[\s!.,✅]*$|\s)/.test(trimmed);
+    const isDone = isPlusInteger || /^done(?:\b|[!.✅\s]*$)/i.test(trimmed);
     const isCant = /^can['’`]?t(?:\b|[!.❌\s]*$)/i.test(trimmed);
-    if (!isDone && !isCant) {
+    if (!isClaim && !isDone && !isCant) {
       return null;
     }
 
-    const order = await this.orderModel
-      .findOne({
-        assignedOrderBotId: botId,
-        groupMessageId: replyToMessageId,
-        status: { $in: [OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL] },
-      })
-      .exec();
+    let order: OrderDocument | null = null;
+    if (typeof replyToMessageId === 'number') {
+      order = await this.orderModel
+        .findOne({
+          assignedOrderBotId: botId,
+          groupMessageId: replyToMessageId,
+          status: { $in: [OrderStatus.QUEUED_MANUAL, OrderStatus.IN_PROGRESS_MANUAL] },
+        })
+        .exec();
+    } else {
+      let groupFilter: Record<string, unknown> = {};
+      if (typeof this.groups.findActiveGroupByBotAndChatId === 'function') {
+        const matchedGroup = await this.groups.findActiveGroupByBotAndChatId(botId, chatId);
+        if (!matchedGroup) return null;
+        groupFilter = { assignedGroupId: matchedGroup.id };
+      }
+      if (isClaim) {
+        order = await this.orderModel
+          .findOne({
+            assignedOrderBotId: botId,
+            ...groupFilter,
+            status: OrderStatus.QUEUED_MANUAL,
+            claimedByOperatorTelegramId: null,
+          })
+          .sort({ createdAt: -1 })
+          .exec();
+      } else {
+        order = await this.orderModel
+          .findOne({
+            assignedOrderBotId: botId,
+            ...groupFilter,
+            status: OrderStatus.IN_PROGRESS_MANUAL,
+            claimedByOperatorTelegramId: staffTgId,
+          })
+          .sort({ claimedAt: -1 })
+          .exec();
+      }
+    }
+
     if (!order || !order.assignedGroupId) {
       return null;
     }
@@ -643,6 +678,69 @@ export class ManualFulfillmentService {
 
     const resolvedActor = actorLabel.trim() || staff.name || staffTgId;
     const now = new Date();
+
+    // Action 1: Claim order ("1")
+    if (isClaim) {
+      if (order.status === OrderStatus.IN_PROGRESS_MANUAL) {
+        if (order.claimedByOperatorTelegramId === staffTgId) {
+          return { ok: true, alert: `Order ${order.orderCode} is already claimed by you.` };
+        }
+        return {
+          ok: false,
+          alert: `Order ${order.orderCode} is already claimed by ${order.claimedByActorLabel ?? 'another operator'}.`,
+        };
+      }
+
+      const claimed = await this.orderModel
+        .findOneAndUpdate(
+          {
+            _id: order._id,
+            status: OrderStatus.QUEUED_MANUAL,
+            claimedByOperatorTelegramId: null,
+          },
+          {
+            $set: {
+              status: OrderStatus.IN_PROGRESS_MANUAL,
+              claimedByOperatorTelegramId: staffTgId,
+              claimedByStaffId: staff.id,
+              claimedByActorLabel: resolvedActor,
+              claimedAt: now,
+              slaPausedDurationMs: 0,
+            },
+            $push: {
+              statusTimeline: {
+                status: OrderStatus.IN_PROGRESS_MANUAL,
+                actor: `staff:${staff.id}`,
+                note: `Claimed by ${resolvedActor} via group message (1)`,
+                at: now,
+              },
+            },
+          },
+          { new: true },
+        )
+        .exec();
+      if (!claimed) {
+        return { ok: false, alert: `Order ${order.orderCode} was already claimed.` };
+      }
+
+      await this.syncCustomerStatusCard(claimed, 'An operator has started processing your order.');
+      await this.refreshGroupCard(claimed);
+      return { ok: true, alert: `Order ${claimed.orderCode} claimed by ${resolvedActor}.` };
+    }
+
+    // If order is already claimed by a different operator, block non-manager staff from finishing/cancelling it
+    if (
+      order.status === OrderStatus.IN_PROGRESS_MANUAL &&
+      order.claimedByOperatorTelegramId &&
+      order.claimedByOperatorTelegramId !== staffTgId &&
+      !MANAGER_ROLES.has(staff.role)
+    ) {
+      return {
+        ok: false,
+        alert: `Order ${order.orderCode} is claimed by ${order.claimedByActorLabel ?? 'another operator'}.`,
+      };
+    }
+
     const claimed = await this.orderModel
       .findOneAndUpdate(
         {
@@ -652,9 +750,9 @@ export class ManualFulfillmentService {
         {
           $set: {
             status: OrderStatus.IN_PROGRESS_MANUAL,
-            claimedByOperatorTelegramId: staffTgId,
-            claimedByStaffId: staff.id,
-            claimedByActorLabel: resolvedActor,
+            claimedByOperatorTelegramId: order.claimedByOperatorTelegramId ?? staffTgId,
+            claimedByStaffId: order.claimedByStaffId ?? staff.id,
+            claimedByActorLabel: order.claimedByActorLabel ?? resolvedActor,
             claimedAt: order.claimedAt ?? now,
           },
         },
@@ -665,16 +763,18 @@ export class ManualFulfillmentService {
       return { ok: false, alert: `Order ${order.orderCode} was already processed.` };
     }
 
+    // Action 2: Complete order ("+10", "+20", "+<int>", or "done")
     if (isDone) {
       await this.orders.manualCompleteOrder(
         claimed.id,
         undefined,
-        `Completed by ${resolvedActor} via group reply (done)`,
+        `Completed by ${resolvedActor} via group reply (${trimmed.slice(0, 40)})`,
         this.toActor(staff),
       );
       return { ok: true, alert: `Order ${claimed.orderCode} marked completed.` };
     }
 
+    // Action 3: Cancel & refund ("can't")
     const cancelReason =
       trimmed.length > 6
         ? `Cancelled by operator: ${trimmed.slice(0, 140)}`

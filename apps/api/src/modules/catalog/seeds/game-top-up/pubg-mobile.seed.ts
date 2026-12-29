@@ -1,5 +1,5 @@
 import { CATALOG_EMOJI_IDS } from '../../../notifications/custom-emojis';
-import { FulfillmentMode, InputFieldType, ProductType } from '@dsdukan/shared';
+import { FulfillmentMode, ProductType } from '@dsdukan/shared';
 import { PUBG_UID_SCHEMA, SeedProductDef } from '../seed-types';
 
 export const PUBG_MOBILE_PRODUCTS: SeedProductDef[] = [
@@ -45,16 +45,7 @@ export const PUBG_MOBILE_PRODUCTS: SeedProductDef[] = [
     packageCustomEmojiId: CATALOG_EMOJI_IDS.pubgUc,
     productType: ProductType.MANUAL_DIRECT,
     fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
-    inputSchema: [
-      {
-        key: 'player_id',
-        label: 'Player ID / QQ / WeChat',
-        type: InputFieldType.TEXT,
-        required: true,
-        isSensitive: false,
-        stepOrder: 1,
-      },
-    ],
+    inputSchema: PUBG_UID_SCHEMA,
     syncPackages: true,
     packages: [
       { name: '60 UC CN Web', price: '0.8800', costPrice: '0.8100', regionLabel: 'CN' },

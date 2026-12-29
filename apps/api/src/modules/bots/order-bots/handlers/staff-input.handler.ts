@@ -66,11 +66,14 @@ export async function handleStaffMessageUpdate(
     }
   }
 
-  // Staff text replies for reply-only groups (e.g. PUBG CN Web: "done" / "can't"),
+  // Staff text messages/replies for reply-only groups (e.g. PUBG CN Web: "1" claim, "+10"/"done" complete, "can't" cancel),
   // OTHER REASON failure, or CUSTOM OTP/info prompts
   if (text && !text.startsWith('/')) {
-    const replyToMessageId = ctx.message?.reply_to_message?.message_id;
-    if (isGroupMessage && chat && typeof replyToMessageId === 'number') {
+    const replyToMessageId =
+      typeof ctx.message?.reply_to_message?.message_id === 'number'
+        ? ctx.message.reply_to_message.message_id
+        : null;
+    if (isGroupMessage && chat) {
       const actorLabel = ctx.from.username
         ? `@${ctx.from.username}`
         : [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ').trim() || staffTgId;
