@@ -274,6 +274,13 @@ export class CatalogSeedService {
 
     // Safely remove retired default placeholders when they have no orders or stock; otherwise hide them
     for (const retired of RETIRED_DEFAULT_PRODUCTS) {
+      if (typeof this.productModel.findOne !== 'function' || !this.productModel.db) {
+        await this.productModel
+          .updateOne({ slug: retired.slug, name: retired.name }, { $set: { isActive: false } })
+          .exec();
+        continue;
+      }
+
       const retiredDoc = await this.productModel
         .findOne({ slug: retired.slug, name: retired.name })
         .select({ _id: 1 })
