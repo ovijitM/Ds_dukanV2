@@ -420,8 +420,8 @@ describe('/users CRM & Balance Adjustment page', () => {
 
     renderUsersPage(StaffRole.SUPER_ADMIN);
 
-    expect(await screen.findByText(/Total Customer Wallet Remaining/i)).toBeInTheDocument();
-    expect(screen.getByText('898.3100 USDT')).toBeInTheDocument();
+    expect(screen.getByText(/Total Customer Wallet Remaining/i)).toBeInTheDocument();
+    expect(await screen.findByText('898.3100 USDT')).toBeInTheDocument();
     expect(screen.getByText(/3 funded/i)).toBeInTheDocument();
 
     expect(screen.getByText(/Total Customer Spend/i)).toBeInTheDocument();
