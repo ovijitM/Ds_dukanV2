@@ -1,6 +1,7 @@
 import { CategoriesService } from '../../../catalog/categories.service';
 import { PackagesService } from '../../../catalog/packages.service';
 import { ProductsService } from '../../../catalog/products.service';
+import { FulfillmentGroupsService } from '../../order-bots/fulfillment-groups.service';
 import { FulfillmentService } from '../../../fulfillment/fulfillment.service';
 import { ManualFulfillmentService } from '../../../fulfillment/manual-fulfillment.service';
 import { OrdersService } from '../../../orders/orders.service';
@@ -33,6 +34,7 @@ export interface CustomerBotHandlerDeps {
   paymentsService: PaymentsService;
   fulfillmentService?: FulfillmentService;
   manualFulfillmentService?: ManualFulfillmentService;
+  fulfillmentGroupsService?: FulfillmentGroupsService;
   supportService?: SupportService;
   requiredChannel?: RequiredChannelConfig;
 }

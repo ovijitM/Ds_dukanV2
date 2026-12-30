@@ -421,6 +421,11 @@ export async function showProductDetail(
     ? allCategories.find((c) => c.id === category.parentId)
     : null;
   const activePackages = productPackages.filter((pkg) => pkg.isActive);
+  const manualAvailability =
+    product.fulfillmentMode === FulfillmentMode.MANUAL_GROUP && deps.fulfillmentGroupsService
+      ? await deps.fulfillmentGroupsService.checkManualProductAvailability(product.id)
+      : { available: true as const };
+
   const header = CUSTOMER_COPY.productDetail({
     emoji: renderCustomEmojiOnly(product.customEmojiId, product.fallbackEmoji),
     brandEmojiId: category?.customEmojiId || product.customEmojiId,
@@ -436,29 +441,32 @@ export async function showProductDetail(
   });
 
   const keyboard = new InlineKeyboard();
-  for (const pkg of activePackages) {
-    const stockTag =
-      product.fulfillmentMode === FulfillmentMode.AUTO_STOCK
-        ? ` (${pkg.stockCountCached})`
-        : '';
-    keyboard
-      .add(
-        buildCatalogButton({
-          text: `${pkg.name} — ${formatDisplayUsdt(pkg.price)} USDT${stockTag}`,
-          callbackData: `pkg:${pkg.id}`,
-          customEmojiId: pkg.customEmojiId || product.customEmojiId,
-          fallbackEmoji: pkg.fallbackEmoji || product.fallbackEmoji,
-        }),
-      )
-      .row();
+  if (manualAvailability.available) {
+    for (const pkg of activePackages) {
+      const stockTag =
+        product.fulfillmentMode === FulfillmentMode.AUTO_STOCK
+          ? ` (${pkg.stockCountCached})`
+          : '';
+      keyboard
+        .add(
+          buildCatalogButton({
+            text: `${pkg.name} — ${formatDisplayUsdt(pkg.price)} USDT${stockTag}`,
+            callbackData: `pkg:${pkg.id}`,
+            customEmojiId: pkg.customEmojiId || product.customEmojiId,
+            fallbackEmoji: pkg.fallbackEmoji || product.fallbackEmoji,
+          }),
+        )
+        .row();
+    }
   }
   if (category && getLoadedAccountRulesHtml(category.slug)) {
     keyboard.text('View Rules', `cat:${product.categoryId}:1`).row();
   }
   keyboard.text('Back', `catok:${product.categoryId}:1`).text('Home', 'nav:home');
 
-  const html =
-    activePackages.length > 0
+  const html = !manualAvailability.available
+    ? `${header}\n\n${tgEmoji('⚠️')} <b>Currently Offline</b>\n${escapeHtml(manualAvailability.reason)}`
+    : activePackages.length > 0
       ? header
       : `${header}\n\n<i>No packages available right now.</i>`;
 
@@ -491,6 +499,23 @@ export async function showPackageDetail(
   if (!product) {
     await renderScreen(ctx, CUSTOMER_COPY.catalogEmpty(), homeOnlyKeyboard());
     return;
+  }
+
+  if (product.fulfillmentMode === FulfillmentMode.MANUAL_GROUP && deps.fulfillmentGroupsService) {
+    const availability = await deps.fulfillmentGroupsService.checkManualProductAvailability(
+      product.id,
+    );
+    if (!availability.available) {
+      const kb = new InlineKeyboard()
+        .text('Back', `catok:${product.categoryId}:1`)
+        .text('Home', 'nav:home');
+      await renderScreen(
+        ctx,
+        `${tgEmoji('⚠️')} <b>Currently Offline</b>\n\n${escapeHtml(availability.reason)}`,
+        kb,
+      );
+      return;
+    }
   }
 
   const isAutoStock = product.fulfillmentMode === FulfillmentMode.AUTO_STOCK;

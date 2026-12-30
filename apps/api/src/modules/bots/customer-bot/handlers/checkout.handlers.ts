@@ -279,6 +279,24 @@ export async function handleQuantitySelection(
     return;
   }
 
+  if (product.fulfillmentMode === FulfillmentMode.MANUAL_GROUP && deps.fulfillmentGroupsService) {
+    const availability = await deps.fulfillmentGroupsService.checkManualProductAvailability(
+      product.id,
+    );
+    if (!availability.available) {
+      resetSession(ctx);
+      const kb = new InlineKeyboard()
+        .text('Back', `prod:${product.id}`)
+        .text('Home', 'nav:home');
+      await renderScreen(
+        ctx,
+        `${tgEmoji('⚠️')} <b>Currently Offline</b>\n\n${escapeHtml(availability.reason)}`,
+        kb,
+      );
+      return;
+    }
+  }
+
   const isAutoStock = product.fulfillmentMode === FulfillmentMode.AUTO_STOCK;
   const isSingleQtyOnly = product.fulfillmentMode === FulfillmentMode.AUTO_API;
   if (isSingleQtyOnly && (pkg.minQuantity > 1 || pkg.maxQuantity < 1)) {

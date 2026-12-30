@@ -277,4 +277,98 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
     expect(screen.getByText('4m')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
   });
+
+  it('toggles all manual groups off/on via Master Switch and individual group via inline switch', async () => {
+    let manualEnabled = true;
+    let offlineMessage = 'Team away — back shortly.';
+    let groupActive = true;
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/fulfillment-groups/manual-status') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as { enabled: boolean; offlineMessage?: string };
+        manualEnabled = body.enabled;
+        if (body.offlineMessage) offlineMessage = body.offlineMessage;
+        return new Response(
+          JSON.stringify({
+            manualFulfillmentEnabled: manualEnabled,
+            manualFulfillmentOfflineMessage: offlineMessage,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes(`/fulfillment-groups/${GROUP_ID}`) && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as { isActive?: boolean };
+        if (typeof body.isActive === 'boolean') groupActive = body.isActive;
+        return new Response(JSON.stringify({ ...mockGroup, isActive: groupActive }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/order-bots')) {
+        return new Response(JSON.stringify({ items: [mockBot] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/fulfillment-groups')) {
+        return new Response(
+          JSON.stringify({
+            items: [{ ...mockGroup, isActive: groupActive }],
+            manualFulfillmentEnabled: manualEnabled,
+            manualFulfillmentOfflineMessage: offlineMessage,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/v1/catalog/categories')) {
+        return new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/catalog/products')) {
+        return new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderPage(StaffRole.SUPER_ADMIN);
+
+    expect(await screen.findByText(/All Manual Fulfillment Groups/i)).toBeInTheDocument();
+    expect(screen.getByText(/^ONLINE$/i)).toBeInTheDocument();
+
+    // Turn all manual groups OFF via button
+    fireEvent.click(screen.getByRole('button', { name: /Turn All Off/i }));
+    await screen.findByText(/All manual fulfillment groups are now OFFLINE/i);
+
+    await waitFor(() => {
+      const patchCall = fetchMock.mock.calls.find(
+        ([u, i]) => String(u).includes('/fulfillment-groups/manual-status') && i?.method === 'PATCH',
+      );
+      expect(patchCall).toBeDefined();
+      expect(JSON.parse(String(patchCall?.[1]?.body)).enabled).toBe(false);
+    });
+
+    // Switch to Fulfillment Groups tab: active group shows PAUSED (ALL OFF), and individual switch turns it OFF
+    fireEvent.click(screen.getByRole('button', { name: /Fulfillment Groups & Routing/i }));
+    expect(await screen.findByText(/PAUSED \(ALL OFF\)/i)).toBeInTheDocument();
+
+    const groupToggle = screen.getByRole('switch', {
+      name: /Toggle PUBG Manual Desk active status/i,
+    });
+    fireEvent.click(groupToggle);
+
+    await screen.findByText(/"PUBG Manual Desk" is now OFF \(Inactive\)\./i);
+    await waitFor(() => {
+      const groupPatch = fetchMock.mock.calls.find(
+        ([u, i]) => String(u).includes(`/fulfillment-groups/${GROUP_ID}`) && i?.method === 'PATCH',
+      );
+      expect(groupPatch).toBeDefined();
+      expect(JSON.parse(String(groupPatch?.[1]?.body))).toEqual({ isActive: false });
+    });
+  });
 });

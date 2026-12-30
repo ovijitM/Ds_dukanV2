@@ -2,6 +2,8 @@ import {
   createFulfillmentGroupSchema,
   CreateFulfillmentGroupDto,
   Permission,
+  toggleManualFulfillmentSchema,
+  ToggleManualFulfillmentDto,
   updateFulfillmentGroupSchema,
   UpdateFulfillmentGroupDto,
 } from '@dsdukan/shared';
@@ -11,7 +13,11 @@ import { JwtCookieAuthGuard } from '../../../common/auth/jwt-cookie-auth.guard';
 import { PermissionsGuard } from '../../../common/auth/permissions.guard';
 import { RequireAnyPermission, RequirePermissions } from '../../../common/auth/require-permissions.decorator';
 import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
-import { FulfillmentGroupsService, FulfillmentGroupView } from './fulfillment-groups.service';
+import {
+  FulfillmentGroupsService,
+  FulfillmentGroupView,
+  ManualFulfillmentStatusView,
+} from './fulfillment-groups.service';
 
 @Controller('fulfillment-groups')
 @UseGuards(JwtCookieAuthGuard, PermissionsGuard)
@@ -20,8 +26,23 @@ export class FulfillmentGroupsController {
 
   @Get()
   @RequireAnyPermission(Permission.FULFILLMENT_GROUPS_MANAGE, Permission.CATALOG_MANAGE, Permission.ORDER_BOTS_MANAGE)
-  async list(): Promise<{ items: FulfillmentGroupView[] }> {
-    return { items: await this.groups.listGroups() };
+  async list(): Promise<
+    { items: FulfillmentGroupView[] } & ManualFulfillmentStatusView
+  > {
+    const [items, manualStatus] = await Promise.all([
+      this.groups.listGroups(),
+      this.groups.getManualFulfillmentStatus(),
+    ]);
+    return { items, ...manualStatus };
+  }
+
+  @Patch('manual-status')
+  @RequirePermissions(Permission.FULFILLMENT_GROUPS_MANAGE)
+  toggleManualStatus(
+    @CurrentStaff() staff: AuthenticatedStaff,
+    @Body(new ZodValidationPipe(toggleManualFulfillmentSchema)) dto: ToggleManualFulfillmentDto,
+  ): Promise<ManualFulfillmentStatusView> {
+    return this.groups.setManualFulfillmentStatus(dto, this.toActor(staff));
   }
 
   @Post()

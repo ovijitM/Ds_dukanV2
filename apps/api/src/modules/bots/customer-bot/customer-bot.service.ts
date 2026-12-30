@@ -11,6 +11,7 @@ import { OrdersService } from '../../orders/orders.service';
 import { PaymentsService } from '../../payments/payments.service';
 import { FulfillmentService } from '../../fulfillment/fulfillment.service';
 import { ManualFulfillmentService } from '../../fulfillment/manual-fulfillment.service';
+import { FulfillmentGroupsService } from '../order-bots/fulfillment-groups.service';
 import { SupportService } from '../../support/support.service';
 import { SettingsService } from '../../settings/settings.service';
 import { UsersService } from '../../users/users.service';
@@ -61,6 +62,7 @@ export class CustomerBotService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly paymentsService?: PaymentsService,
     @Optional() private readonly fulfillmentService?: FulfillmentService,
     @Optional() private readonly manualFulfillmentService?: ManualFulfillmentService,
+    @Optional() private readonly fulfillmentGroupsService?: FulfillmentGroupsService,
     @Optional() private readonly supportService?: SupportService,
   ) {
     this.sessionStorage = new RedisSessionStorage<CustomerSessionData>(redis);
@@ -146,6 +148,7 @@ export class CustomerBotService implements OnModuleInit, OnModuleDestroy {
       paymentsService: this.paymentsService!,
       fulfillmentService: this.fulfillmentService,
       manualFulfillmentService: this.manualFulfillmentService,
+      fulfillmentGroupsService: this.fulfillmentGroupsService,
       supportService: this.supportService,
       requiredChannel: {
         enabled: requiredChannelEnabled,

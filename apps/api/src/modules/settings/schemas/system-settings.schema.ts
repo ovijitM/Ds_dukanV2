@@ -16,6 +16,16 @@ export class SystemSettings {
   })
   maintenanceMessage!: string;
 
+  @Prop({ type: Boolean, default: true })
+  manualFulfillmentEnabled!: boolean;
+
+  @Prop({
+    type: String,
+    default:
+      'Manual fulfillment is temporarily offline while our team is away. Auto-delivery products remain available 24/7. Please check back shortly.',
+  })
+  manualFulfillmentOfflineMessage!: string;
+
   @Prop({ type: MongooseSchema.Types.Decimal128, default: () => toDecimal128('1.0000') })
   minDepositUsdt!: Types.Decimal128;
 

@@ -4,6 +4,8 @@ import { positiveUsdtAmountSchema } from '../usdt';
 export const updateSettingsSchema = z.object({
   maintenanceMode: z.boolean().optional(),
   maintenanceMessage: z.string().trim().min(1).max(500).optional(),
+  manualFulfillmentEnabled: z.boolean().optional(),
+  manualFulfillmentOfflineMessage: z.string().trim().min(1).max(500).optional(),
   minDepositUsdt: positiveUsdtAmountSchema.optional(),
   binanceNoteGraceMinutes: z.number().int().min(15).max(1440).optional(),
   depositLookbackHours: z.number().int().min(1).max(168).optional(),

@@ -3,12 +3,16 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
   CreateFulfillmentGroupDto,
+  FulfillmentMode,
   StaffRole,
+  ToggleManualFulfillmentDto,
   UpdateFulfillmentGroupDto,
 } from '@dsdukan/shared';
 import { AuditActorMeta, AuditService } from '../../audit/audit.service';
@@ -16,6 +20,7 @@ import { Category, CategoryDocument } from '../../catalog/schemas/category.schem
 import { Product, ProductDocument } from '../../catalog/schemas/product.schema';
 import { escapeHtml } from '../../notifications/telegram-html.util';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
+import { SettingsService } from '../../settings/settings.service';
 import { StaffUser, StaffUserDocument } from '../../staff/schemas/staff-user.schema';
 import {
   DEFAULT_GROUP_ROUTING_RULES,
@@ -27,6 +32,13 @@ import { FulfillmentGroup, FulfillmentGroupDocument } from './schemas/fulfillmen
 import { OrderBot, OrderBotDocument } from './schemas/order-bot.schema';
 
 const PENDING_CHAT_PREFIX = 'pending:';
+const DEFAULT_MANUAL_OFFLINE_MESSAGE =
+  'Manual fulfillment is temporarily offline while our team is away. Auto-delivery products remain available 24/7. Please check back shortly.';
+
+export interface ManualFulfillmentStatusView {
+  manualFulfillmentEnabled: boolean;
+  manualFulfillmentOfflineMessage: string;
+}
 
 export interface FulfillmentGroupView {
   id: string;
@@ -56,7 +68,56 @@ export class FulfillmentGroupsService {
     @InjectModel(StaffUser.name) private readonly staffModel: Model<StaffUserDocument>,
     private readonly registry: OrderBotRegistryService,
     private readonly auditService: AuditService,
+    @Optional() private readonly settingsService?: SettingsService,
   ) {}
+
+  async getManualFulfillmentStatus(): Promise<ManualFulfillmentStatusView> {
+    if (!this.settingsService) {
+      return {
+        manualFulfillmentEnabled: true,
+        manualFulfillmentOfflineMessage: DEFAULT_MANUAL_OFFLINE_MESSAGE,
+      };
+    }
+    const settings = await this.settingsService.getFreshSettings();
+    return {
+      manualFulfillmentEnabled: settings.manualFulfillmentEnabled,
+      manualFulfillmentOfflineMessage:
+        settings.manualFulfillmentOfflineMessage || DEFAULT_MANUAL_OFFLINE_MESSAGE,
+    };
+  }
+
+  async setManualFulfillmentStatus(
+    dto: ToggleManualFulfillmentDto,
+    actor: AuditActorMeta,
+  ): Promise<ManualFulfillmentStatusView> {
+    if (!this.settingsService) {
+      throw new ServiceUnavailableException('Settings service is unavailable');
+    }
+    const before = await this.getManualFulfillmentStatus();
+    const updated = await this.settingsService.updateSettings(
+      {
+        manualFulfillmentEnabled: dto.enabled,
+        ...(dto.offlineMessage !== undefined
+          ? { manualFulfillmentOfflineMessage: dto.offlineMessage }
+          : {}),
+      },
+      actor,
+    );
+    const after: ManualFulfillmentStatusView = {
+      manualFulfillmentEnabled: updated.manualFulfillmentEnabled,
+      manualFulfillmentOfflineMessage:
+        updated.manualFulfillmentOfflineMessage || DEFAULT_MANUAL_OFFLINE_MESSAGE,
+    };
+    await this.auditService.record({
+      ...actor,
+      action: 'MANUAL_FULFILLMENT_TOGGLED',
+      module: 'fulfillment_groups',
+      targetId: 'global-manual-fulfillment',
+      beforeSnapshot: before,
+      afterSnapshot: after,
+    });
+    return after;
+  }
 
   async listGroups(): Promise<FulfillmentGroupView[]> {
     const groups = await this.groupModel.find().sort({ name: 1 }).exec();
@@ -365,14 +426,57 @@ export class FulfillmentGroupsService {
     product: Product,
     category?: Category | null,
   ): Promise<{ group: FulfillmentGroupDocument; bot: OrderBotDocument }> {
+    const manualStatus = await this.getManualFulfillmentStatus();
+    if (!manualStatus.manualFulfillmentEnabled) {
+      throw new ServiceUnavailableException(manualStatus.manualFulfillmentOfflineMessage);
+    }
+
     let group: FulfillmentGroupDocument | null = null;
-    if (product.fulfillmentGroupId) group = await this.groupModel.findOne({ _id: product.fulfillmentGroupId, isActive: true }).exec();
-    if (!group && category?.defaultFulfillmentGroupId) {
-      group = await this.groupModel.findOne({ _id: category.defaultFulfillmentGroupId, isActive: true }).exec();
+    let offlineAssignedGroup: FulfillmentGroupDocument | null = null;
+
+    if (product.fulfillmentGroupId) {
+      const assigned = await this.groupModel.findById(product.fulfillmentGroupId).exec();
+      if (assigned) {
+        if (assigned.isActive) {
+          group = assigned;
+        } else {
+          offlineAssignedGroup = assigned;
+        }
+      }
     }
-    if (!group) {
-      group = await this.groupModel.findOne({ assignedCategoryIds: product.categoryId, isActive: true }).sort({ name: 1 }).exec();
+
+    if (!group && !offlineAssignedGroup && category?.defaultFulfillmentGroupId) {
+      const assigned = await this.groupModel.findById(category.defaultFulfillmentGroupId).exec();
+      if (assigned) {
+        if (assigned.isActive) {
+          group = assigned;
+        } else {
+          offlineAssignedGroup = assigned;
+        }
+      }
     }
+
+    if (!group && !offlineAssignedGroup) {
+      const assignedGroups = await this.groupModel
+        .find({ assignedCategoryIds: product.categoryId })
+        .sort({ name: 1 })
+        .exec();
+      if (assignedGroups.length > 0) {
+        const activeMatch = assignedGroups.find((g) => g.isActive);
+        if (activeMatch) {
+          group = activeMatch;
+        } else {
+          offlineAssignedGroup = assignedGroups[0]!;
+        }
+      }
+    }
+
+    if (offlineAssignedGroup) {
+      throw new ServiceUnavailableException(
+        `${offlineAssignedGroup.name} is currently offline. Please check back shortly.`,
+      );
+    }
+
     if (!group) {
       const activeGroups = await this.groupModel.find({ isActive: true }).limit(2).exec();
       if (activeGroups.length === 1) group = activeGroups[0];
@@ -383,6 +487,35 @@ export class FulfillmentGroupsService {
     const bot = await this.botModel.findOne({ _id: group.orderBotId, status: 'ACTIVE' }).exec();
     if (!bot) throw new BadRequestException('The assigned Order Bot is not active');
     return { group, bot };
+  }
+
+  /**
+   * Lightweight availability check used by the Customer Bot before checkout so customers see
+   * immediately when all manual groups or a specific product's manual group is turned off.
+   */
+  async checkManualProductAvailability(
+    productId: string,
+  ): Promise<{ available: true } | { available: false; reason: string }> {
+    if (!Types.ObjectId.isValid(productId)) {
+      return { available: true };
+    }
+    const product = await this.productModel.findById(productId).exec();
+    if (!product || product.fulfillmentMode !== FulfillmentMode.MANUAL_GROUP) {
+      return { available: true };
+    }
+    const category = await this.categoryModel.findById(product.categoryId).exec();
+    try {
+      await this.resolveGroupAndBotForProduct(product, category);
+      return { available: true };
+    } catch (err) {
+      if (err instanceof ServiceUnavailableException) {
+        return { available: false, reason: err.message };
+      }
+      if (err instanceof BadRequestException) {
+        return { available: false, reason: err.message };
+      }
+      throw err;
+    }
   }
 
   /**

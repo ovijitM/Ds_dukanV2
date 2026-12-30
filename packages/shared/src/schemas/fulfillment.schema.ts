@@ -50,6 +50,12 @@ export const updateFulfillmentGroupSchema = createFulfillmentGroupSchema.partial
 });
 export type UpdateFulfillmentGroupDto = z.infer<typeof updateFulfillmentGroupSchema>;
 
+export const toggleManualFulfillmentSchema = z.object({
+  enabled: z.boolean(),
+  offlineMessage: z.string().trim().min(1).max(500).optional(),
+});
+export type ToggleManualFulfillmentDto = z.infer<typeof toggleManualFulfillmentSchema>;
+
 export const forceReassignOrderSchema = z.object({
   targetStaffId: objectIdSchema,
   reason: trimmedString(3, 500),

@@ -10,6 +10,8 @@ export interface SystemSettingsView {
   key: string;
   maintenanceMode: boolean;
   maintenanceMessage: string;
+  manualFulfillmentEnabled: boolean;
+  manualFulfillmentOfflineMessage: string;
   minDepositUsdt: string;
   binanceNoteGraceMinutes: number;
   depositLookbackHours: number;
@@ -42,6 +44,10 @@ export class SettingsService {
       key: doc.key,
       maintenanceMode: doc.maintenanceMode,
       maintenanceMessage: doc.maintenanceMessage,
+      manualFulfillmentEnabled: doc.manualFulfillmentEnabled ?? true,
+      manualFulfillmentOfflineMessage:
+        doc.manualFulfillmentOfflineMessage ||
+        'Manual fulfillment is temporarily offline while our team is away. Auto-delivery products remain available 24/7. Please check back shortly.',
       minDepositUsdt: fromDecimal128(doc.minDepositUsdt),
       binanceNoteGraceMinutes: doc.binanceNoteGraceMinutes,
       depositLookbackHours: doc.depositLookbackHours,
@@ -98,6 +104,12 @@ export class SettingsService {
 
     if (dto.maintenanceMode !== undefined) setPayload.maintenanceMode = dto.maintenanceMode;
     if (dto.maintenanceMessage !== undefined) setPayload.maintenanceMessage = dto.maintenanceMessage;
+    if (dto.manualFulfillmentEnabled !== undefined) {
+      setPayload.manualFulfillmentEnabled = dto.manualFulfillmentEnabled;
+    }
+    if (dto.manualFulfillmentOfflineMessage !== undefined) {
+      setPayload.manualFulfillmentOfflineMessage = dto.manualFulfillmentOfflineMessage;
+    }
     if (dto.minDepositUsdt !== undefined) {
       setPayload.minDepositUsdt = toDecimal128(dto.minDepositUsdt);
     }
