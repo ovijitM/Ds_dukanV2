@@ -13,7 +13,7 @@ import {
   Send,
   Workflow,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FulfillmentGroupModal } from '@/components/fulfillment-groups/fulfillment-group-modal';
 import { OrderBotModal } from '@/components/fulfillment-groups/order-bot-modal';
 import { RotateBotTokenModal } from '@/components/fulfillment-groups/rotate-bot-token-modal';
@@ -28,7 +28,6 @@ import { AccessDenied } from '@/components/ui/access-denied';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { ApiError, apiFetch } from '@/lib/api-client';
@@ -67,8 +66,6 @@ export default function FulfillmentGroupsPage() {
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<FulfillmentGroupView | null>(null);
   const [slaByGroup, setSlaByGroup] = useState<Record<string, GroupSlaStats>>({});
-  const [offlineMessageDraft, setOfflineMessageDraft] = useState('');
-  const [offlineMessageDirty, setOfflineMessageDirty] = useState(false);
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
 
   const botsQuery = useQuery({
@@ -84,16 +81,8 @@ export default function FulfillmentGroupsPage() {
       apiFetch<{
         items: FulfillmentGroupView[];
         manualFulfillmentEnabled?: boolean;
-        manualFulfillmentOfflineMessage?: string;
       }>('/fulfillment-groups'),
   });
-
-  useEffect(() => {
-    const serverMsg = groupsQuery.data?.manualFulfillmentOfflineMessage;
-    if (serverMsg !== undefined && !offlineMessageDirty) {
-      setOfflineMessageDraft(serverMsg);
-    }
-  }, [groupsQuery.data?.manualFulfillmentOfflineMessage, offlineMessageDirty]);
 
   const categoriesQuery = useQuery({
     queryKey: ['catalog', 'categories'],
@@ -249,30 +238,26 @@ export default function FulfillmentGroupsPage() {
       }),
   });
 
-  const toggleManualStatusMutation = useMutation({
-    mutationFn: (payload: { enabled: boolean; offlineMessage?: string }) =>
+  const resumeManualStatusMutation = useMutation({
+    mutationFn: () =>
       apiFetch<{
         manualFulfillmentEnabled: boolean;
         manualFulfillmentOfflineMessage: string;
       }>('/fulfillment-groups/manual-status', {
         method: 'PATCH',
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ enabled: true }),
       }),
-    onSuccess: (res) => {
-      setOfflineMessageDraft(res.manualFulfillmentOfflineMessage);
-      setOfflineMessageDirty(false);
+    onSuccess: () => {
       setNotice({
         kind: 'ok',
-        text: res.manualFulfillmentEnabled
-          ? 'All manual fulfillment groups are now ONLINE.'
-          : 'All manual fulfillment groups are now OFFLINE. Auto-delivery products remain active.',
+        text: 'Global manual pause cleared. Individual group switches are now active.',
       });
       refreshAll();
     },
     onError: (err) =>
       setNotice({
         kind: 'error',
-        text: err instanceof ApiError ? err.message : 'Unable to update manual fulfillment status.',
+        text: err instanceof ApiError ? err.message : 'Unable to resume manual fulfillment.',
       }),
   });
 
@@ -347,9 +332,6 @@ export default function FulfillmentGroupsPage() {
   const selectedSet = new Set(validSelectedIds);
   const allSelectableSelected =
     selectableGroupIds.length > 0 && validSelectedIds.length === selectableGroupIds.length;
-  const boundGroupsCount = selectableGroupIds.length;
-  const activeGroupsCount = groups.filter((g) => g.isActive).length;
-  const inactiveBoundGroupsCount = Math.max(0, boundGroupsCount - activeGroupsCount);
 
   const toggleGroupSelection = (groupId: string) => {
     setSelectedGroupIds((prev) =>
@@ -417,120 +399,21 @@ export default function FulfillmentGroupsPage() {
         </div>
       )}
 
-      {canManageGroups && (
-        <Card
-          className={cn(
-            'p-4 sm:p-5 transition-colors',
-            manualFulfillmentEnabled
-              ? 'border-emerald-500/30 bg-gradient-to-r from-emerald-500/[0.06] via-surface to-surface'
-              : 'border-rose-500/40 bg-gradient-to-r from-rose-500/[0.1] via-surface to-surface',
-          )}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <span
-                className={cn(
-                  'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border',
-                  manualFulfillmentEnabled
-                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-400'
-                    : 'border-rose-500/40 bg-rose-500/15 text-rose-400',
-                )}
-              >
-                <Power className="h-5 w-5" />
-              </span>
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-sm font-semibold text-ink">
-                    All Manual Fulfillment Groups
-                  </h2>
-                  <Badge variant={manualFulfillmentEnabled ? 'success' : 'danger'}>
-                    {manualFulfillmentEnabled ? 'ONLINE' : 'OFFLINE'}
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted">
-                  {manualFulfillmentEnabled
-                    ? `${activeGroupsCount} active · ${inactiveBoundGroupsCount} paused individually · ${boundGroupsCount} ready groups. Auto-delivery stays 24/7.`
-                    : 'All manual top-up orders are paused while you are unavailable. Auto-delivery products remain open 24/7.'}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2.5 rounded-xl border border-border bg-[#0B1120] px-3 py-2">
-                <span className="text-xs font-semibold text-ink">
-                  {manualFulfillmentEnabled ? 'ON' : 'OFF'}
-                </span>
-                <Switch
-                  aria-label="Toggle all manual fulfillment groups"
-                  checked={manualFulfillmentEnabled}
-                  disabled={toggleManualStatusMutation.isPending}
-                  onCheckedChange={(checked) =>
-                    toggleManualStatusMutation.mutate({
-                      enabled: checked,
-                      ...(offlineMessageDraft.trim()
-                        ? { offlineMessage: offlineMessageDraft.trim() }
-                        : {}),
-                    })
-                  }
-                />
-              </div>
-
-              <Button
-                size="sm"
-                variant={manualFulfillmentEnabled ? 'danger' : 'primary'}
-                disabled={toggleManualStatusMutation.isPending}
-                onClick={() =>
-                  toggleManualStatusMutation.mutate({
-                    enabled: !manualFulfillmentEnabled,
-                    ...(offlineMessageDraft.trim()
-                      ? { offlineMessage: offlineMessageDraft.trim() }
-                      : {}),
-                  })
-                }
-              >
-                <Power className="h-3.5 w-3.5" />
-                {manualFulfillmentEnabled ? 'Turn All Off' : 'Turn All On'}
-              </Button>
-            </div>
-          </div>
-
-          <div className="mt-3.5 flex flex-col gap-2 border-t border-border/60 pt-3.5 sm:flex-row sm:items-center">
-            <label
-              htmlFor="manual-offline-message"
-              className="shrink-0 text-xs font-medium text-muted"
-            >
-              Offline notice for customers:
-            </label>
-            <Input
-              id="manual-offline-message"
-              aria-label="Manual fulfillment offline message"
-              placeholder="Message shown to customers when manual groups are turned off..."
-              className="h-9 flex-1 text-xs"
-              value={offlineMessageDraft}
-              onChange={(e) => {
-                setOfflineMessageDraft(e.target.value);
-                setOfflineMessageDirty(true);
-              }}
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={
-                toggleManualStatusMutation.isPending ||
-                !offlineMessageDirty ||
-                offlineMessageDraft.trim().length === 0
-              }
-              onClick={() =>
-                toggleManualStatusMutation.mutate({
-                  enabled: manualFulfillmentEnabled,
-                  offlineMessage: offlineMessageDraft.trim(),
-                })
-              }
-            >
-              Save Message
-            </Button>
-          </div>
-        </Card>
+      {canManageGroups && !manualFulfillmentEnabled && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-200">
+          <span>
+            Global manual fulfillment pause is active — all manual groups are currently offline.
+          </span>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={resumeManualStatusMutation.isPending}
+            onClick={() => resumeManualStatusMutation.mutate()}
+          >
+            <Power className="h-3.5 w-3.5" />
+            Resume Manual Groups
+          </Button>
+        </div>
       )}
 
       <div className="flex flex-wrap gap-2 border-b border-border pb-2">

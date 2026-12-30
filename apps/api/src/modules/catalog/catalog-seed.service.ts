@@ -272,14 +272,41 @@ export class CatalogSeedService {
       }
     }
 
-    // Safely hide retired default placeholders if untouched
+    // Safely remove retired default placeholders when they have no orders or stock; otherwise hide them
     for (const retired of RETIRED_DEFAULT_PRODUCTS) {
-      await this.productModel
-        .updateOne(
-          { slug: retired.slug, name: retired.name },
-          { $set: { isActive: false } },
-        )
+      const retiredDoc = await this.productModel
+        .findOne({ slug: retired.slug, name: retired.name })
+        .select({ _id: 1 })
+        .lean()
         .exec();
+      if (!retiredDoc) continue;
+
+      const pkgIds = await this.packageModel
+        .find({ productId: retiredDoc._id })
+        .distinct('_id')
+        .exec();
+      const [orderCount, stockCount] = await Promise.all([
+        this.productModel.db.collection('orders').countDocuments({ productId: retiredDoc._id }),
+        pkgIds.length > 0
+          ? this.productModel.db
+              .collection('stock_items')
+              .countDocuments({ packageId: { $in: pkgIds } })
+          : Promise.resolve(0),
+      ]);
+
+      if (orderCount === 0 && stockCount === 0) {
+        if (pkgIds.length > 0) {
+          await this.packageModel.deleteMany({ productId: retiredDoc._id }).exec();
+        }
+        await this.productModel.deleteOne({ _id: retiredDoc._id }).exec();
+      } else {
+        await this.productModel
+          .updateOne(
+            { _id: retiredDoc._id },
+            { $set: { isActive: false, fulfillmentGroupId: null } },
+          )
+          .exec();
+      }
     }
 
     // Remove retired categories only if no products or subcategories remain under them

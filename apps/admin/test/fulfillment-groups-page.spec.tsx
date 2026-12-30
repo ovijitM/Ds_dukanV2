@@ -278,24 +278,10 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
     expect(screen.getByText('3')).toBeInTheDocument();
   });
 
-  it('toggles all manual groups off/on via Master Switch and individual group via inline switch', async () => {
-    let manualEnabled = true;
-    let offlineMessage = 'Team away — back shortly.';
+  it('toggles an individual group off/on via inline switch without showing the top master card when online', async () => {
     let groupActive = true;
 
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/fulfillment-groups/manual-status') && init?.method === 'PATCH') {
-        const body = JSON.parse(String(init.body)) as { enabled: boolean; offlineMessage?: string };
-        manualEnabled = body.enabled;
-        if (body.offlineMessage) offlineMessage = body.offlineMessage;
-        return new Response(
-          JSON.stringify({
-            manualFulfillmentEnabled: manualEnabled,
-            manualFulfillmentOfflineMessage: offlineMessage,
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        );
-      }
       if (url.includes(`/fulfillment-groups/${GROUP_ID}`) && init?.method === 'PATCH') {
         const body = JSON.parse(String(init.body)) as { isActive?: boolean };
         if (typeof body.isActive === 'boolean') groupActive = body.isActive;
@@ -314,19 +300,12 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
         return new Response(
           JSON.stringify({
             items: [{ ...mockGroup, isActive: groupActive }],
-            manualFulfillmentEnabled: manualEnabled,
-            manualFulfillmentOfflineMessage: offlineMessage,
+            manualFulfillmentEnabled: true,
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       }
-      if (url.includes('/api/v1/catalog/categories')) {
-        return new Response(JSON.stringify({ items: [] }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      if (url.includes('/api/v1/catalog/products')) {
+      if (url.includes('/api/v1/catalog/categories') || url.includes('/api/v1/catalog/products')) {
         return new Response(JSON.stringify({ items: [] }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
@@ -338,26 +317,12 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
 
     renderPage(StaffRole.SUPER_ADMIN);
 
-    expect(await screen.findByText(/All Manual Fulfillment Groups/i)).toBeInTheDocument();
-    expect(screen.getByText(/^ONLINE$/i)).toBeInTheDocument();
+    expect(await screen.findByText('PUBG Desk Bot')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Turn All Off/i })).not.toBeInTheDocument();
 
-    // Turn all manual groups OFF via button
-    fireEvent.click(screen.getByRole('button', { name: /Turn All Off/i }));
-    await screen.findByText(/All manual fulfillment groups are now OFFLINE/i);
-
-    await waitFor(() => {
-      const patchCall = fetchMock.mock.calls.find(
-        ([u, i]) => String(u).includes('/fulfillment-groups/manual-status') && i?.method === 'PATCH',
-      );
-      expect(patchCall).toBeDefined();
-      expect(JSON.parse(String(patchCall?.[1]?.body)).enabled).toBe(false);
-    });
-
-    // Switch to Fulfillment Groups tab: active group shows PAUSED (ALL OFF), and individual switch turns it OFF
     fireEvent.click(screen.getByRole('button', { name: /Fulfillment Groups & Routing/i }));
-    expect(await screen.findByText(/PAUSED \(ALL OFF\)/i)).toBeInTheDocument();
 
-    const groupToggle = screen.getByRole('switch', {
+    const groupToggle = await screen.findByRole('switch', {
       name: /Toggle PUBG Manual Desk active status/i,
     });
     fireEvent.click(groupToggle);
