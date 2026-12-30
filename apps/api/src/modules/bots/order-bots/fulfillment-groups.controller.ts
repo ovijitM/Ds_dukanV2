@@ -1,4 +1,6 @@
 import {
+  bulkToggleFulfillmentGroupsSchema,
+  BulkToggleFulfillmentGroupsDto,
   createFulfillmentGroupSchema,
   CreateFulfillmentGroupDto,
   Permission,
@@ -14,6 +16,7 @@ import { PermissionsGuard } from '../../../common/auth/permissions.guard';
 import { RequireAnyPermission, RequirePermissions } from '../../../common/auth/require-permissions.decorator';
 import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
 import {
+  BulkToggleFulfillmentGroupsResult,
   FulfillmentGroupsService,
   FulfillmentGroupView,
   ManualFulfillmentStatusView,
@@ -43,6 +46,16 @@ export class FulfillmentGroupsController {
     @Body(new ZodValidationPipe(toggleManualFulfillmentSchema)) dto: ToggleManualFulfillmentDto,
   ): Promise<ManualFulfillmentStatusView> {
     return this.groups.setManualFulfillmentStatus(dto, this.toActor(staff));
+  }
+
+  @Patch('bulk-active')
+  @RequirePermissions(Permission.FULFILLMENT_GROUPS_MANAGE)
+  bulkToggleActive(
+    @CurrentStaff() staff: AuthenticatedStaff,
+    @Body(new ZodValidationPipe(bulkToggleFulfillmentGroupsSchema))
+    dto: BulkToggleFulfillmentGroupsDto,
+  ): Promise<BulkToggleFulfillmentGroupsResult> {
+    return this.groups.bulkSetActive(dto, this.toActor(staff));
   }
 
   @Post()

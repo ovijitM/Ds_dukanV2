@@ -61,7 +61,7 @@ export function GleShopDiagnosticsCard({ enabled }: { enabled: boolean }) {
           </div>
           <p className="mt-1 text-xs text-muted">
             Live reseller balance, merchant tier, and IP whitelist status for automated Free Fire
-            (BD, ID) and Mobile Legends (Global, MY/SG, RU, PH, ID) top-ups.
+            (BD, ID) and Mobile Legends (Global, MM, MY, BR, MY/SG, RU, PH, ID) top-ups.
           </p>
         </div>
 

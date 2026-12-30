@@ -56,6 +56,12 @@ export const toggleManualFulfillmentSchema = z.object({
 });
 export type ToggleManualFulfillmentDto = z.infer<typeof toggleManualFulfillmentSchema>;
 
+export const bulkToggleFulfillmentGroupsSchema = z.object({
+  groupIds: z.array(objectIdSchema).min(1).max(100),
+  isActive: z.boolean(),
+});
+export type BulkToggleFulfillmentGroupsDto = z.infer<typeof bulkToggleFulfillmentGroupsSchema>;
+
 export const forceReassignOrderSchema = z.object({
   targetStaffId: objectIdSchema,
   reason: trimmedString(3, 500),

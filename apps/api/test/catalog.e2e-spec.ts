@@ -446,7 +446,7 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
         [
           ['pubg-mobile-top-up', 5],
           ['free-fire-top-up', 5],
-          ['mobile-legends', 6],
+          ['mobile-legends', 8],
           ['delta-force', 2],
           ['arena-breakout', 2],
           ['arena-breakout-infinite', 2],
@@ -528,8 +528,10 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['free-fire-brazil', 0],
       ['free-fire-indonesia', 10],
       ['free-fire-sg', 0],
-      ['mobile-legends-myanmar', 9],
+      ['mobile-legends-myanmar', 27],
       ['mobile-legends-global', 27],
+      ['mobile-legends-malaysia', 27],
+      ['mobile-legends-brazil', 16],
       ['mobile-legends-singapore', 12],
       ['mobile-legends-russia', 10],
       ['mobile-legends-philippines', 11],
@@ -599,5 +601,15 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     expect(cnWebProd?.fallbackEmoji).toBe('🇨🇳');
     const cardProd = await productModel.findOne({ slug: 'pubg-card' }).lean();
     expect(cardProd?.fulfillmentMode).toBe(FulfillmentMode.MANUAL_GROUP);
+
+    const mlbbMm = await productModel.findOne({ slug: 'mobile-legends-myanmar' }).lean();
+    expect(mlbbMm?.fulfillmentMode).toBe(FulfillmentMode.AUTO_API);
+    expect(mlbbMm?.apiProviderConfig?.providerKey).toBe('gle_shop');
+    const mlbbMy = await productModel.findOne({ slug: 'mobile-legends-malaysia' }).lean();
+    expect(mlbbMy?.fulfillmentMode).toBe(FulfillmentMode.AUTO_API);
+    expect(mlbbMy?.apiProviderConfig?.providerKey).toBe('gle_shop');
+    const mlbbBr = await productModel.findOne({ slug: 'mobile-legends-brazil' }).lean();
+    expect(mlbbBr?.fulfillmentMode).toBe(FulfillmentMode.AUTO_API);
+    expect(mlbbBr?.apiProviderConfig?.providerKey).toBe('gle_shop');
   });
 });

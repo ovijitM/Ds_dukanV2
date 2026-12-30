@@ -371,4 +371,82 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
       expect(JSON.parse(String(groupPatch?.[1]?.body))).toEqual({ isActive: false });
     });
   });
+
+  it('supports Select All, unmarking a specific group, and bulk switching selected groups ON/OFF', async () => {
+    const GROUP_2_ID = '507f1f77bcf86cd799439092';
+    const mockGroup2 = {
+      ...mockGroup,
+      id: GROUP_2_ID,
+      name: 'Mobile Legends Desk',
+      telegramChatId: '-1001999888778',
+      isActive: false,
+    };
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/fulfillment-groups/bulk-active') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as { groupIds: string[]; isActive: boolean };
+        return new Response(
+          JSON.stringify({
+            updatedCount: body.groupIds.length,
+            skippedCount: 0,
+            updatedIds: body.groupIds,
+            skippedNames: [],
+            isActive: body.isActive,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/v1/order-bots')) {
+        return new Response(JSON.stringify({ items: [mockBot] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/fulfillment-groups')) {
+        return new Response(
+          JSON.stringify({
+            items: [mockGroup, mockGroup2],
+            manualFulfillmentEnabled: true,
+            manualFulfillmentOfflineMessage: 'Away',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/v1/catalog/categories') || url.includes('/api/v1/catalog/products')) {
+        return new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderPage(StaffRole.SUPER_ADMIN);
+    fireEvent.click(await screen.findByRole('button', { name: /Fulfillment Groups & Routing/i }));
+
+    // Select All marks both groups
+    const selectAll = await screen.findByLabelText(/Select all manual groups/i);
+    fireEvent.click(selectAll);
+    expect(screen.getByRole('button', { name: /Switch Selected ON \(2\)/i })).toBeEnabled();
+
+    // Unmark PUBG Manual Desk so only Mobile Legends Desk stays selected
+    fireEvent.click(screen.getByLabelText(/Select PUBG Manual Desk/i));
+    expect(screen.getByRole('button', { name: /Switch Selected ON \(1\)/i })).toBeEnabled();
+
+    // Switch Selected ON
+    fireEvent.click(screen.getByRole('button', { name: /Switch Selected ON \(1\)/i }));
+    await screen.findByText(/Switched 1 fulfillment group ON\./i);
+
+    await waitFor(() => {
+      const bulkCall = fetchMock.mock.calls.find(
+        ([u, i]) => String(u).includes('/fulfillment-groups/bulk-active') && i?.method === 'PATCH',
+      );
+      expect(bulkCall).toBeDefined();
+      expect(JSON.parse(String(bulkCall?.[1]?.body))).toEqual({
+        groupIds: [GROUP_2_ID],
+        isActive: true,
+      });
+    });
+  });
 });

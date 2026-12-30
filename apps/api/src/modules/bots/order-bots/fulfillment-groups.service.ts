@@ -9,6 +9,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
+  BulkToggleFulfillmentGroupsDto,
   CreateFulfillmentGroupDto,
   FulfillmentMode,
   StaffRole,
@@ -38,6 +39,14 @@ const DEFAULT_MANUAL_OFFLINE_MESSAGE =
 export interface ManualFulfillmentStatusView {
   manualFulfillmentEnabled: boolean;
   manualFulfillmentOfflineMessage: string;
+}
+
+export interface BulkToggleFulfillmentGroupsResult {
+  updatedCount: number;
+  skippedCount: number;
+  updatedIds: string[];
+  skippedNames: string[];
+  isActive: boolean;
 }
 
 export interface FulfillmentGroupView {
@@ -117,6 +126,78 @@ export class FulfillmentGroupsService {
       afterSnapshot: after,
     });
     return after;
+  }
+
+  async bulkSetActive(
+    dto: BulkToggleFulfillmentGroupsDto,
+    actor: AuditActorMeta,
+  ): Promise<BulkToggleFulfillmentGroupsResult> {
+    const uniqueIds = [...new Set(dto.groupIds)];
+    const groups = await this.groupModel.find({ _id: { $in: uniqueIds } }).exec();
+    if (groups.length === 0) {
+      throw new NotFoundException('No matching fulfillment groups found');
+    }
+
+    const activeBotIds = new Set<string>();
+    if (dto.isActive) {
+      const botIds = [
+        ...new Set(
+          groups
+            .map((g) => g.orderBotId?.toString())
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      if (botIds.length > 0) {
+        const activeBots = await this.botModel
+          .find({ _id: { $in: botIds }, status: 'ACTIVE' })
+          .select('_id')
+          .lean();
+        for (const bot of activeBots) {
+          activeBotIds.add(bot._id.toString());
+        }
+      }
+    }
+
+    const eligibleIds: Types.ObjectId[] = [];
+    const skippedNames: string[] = [];
+
+    for (const group of groups) {
+      if (!dto.isActive) {
+        eligibleIds.push(group._id);
+        continue;
+      }
+      const isBound = !group.telegramChatId.startsWith(PENDING_CHAT_PREFIX);
+      const botId = group.orderBotId?.toString() ?? null;
+      if (isBound && botId && activeBotIds.has(botId)) {
+        eligibleIds.push(group._id);
+      } else {
+        skippedNames.push(group.name);
+      }
+    }
+
+    if (eligibleIds.length > 0) {
+      await this.groupModel
+        .updateMany({ _id: { $in: eligibleIds } }, { $set: { isActive: dto.isActive } })
+        .exec();
+    }
+
+    const result: BulkToggleFulfillmentGroupsResult = {
+      updatedCount: eligibleIds.length,
+      skippedCount: skippedNames.length,
+      updatedIds: eligibleIds.map((id) => id.toString()),
+      skippedNames,
+      isActive: dto.isActive,
+    };
+
+    await this.auditService.record({
+      ...actor,
+      action: 'FULFILLMENT_GROUPS_BULK_TOGGLED',
+      module: 'fulfillment_groups',
+      targetId: `bulk:${dto.isActive ? 'on' : 'off'}`,
+      afterSnapshot: result,
+    });
+
+    return result;
   }
 
   async listGroups(): Promise<FulfillmentGroupView[]> {

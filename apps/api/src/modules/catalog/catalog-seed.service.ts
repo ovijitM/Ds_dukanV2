@@ -150,6 +150,12 @@ export class CatalogSeedService {
         }
         if (prodDoc.fulfillmentMode !== prod.fulfillmentMode) {
           prodPatch.fulfillmentMode = prod.fulfillmentMode;
+          if (prod.fulfillmentMode === FulfillmentMode.AUTO_API) {
+            prodPatch.fulfillmentGroupId = null;
+            if (!prodDoc.isActive) {
+              prodPatch.isActive = true;
+            }
+          }
         }
         if (
           prod.apiProviderConfig &&
@@ -244,6 +250,9 @@ export class CatalogSeedService {
           }
           if (pkg.regionLabel !== undefined) {
             pkgPatch.regionLabel = pkg.regionLabel;
+          }
+          if (prod.fulfillmentMode === FulfillmentMode.AUTO_API && pkgDoc.maxQuantity !== 1) {
+            pkgPatch.maxQuantity = 1;
           }
         }
         if (Object.keys(pkgPatch).length > 0) {

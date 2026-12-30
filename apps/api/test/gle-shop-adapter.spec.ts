@@ -12,7 +12,7 @@ describe('GLE Shop Auto-Fulfillment Adapter & Seed Mapping', () => {
     vi.restoreAllMocks();
   });
 
-  it('routes matched Free Fire (BD, ID) & MLBB (Global, MY/SG, RU, PH, ID) to AUTO_API gle_shop and keeps unmatched regions manual', () => {
+  it('routes matched Free Fire (BD, ID) & all 8 MLBB regions to AUTO_API gle_shop and keeps unmatched FF regions manual', () => {
     const ffBySlug = new Map(FREE_FIRE_PRODUCTS.map((p) => [p.slug, p]));
     expect(ffBySlug.get('free-fire-bd')?.fulfillmentMode).toBe(FulfillmentMode.AUTO_API);
     expect(ffBySlug.get('free-fire-bd')?.apiProviderConfig?.providerKey).toBe('gle_shop');
@@ -28,13 +28,12 @@ describe('GLE Shop Auto-Fulfillment Adapter & Seed Mapping', () => {
     }
 
     const mlBySlug = new Map(MOBILE_LEGENDS_PRODUCTS.map((p) => [p.slug, p]));
-    // Myanmar stays manual
-    expect(mlBySlug.get('mobile-legends-myanmar')?.fulfillmentMode).toBe(FulfillmentMode.MANUAL_GROUP);
-    expect(mlBySlug.get('mobile-legends-myanmar')?.apiProviderConfig).toBeUndefined();
-
-    // All 5 matched MLBB regions are AUTO_API gle_shop with 100% mapped apiPackageCodes
+    // All 8 MLBB regions are AUTO_API gle_shop with 100% mapped apiPackageCodes
     for (const slug of [
+      'mobile-legends-myanmar',
       'mobile-legends-global',
+      'mobile-legends-malaysia',
+      'mobile-legends-brazil',
       'mobile-legends-singapore',
       'mobile-legends-russia',
       'mobile-legends-philippines',

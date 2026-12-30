@@ -244,6 +244,37 @@ describe('Manual Fulfillment Groups Global & Individual ON/OFF System (e2e)', ()
     expect(await groupsService.checkManualProductAvailability(prodB.id)).toEqual({
       available: true,
     });
+
+    // 6. Bulk toggle active: turn OFF only selected Group A, then bulk turn ON both
+    const bulkOffRes = await ctx.app.inject({
+      method: 'PATCH',
+      url: '/api/v1/fulfillment-groups/bulk-active',
+      headers: { cookie: adminCookie },
+      payload: { groupIds: [groupA.id], isActive: false },
+    });
+    expect(bulkOffRes.statusCode).toBe(200);
+    expect(bulkOffRes.json()).toMatchObject({
+      updatedCount: 1,
+      skippedCount: 0,
+      isActive: false,
+    });
+    expect((await groupsService.checkManualProductAvailability(prodA.id)).available).toBe(false);
+    expect((await groupsService.checkManualProductAvailability(prodB.id)).available).toBe(true);
+
+    const bulkOnRes = await ctx.app.inject({
+      method: 'PATCH',
+      url: '/api/v1/fulfillment-groups/bulk-active',
+      headers: { cookie: adminCookie },
+      payload: { groupIds: [groupA.id, groupB.id], isActive: true },
+    });
+    expect(bulkOnRes.statusCode).toBe(200);
+    expect(bulkOnRes.json()).toMatchObject({
+      updatedCount: 2,
+      skippedCount: 0,
+      isActive: true,
+    });
+    expect((await groupsService.checkManualProductAvailability(prodA.id)).available).toBe(true);
+    expect((await groupsService.checkManualProductAvailability(prodB.id)).available).toBe(true);
     expect(new Types.ObjectId(prodA.id)).toBeTruthy();
   });
 });

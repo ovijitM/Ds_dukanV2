@@ -69,6 +69,7 @@ export default function FulfillmentGroupsPage() {
   const [slaByGroup, setSlaByGroup] = useState<Record<string, GroupSlaStats>>({});
   const [offlineMessageDraft, setOfflineMessageDraft] = useState('');
   const [offlineMessageDirty, setOfflineMessageDirty] = useState(false);
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
 
   const botsQuery = useQuery({
     queryKey: ['order-bots'],
@@ -295,6 +296,38 @@ export default function FulfillmentGroupsPage() {
       }),
   });
 
+  const bulkToggleGroupsMutation = useMutation({
+    mutationFn: (payload: { groupIds: string[]; isActive: boolean }) =>
+      apiFetch<{
+        updatedCount: number;
+        skippedCount: number;
+        updatedIds: string[];
+        skippedNames: string[];
+        isActive: boolean;
+      }>('/fulfillment-groups/bulk-active', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: (res) => {
+      const actionLabel = res.isActive ? 'ON' : 'OFF';
+      const skipNote =
+        res.skippedCount > 0
+          ? ` (${res.skippedCount} skipped: not bound or Order Bot inactive)`
+          : '';
+      setNotice({
+        kind: res.updatedCount > 0 ? 'ok' : 'error',
+        text: `Switched ${res.updatedCount} fulfillment ${res.updatedCount === 1 ? 'group' : 'groups'} ${actionLabel}${skipNote}.`,
+      });
+      setSelectedGroupIds([]);
+      refreshAll();
+    },
+    onError: (err) =>
+      setNotice({
+        kind: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to bulk update fulfillment groups.',
+      }),
+  });
+
   if (!allowed) {
     return <AccessDenied requiredPermission={Permission.FULFILLMENT_GROUPS_MANAGE} />;
   }
@@ -304,11 +337,33 @@ export default function FulfillmentGroupsPage() {
   const categories = categoriesQuery.data?.items ?? [];
   const products = productsQuery.data?.items ?? [];
   const manualFulfillmentEnabled = groupsQuery.data?.manualFulfillmentEnabled ?? true;
-  const boundGroupsCount = groups.filter(
-    (g) => (g.isTelegramBound ?? !g.telegramChatId.startsWith('pending:')) && Boolean(g.orderBotId),
-  ).length;
+  const selectableGroupIds = groups
+    .filter(
+      (g) => (g.isTelegramBound ?? !g.telegramChatId.startsWith('pending:')) && Boolean(g.orderBotId),
+    )
+    .map((g) => g.id);
+  const selectableSet = new Set(selectableGroupIds);
+  const validSelectedIds = selectedGroupIds.filter((id) => selectableSet.has(id));
+  const selectedSet = new Set(validSelectedIds);
+  const allSelectableSelected =
+    selectableGroupIds.length > 0 && validSelectedIds.length === selectableGroupIds.length;
+  const boundGroupsCount = selectableGroupIds.length;
   const activeGroupsCount = groups.filter((g) => g.isActive).length;
   const inactiveBoundGroupsCount = Math.max(0, boundGroupsCount - activeGroupsCount);
+
+  const toggleGroupSelection = (groupId: string) => {
+    setSelectedGroupIds((prev) =>
+      prev.includes(groupId) ? prev.filter((id) => id !== groupId) : [...prev, groupId],
+    );
+  };
+
+  const handleToggleSelectAll = () => {
+    if (allSelectableSelected) {
+      setSelectedGroupIds([]);
+    } else {
+      setSelectedGroupIds(selectableGroupIds);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -628,19 +683,102 @@ export default function FulfillmentGroupsPage() {
             </div>
           ) : (
             <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-[#0B1120] px-4 py-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all manual groups"
+                      className="h-4 w-4 rounded border-border bg-surface text-emerald-500 accent-emerald-500"
+                      checked={allSelectableSelected}
+                      disabled={selectableGroupIds.length === 0 || bulkToggleGroupsMutation.isPending}
+                      onChange={handleToggleSelectAll}
+                    />
+                    <span>
+                      {allSelectableSelected ? 'Unselect All' : 'Select All'} ({selectableGroupIds.length})
+                    </span>
+                  </label>
+                  <span className="text-xs text-muted">
+                    {validSelectedIds.length > 0
+                      ? `${validSelectedIds.length} selected — unmark any group to skip`
+                      : 'Select groups (or Select All, then unmark) to bulk switch ON / OFF'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {validSelectedIds.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={bulkToggleGroupsMutation.isPending}
+                      onClick={() => setSelectedGroupIds([])}
+                    >
+                      Clear
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={validSelectedIds.length === 0 || bulkToggleGroupsMutation.isPending}
+                    onClick={() =>
+                      bulkToggleGroupsMutation.mutate({
+                        groupIds: validSelectedIds,
+                        isActive: true,
+                      })
+                    }
+                  >
+                    <Power className="h-3.5 w-3.5" />
+                    Switch Selected ON ({validSelectedIds.length})
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={validSelectedIds.length === 0 || bulkToggleGroupsMutation.isPending}
+                    onClick={() =>
+                      bulkToggleGroupsMutation.mutate({
+                        groupIds: validSelectedIds,
+                        isActive: false,
+                      })
+                    }
+                  >
+                    <Power className="h-3.5 w-3.5" />
+                    Switch Selected OFF ({validSelectedIds.length})
+                  </Button>
+                </div>
+              </div>
+
               {groups.map((group) => {
                 const sla = slaByGroup[group.id];
                 const isBound = group.isTelegramBound ?? !group.telegramChatId.startsWith('pending:');
+                const isSelectable = isBound && Boolean(group.orderBotId);
+                const isSelected = selectedSet.has(group.id);
                 const assignedBot = bots.find((b) => b.id === group.orderBotId);
                 return (
                   <div
                     key={group.id}
-                    className="space-y-3 rounded-xl border border-border bg-[#0B1120] p-4"
+                    className={cn(
+                      'space-y-3 rounded-xl border bg-[#0B1120] p-4 transition-colors',
+                      isSelected ? 'border-emerald-500/50 bg-emerald-500/[0.04]' : 'border-border',
+                    )}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-semibold text-ink">{group.name}</p>
+                      <div className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${group.name}`}
+                          title={
+                            isSelectable
+                              ? `Select ${group.name} for bulk ON/OFF`
+                              : 'Assign an Order Bot and bind this group in Telegram (/bind) first'
+                          }
+                          className="mt-1 h-4 w-4 shrink-0 cursor-pointer rounded border-border bg-surface text-emerald-500 accent-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
+                          checked={isSelected}
+                          disabled={!isSelectable || bulkToggleGroupsMutation.isPending}
+                          onChange={() => toggleGroupSelection(group.id)}
+                        />
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-semibold text-ink">{group.name}</p>
                           {!group.orderBotId ? (
                             <Badge variant="warning">1. Assign Bot</Badge>
                           ) : !isBound ? (
@@ -688,6 +826,7 @@ export default function FulfillmentGroupsPage() {
                             ))}
                           </div>
                         )}
+                      </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
