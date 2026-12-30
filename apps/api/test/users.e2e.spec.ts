@@ -513,5 +513,39 @@ describe('Users Module, Immutable Referrals & CRM RBAC (e2e)', () => {
     expect(lb.items[0].latestUid).toBe('5921590009');
     expect(lb.items[1].rank).toBe(2);
     expect(lb.items[1].telegramId).toBe('1002');
+
+    // Verify GET /api/v1/users returns global wallet remaining & total customer spend summary
+    await userModel.updateOne(
+      { _id: alice!.id },
+      { $set: { walletBalance: toDecimal128('125.7500') } },
+    );
+    const summaryListRes = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/users?search=alice',
+      headers: { cookie: financeCookie },
+    });
+    expect(summaryListRes.statusCode).toBe(200);
+    const summaryBody = summaryListRes.json() as {
+      total: number;
+      summary: {
+        totalWalletBalanceUsdt: string;
+        totalCustomerSpendUsdt: string;
+        totalUsersCount: number;
+        fundedUsersCount: number;
+        negativeBalanceUsersCount: number;
+        completedOrdersCount: number;
+        spendingUsersCount: number;
+      };
+    };
+    expect(summaryBody.total).toBe(1);
+    // Alice: 125.7500, Bob: -0.5000, others: 0.0000 -> 125.2500
+    expect(summaryBody.summary.totalWalletBalanceUsdt).toBe('125.2500');
+    // Alice: 50.0000 completed + Bob: 20.0000 completed + 5.0000 refunded (net 0) -> 70.0000
+    expect(summaryBody.summary.totalCustomerSpendUsdt).toBe('70.0000');
+    expect(summaryBody.summary.totalUsersCount).toBe(5);
+    expect(summaryBody.summary.fundedUsersCount).toBe(1);
+    expect(summaryBody.summary.negativeBalanceUsersCount).toBe(1);
+    expect(summaryBody.summary.completedOrdersCount).toBe(2);
+    expect(summaryBody.summary.spendingUsersCount).toBe(2);
   });
 });

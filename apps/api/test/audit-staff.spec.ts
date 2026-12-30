@@ -1,8 +1,9 @@
-import { Permission, StaffRole } from '@dsdukan/shared';
+import { FulfillmentMode, OrderStatus, Permission, StaffRole } from '@dsdukan/shared';
 import { ConflictException } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { toDecimal128 } from '../src/common/db/decimal128.util';
 import { AuditService } from '../src/modules/audit/audit.service';
 import { AdminAuditLog } from '../src/modules/audit/schemas/admin-audit-log.schema';
 import { StaffUser } from '../src/modules/staff/schemas/staff-user.schema';
@@ -170,5 +171,163 @@ describe('AuditService & StaffService', () => {
     expect(updateLog).toBeTruthy();
     expect((updateLog?.beforeSnapshot as Record<string, unknown>)?.role).toBe(StaffRole.FINANCE);
     expect((updateLog?.afterSnapshot as Record<string, unknown>)?.role).toBe(StaffRole.MANAGER);
+  });
+
+  it('aggregates processed order value and lists processed orders in getStaffDetails', async () => {
+    const operator = await staffService.create(
+      {
+        email: 'op-details@dsdukan.local',
+        name: 'CN Operator',
+        password: 'StrongPassword123!',
+        role: StaffRole.OPERATOR,
+        telegramUserId: '9128640678',
+        operatorAutoRefundCap: '500.00',
+        customPermissions: [],
+        isActive: true,
+      },
+      actor,
+    );
+
+    const userId = new Types.ObjectId();
+    const productId = new Types.ObjectId();
+    const packageId = new Types.ObjectId();
+    const now = new Date();
+
+    await staffModel.db.collection('users').insertOne({
+      _id: userId,
+      telegramId: '555001',
+      username: 'buyer_one',
+      firstName: 'Buyer',
+      lastName: 'One',
+    });
+    await staffModel.db.collection('products').insertOne({
+      _id: productId,
+      name: 'PUBG Mobile',
+    });
+    await staffModel.db.collection('packages').insertOne({
+      _id: packageId,
+      name: '660 UC',
+    });
+
+    await staffModel.db.collection('orders').insertMany([
+      {
+        orderCode: 'ORD-STAFF-001',
+        idempotencyKey: 'staff-ord-1',
+        userId,
+        productId,
+        packageId,
+        quantity: 2,
+        refundedQuantity: 0,
+        unitPrice: toDecimal128('15.0000'),
+        totalAmount: toDecimal128('30.0000'),
+        refundedAmount: toDecimal128('0.0000'),
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        status: OrderStatus.COMPLETED,
+        claimedByStaffId: operator.id,
+        claimedByOperatorTelegramId: operator.telegramUserId,
+        claimedAt: now,
+        statusTimeline: [
+          { status: OrderStatus.COMPLETED, actor: `staff:${operator.id}`, note: 'Done', at: now },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        orderCode: 'ORD-STAFF-002',
+        idempotencyKey: 'staff-ord-2',
+        userId,
+        productId,
+        packageId,
+        quantity: 1,
+        refundedQuantity: 0,
+        unitPrice: toDecimal128('20.0000'),
+        totalAmount: toDecimal128('20.0000'),
+        refundedAmount: toDecimal128('5.0000'),
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        status: OrderStatus.PARTIALLY_REFUNDED,
+        claimedByStaffId: null,
+        claimedByOperatorTelegramId: null,
+        claimedAt: null,
+        statusTimeline: [
+          {
+            status: OrderStatus.PARTIALLY_REFUNDED,
+            actor: `staff:${operator.id}`,
+            note: 'Partial refund',
+            at: now,
+          },
+        ],
+        createdAt: new Date(now.getTime() - 1000),
+        updatedAt: now,
+      },
+      {
+        orderCode: 'ORD-STAFF-003',
+        idempotencyKey: 'staff-ord-3',
+        userId,
+        productId,
+        packageId,
+        quantity: 1,
+        refundedQuantity: 0,
+        unitPrice: toDecimal128('12.0000'),
+        totalAmount: toDecimal128('12.0000'),
+        refundedAmount: toDecimal128('0.0000'),
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        status: OrderStatus.IN_PROGRESS_MANUAL,
+        claimedByStaffId: operator.id,
+        claimedByOperatorTelegramId: operator.telegramUserId,
+        claimedAt: now,
+        statusTimeline: [],
+        createdAt: new Date(now.getTime() - 2000),
+        updatedAt: now,
+      },
+      {
+        // Unrelated order claimed by another staff member
+        orderCode: 'ORD-OTHER-999',
+        idempotencyKey: 'staff-ord-other',
+        userId,
+        productId,
+        packageId,
+        quantity: 1,
+        refundedQuantity: 0,
+        unitPrice: toDecimal128('99.0000'),
+        totalAmount: toDecimal128('99.0000'),
+        refundedAmount: toDecimal128('0.0000'),
+        fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+        status: OrderStatus.COMPLETED,
+        claimedByStaffId: '000000000000000000000099',
+        claimedByOperatorTelegramId: '777777777',
+        claimedAt: now,
+        statusTimeline: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+
+    const details = await staffService.getStaffDetails(operator.id);
+    expect(details.staff.id).toBe(operator.id);
+    expect(details.stats).toEqual({
+      totalProcessedOrders: 3,
+      completedOrders: 2,
+      inProgressOrders: 1,
+      refundedOrders: 0,
+      rejectedOrders: 0,
+      grossProcessedValueUsdt: '50.0000',
+      netProcessedValueUsdt: '45.0000',
+      refundedValueUsdt: '5.0000',
+    });
+    expect(details.orders.total).toBe(3);
+    expect(details.orders.items.map((o) => o.orderCode)).toEqual([
+      'ORD-STAFF-001',
+      'ORD-STAFF-002',
+      'ORD-STAFF-003',
+    ]);
+    expect(details.orders.items[0]?.productName).toBe('PUBG Mobile');
+    expect(details.orders.items[0]?.packageName).toBe('660 UC');
+    expect(details.orders.items[0]?.customerDisplay).toBe('Buyer One');
+
+    const completedOnly = await staffService.getStaffDetails(operator.id, {
+      status: OrderStatus.COMPLETED,
+    });
+    expect(completedOnly.orders.total).toBe(1);
+    expect(completedOnly.orders.items[0]?.orderCode).toBe('ORD-STAFF-001');
   });
 });

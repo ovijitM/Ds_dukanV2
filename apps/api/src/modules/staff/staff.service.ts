@@ -1,13 +1,21 @@
-import { CreateStaffDto, StaffRole, UpdateStaffDto } from '@dsdukan/shared';
+import {
+  addUsdt,
+  CreateStaffDto,
+  FulfillmentMode,
+  OrderStatus,
+  StaffRole,
+  subUsdt,
+  UpdateStaffDto,
+} from '@dsdukan/shared';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import * as argon2 from 'argon2';
-import { Model, Types } from 'mongoose';
+import { Connection, Model, Types } from 'mongoose';
 import { fromDecimal128, toDecimal128 } from '../../common/db/decimal128.util';
 import { AuditActorMeta, AuditService } from '../audit/audit.service';
 import { StaffUser, StaffUserDocument } from './schemas/staff-user.schema';
@@ -27,6 +35,57 @@ export interface PublicStaff {
   updatedAt: Date;
 }
 
+export interface StaffOrderSummaryStats {
+  totalProcessedOrders: number;
+  completedOrders: number;
+  inProgressOrders: number;
+  refundedOrders: number;
+  rejectedOrders: number;
+  grossProcessedValueUsdt: string;
+  netProcessedValueUsdt: string;
+  refundedValueUsdt: string;
+}
+
+export interface StaffProcessedOrderView {
+  id: string;
+  orderCode: string;
+  productName: string;
+  packageName: string;
+  customerDisplay: string;
+  customerTelegramId: string | null;
+  quantity: number;
+  totalAmountUsdt: string;
+  refundedAmountUsdt: string;
+  netAmountUsdt: string;
+  status: OrderStatus;
+  fulfillmentMode: FulfillmentMode;
+  claimedAt: string | null;
+  processedAt: string;
+  createdAt: string;
+}
+
+export interface StaffDetailQuery {
+  status?: OrderStatus;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface StaffDetailView {
+  staff: PublicStaff;
+  stats: StaffOrderSummaryStats;
+  orders: {
+    items: StaffProcessedOrderView[];
+    total: number;
+    page: number;
+    limit: number;
+  };
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function isDuplicateKeyError(err: unknown): boolean {
   return (
     typeof err === 'object' &&
@@ -41,6 +100,8 @@ export class StaffService {
   constructor(
     @InjectModel(StaffUser.name)
     private readonly staffModel: Model<StaffUserDocument>,
+    @InjectConnection()
+    private readonly connection: Connection,
     private readonly auditService: AuditService,
   ) {}
 
@@ -260,5 +321,256 @@ export class StaffService {
     });
 
     return afterSnapshot;
+  }
+
+  /** Fetches a staff member's profile, total processed order value/stats, and paginated processed orders. */
+  async getStaffDetails(id: string, query: StaffDetailQuery = {}): Promise<StaffDetailView> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid staff id');
+    }
+
+    const doc = await this.staffModel.findById(id).exec();
+    if (!doc) {
+      throw new NotFoundException('Staff user not found');
+    }
+
+    const staff = this.toPublicStaff(doc);
+    const page = Math.max(1, Math.trunc(Number.isFinite(query.page) ? (query.page as number) : 1));
+    const limit = Math.min(
+      100,
+      Math.max(1, Math.trunc(Number.isFinite(query.limit) ? (query.limit as number) : 15)),
+    );
+
+    const staffActor = `staff:${staff.id}`;
+    const terminalStatuses: OrderStatus[] = [
+      OrderStatus.COMPLETED,
+      OrderStatus.PARTIALLY_REFUNDED,
+      OrderStatus.REFUNDED,
+      OrderStatus.REJECTED_NO_REFUND,
+    ];
+    const revenueStatuses = new Set<OrderStatus>([
+      OrderStatus.COMPLETED,
+      OrderStatus.PARTIALLY_REFUNDED,
+      OrderStatus.REFUNDED,
+    ]);
+
+    const attributionOr: Record<string, unknown>[] = [
+      { claimedByStaffId: staff.id },
+      {
+        statusTimeline: {
+          $elemMatch: {
+            actor: staffActor,
+            status: { $in: terminalStatuses },
+          },
+        },
+      },
+    ];
+    if (staff.telegramUserId) {
+      attributionOr.push({ claimedByOperatorTelegramId: staff.telegramUserId });
+    }
+
+    const baseFilter: Record<string, unknown> = { $or: attributionOr };
+    const listAndClauses: Record<string, unknown>[] = [baseFilter];
+    if (query.status) {
+      listAndClauses.push({ status: query.status });
+    }
+    const search = query.search?.trim();
+    if (search) {
+      listAndClauses.push({ orderCode: new RegExp(escapeRegex(search), 'i') });
+    }
+    const listFilter = listAndClauses.length === 1 ? baseFilter : { $and: listAndClauses };
+
+    type RawOrderDoc = {
+      _id: Types.ObjectId;
+      orderCode: string;
+      userId?: Types.ObjectId;
+      productId?: Types.ObjectId;
+      packageId?: Types.ObjectId;
+      quantity?: number;
+      totalAmount?: unknown;
+      refundedAmount?: unknown;
+      status: OrderStatus;
+      fulfillmentMode: FulfillmentMode;
+      claimedAt?: Date | null;
+      statusTimeline?: Array<{ status?: OrderStatus; actor?: string; at?: Date }>;
+      createdAt?: Date;
+      updatedAt?: Date;
+    };
+
+    const ordersCol = this.connection.collection<RawOrderDoc>('orders');
+
+    const [allAttributedOrders, pageOrders, totalFiltered] = await Promise.all([
+      ordersCol
+        .find(baseFilter, {
+          projection: {
+            status: 1,
+            totalAmount: 1,
+            refundedAmount: 1,
+          },
+        })
+        .toArray(),
+      ordersCol
+        .find(listFilter, {
+          projection: {
+            orderCode: 1,
+            userId: 1,
+            productId: 1,
+            packageId: 1,
+            quantity: 1,
+            totalAmount: 1,
+            refundedAmount: 1,
+            status: 1,
+            fulfillmentMode: 1,
+            claimedAt: 1,
+            statusTimeline: 1,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        })
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .toArray(),
+      ordersCol.countDocuments(listFilter),
+    ]);
+
+    let completedOrders = 0;
+    let inProgressOrders = 0;
+    let refundedOrders = 0;
+    let rejectedOrders = 0;
+    let grossProcessedValueUsdt = '0.0000';
+    let refundedValueUsdt = '0.0000';
+
+    for (const ord of allAttributedOrders) {
+      const totalStr = fromDecimal128(ord.totalAmount as never);
+      const refundedStr = fromDecimal128(ord.refundedAmount as never);
+
+      if (ord.status === OrderStatus.COMPLETED || ord.status === OrderStatus.PARTIALLY_REFUNDED) {
+        completedOrders += 1;
+      } else if (ord.status === OrderStatus.IN_PROGRESS_MANUAL) {
+        inProgressOrders += 1;
+      } else if (ord.status === OrderStatus.REFUNDED) {
+        refundedOrders += 1;
+      } else if (ord.status === OrderStatus.REJECTED_NO_REFUND) {
+        rejectedOrders += 1;
+      }
+
+      if (revenueStatuses.has(ord.status)) {
+        grossProcessedValueUsdt = addUsdt(grossProcessedValueUsdt, totalStr);
+        refundedValueUsdt = addUsdt(refundedValueUsdt, refundedStr);
+      }
+    }
+
+    const netProcessedValueUsdt = subUsdt(grossProcessedValueUsdt, refundedValueUsdt);
+
+    const userIds = Array.from(
+      new Set(pageOrders.filter((o) => o.userId).map((o) => o.userId!.toString())),
+    ).map((oid) => new Types.ObjectId(oid));
+    const productIds = Array.from(
+      new Set(pageOrders.filter((o) => o.productId).map((o) => o.productId!.toString())),
+    ).map((oid) => new Types.ObjectId(oid));
+    const packageIds = Array.from(
+      new Set(pageOrders.filter((o) => o.packageId).map((o) => o.packageId!.toString())),
+    ).map((oid) => new Types.ObjectId(oid));
+
+    const [users, products, packages] = await Promise.all([
+      userIds.length > 0
+        ? this.connection
+            .collection<{
+              _id: Types.ObjectId;
+              telegramId?: string;
+              username?: string | null;
+              firstName?: string | null;
+              lastName?: string | null;
+            }>('users')
+            .find(
+              { _id: { $in: userIds } },
+              { projection: { telegramId: 1, username: 1, firstName: 1, lastName: 1 } },
+            )
+            .toArray()
+        : Promise.resolve([]),
+      productIds.length > 0
+        ? this.connection
+            .collection<{ _id: Types.ObjectId; name?: string }>('products')
+            .find({ _id: { $in: productIds } }, { projection: { name: 1 } })
+            .toArray()
+        : Promise.resolve([]),
+      packageIds.length > 0
+        ? this.connection
+            .collection<{ _id: Types.ObjectId; name?: string }>('packages')
+            .find({ _id: { $in: packageIds } }, { projection: { name: 1 } })
+            .toArray()
+        : Promise.resolve([]),
+    ]);
+
+    const userMap = new Map(users.map((u) => [u._id.toString(), u]));
+    const productMap = new Map(products.map((p) => [p._id.toString(), p.name ?? 'Unknown Product']));
+    const packageMap = new Map(packages.map((p) => [p._id.toString(), p.name ?? 'Unknown Package']));
+
+    const items: StaffProcessedOrderView[] = pageOrders.map((ord) => {
+      const user = ord.userId ? userMap.get(ord.userId.toString()) : undefined;
+      const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
+      const customerDisplay = fullName
+        ? fullName
+        : user?.username
+          ? `@${user.username}`
+          : user?.telegramId
+            ? `TG ${user.telegramId}`
+            : 'Unknown';
+
+      const totalAmountUsdt = fromDecimal128(ord.totalAmount as never);
+      const refundedAmountUsdt = fromDecimal128(ord.refundedAmount as never);
+      const netAmountUsdt = subUsdt(totalAmountUsdt, refundedAmountUsdt);
+
+      const staffTimelineEntries = (ord.statusTimeline ?? []).filter(
+        (entry) => entry.actor === staffActor && entry.at,
+      );
+      const latestStaffActionAt =
+        staffTimelineEntries.length > 0
+          ? staffTimelineEntries[staffTimelineEntries.length - 1]!.at!
+          : (ord.updatedAt ?? ord.createdAt ?? new Date());
+
+      return {
+        id: ord._id.toString(),
+        orderCode: ord.orderCode,
+        productName: ord.productId
+          ? (productMap.get(ord.productId.toString()) ?? 'Unknown Product')
+          : 'Unknown Product',
+        packageName: ord.packageId
+          ? (packageMap.get(ord.packageId.toString()) ?? 'Unknown Package')
+          : 'Unknown Package',
+        customerDisplay,
+        customerTelegramId: user?.telegramId ?? null,
+        quantity: ord.quantity ?? 1,
+        totalAmountUsdt,
+        refundedAmountUsdt,
+        netAmountUsdt,
+        status: ord.status,
+        fulfillmentMode: ord.fulfillmentMode,
+        claimedAt: ord.claimedAt ? new Date(ord.claimedAt).toISOString() : null,
+        processedAt: new Date(latestStaffActionAt).toISOString(),
+        createdAt: new Date(ord.createdAt ?? latestStaffActionAt).toISOString(),
+      };
+    });
+
+    return {
+      staff,
+      stats: {
+        totalProcessedOrders: allAttributedOrders.length,
+        completedOrders,
+        inProgressOrders,
+        refundedOrders,
+        rejectedOrders,
+        grossProcessedValueUsdt,
+        netProcessedValueUsdt,
+        refundedValueUsdt,
+      },
+      orders: {
+        items,
+        total: totalFiltered,
+        page,
+        limit,
+      },
+    };
   }
 }

@@ -2,12 +2,12 @@
 
 import { compareUsdt, Permission, UserStatus } from '@dsdukan/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, Search, ShieldBan, Wallet } from 'lucide-react';
+import { Eye, Search, ShieldBan, ShoppingBag, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -31,11 +31,28 @@ import { apiFetch } from '@/lib/api-client';
 import { usePermissions } from '@/lib/auth-context';
 import { cn } from '@/lib/cn';
 
+interface UsersSummaryView {
+  totalWalletBalanceUsdt: string;
+  totalCustomerSpendUsdt: string;
+  totalUsersCount: number;
+  fundedUsersCount: number;
+  negativeBalanceUsersCount: number;
+  completedOrdersCount: number;
+  spendingUsersCount: number;
+}
+
 interface UsersPageResponse {
   items: UserView[];
   total: number;
   page: number;
   limit: number;
+  summary?: UsersSummaryView;
+}
+
+function formatUsdtSummary(value: string | undefined): string {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num)) return '0.0000';
+  return num.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 }
 
 export default function UsersPage() {
@@ -78,6 +95,8 @@ export default function UsersPage() {
 
   const users = usersQuery.data?.items ?? [];
   const total = usersQuery.data?.total ?? 0;
+  const summary = usersQuery.data?.summary;
+  const isTotalWalletNegative = summary ? compareUsdt(summary.totalWalletBalanceUsdt, '0') < 0 : false;
   const totalPages = Math.max(1, Math.ceil(total / 20));
 
   const invalidateUserData = (targetId?: string) => {
@@ -101,6 +120,92 @@ export default function UsersPage() {
           Total matched: <span className="font-mono font-semibold text-ink">{total}</span>
         </div>
       </div>
+
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+        <Card
+          className={cn(
+            'transition-colors',
+            isTotalWalletNegative
+              ? 'border-rose-500/30 hover:border-rose-500/50'
+              : 'border-emerald-500/25 hover:border-emerald-500/50',
+          )}
+        >
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Total Customer Wallet Remaining
+                </p>
+                <p
+                  className={cn(
+                    'pt-0.5 font-mono text-2xl font-bold tabular-nums',
+                    isTotalWalletNegative ? 'text-rose-400' : 'text-emerald-400',
+                  )}
+                >
+                  {summary ? `${formatUsdtSummary(summary.totalWalletBalanceUsdt)} USDT` : '—'}
+                </p>
+              </div>
+              <span
+                className={cn(
+                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border',
+                  isTotalWalletNegative
+                    ? 'border-rose-500/30 bg-rose-500/15 text-rose-400'
+                    : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-400',
+                )}
+              >
+                <Wallet className="h-4 w-4" />
+              </span>
+            </div>
+            <p className="mt-3 text-[11px] tabular-nums text-muted">
+              {summary ? (
+                <>
+                  <span className="text-emerald-400">{summary.fundedUsersCount} funded</span> ·{' '}
+                  <span
+                    className={cn(
+                      summary.negativeBalanceUsersCount > 0 ? 'text-rose-400' : 'text-muted',
+                    )}
+                  >
+                    {summary.negativeBalanceUsersCount} negative
+                  </span>{' '}
+                  · {summary.totalUsersCount} total customers
+                </>
+              ) : (
+                'All customer wallet balances combined'
+              )}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-cyan-500/25 transition-colors hover:border-cyan-500/50">
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Total Customer Spend
+                </p>
+                <p className="pt-0.5 font-mono text-2xl font-bold tabular-nums text-cyan-400">
+                  {summary ? `${formatUsdtSummary(summary.totalCustomerSpendUsdt)} USDT` : '—'}
+                </p>
+              </div>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/15 text-cyan-400">
+                <ShoppingBag className="h-4 w-4" />
+              </span>
+            </div>
+            <p className="mt-3 text-[11px] tabular-nums text-muted">
+              {summary ? (
+                <>
+                  <span className="text-cyan-300">{summary.completedOrdersCount}</span> completed{' '}
+                  {summary.completedOrdersCount === 1 ? 'order' : 'orders'} ·{' '}
+                  <span className="text-ink">{summary.spendingUsersCount}</span> active{' '}
+                  {summary.spendingUsersCount === 1 ? 'buyer' : 'buyers'} (net of refunds)
+                </>
+              ) : (
+                'All-time customer net spend across completed orders'
+              )}
+            </p>
+          </CardContent>
+        </Card>
+      </section>
 
       <Card className="p-4">
         <div className="grid gap-3 md:grid-cols-12 md:items-center">

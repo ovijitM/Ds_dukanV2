@@ -391,4 +391,41 @@ describe('/users CRM & Balance Adjustment page', () => {
     });
     expect(screen.getByText('Copied')).toBeInTheDocument();
   });
+
+  it('renders Total Customer Wallet Remaining and Total Customer Spend summary cards at the top', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/api/v1/users')) {
+        return new Response(
+          JSON.stringify({
+            items: mockUsers,
+            total: mockUsers.length,
+            page: 1,
+            limit: 20,
+            summary: {
+              totalWalletBalanceUsdt: '898.3100',
+              totalCustomerSpendUsdt: '2450.7500',
+              totalUsersCount: 4,
+              fundedUsersCount: 3,
+              negativeBalanceUsersCount: 0,
+              completedOrdersCount: 19,
+              spendingUsersCount: 3,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderUsersPage(StaffRole.SUPER_ADMIN);
+
+    expect(await screen.findByText(/Total Customer Wallet Remaining/i)).toBeInTheDocument();
+    expect(screen.getByText('898.3100 USDT')).toBeInTheDocument();
+    expect(screen.getByText(/3 funded/i)).toBeInTheDocument();
+
+    expect(screen.getByText(/Total Customer Spend/i)).toBeInTheDocument();
+    expect(screen.getByText('2,450.7500 USDT')).toBeInTheDocument();
+    expect(screen.getByText(/19/)).toBeInTheDocument();
+  });
 });

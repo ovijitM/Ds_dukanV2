@@ -8,8 +8,9 @@ import {
   getCoreRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { Plus, RotateCcw, UserCog } from 'lucide-react';
+import { Eye, Plus, RotateCcw, UserCog } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { StaffDetailDrawer } from '@/components/staff/staff-detail-drawer';
 import { StaffDialog, StaffRow } from '@/components/staff/staff-dialog';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { Badge } from '@/components/ui/badge';
@@ -33,6 +34,7 @@ export default function StaffPage() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<StaffRow | null>(null);
+  const [detailStaffId, setDetailStaffId] = useState<string | null>(null);
 
   const staffQuery = useQuery({
     queryKey: ['staff'],
@@ -105,6 +107,14 @@ export default function StaffPage() {
         header: 'Actions',
         cell: ({ row }) => (
           <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setDetailStaffId(row.original.id)}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Details
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -196,12 +206,25 @@ export default function StaffPage() {
         )}
       </Card>
 
+      <StaffDetailDrawer
+        staffId={detailStaffId}
+        escapeDisabled={dialogOpen}
+        onClose={() => setDetailStaffId(null)}
+        onOpenEdit={(staffRow) => {
+          setEditing(staffRow);
+          setDialogOpen(true);
+        }}
+      />
+
       <StaffDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         editing={editing}
         onSaved={() => {
           void queryClient.invalidateQueries({ queryKey: ['staff'] });
+          if (detailStaffId) {
+            void queryClient.invalidateQueries({ queryKey: ['staff-detail', detailStaffId] });
+          }
         }}
       />
     </div>

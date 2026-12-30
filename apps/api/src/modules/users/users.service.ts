@@ -108,11 +108,22 @@ export interface MonthlyLeaderboardResult {
   items: MonthlyLeaderboardEntry[];
 }
 
+export interface UsersSummaryView {
+  totalWalletBalanceUsdt: string;
+  totalCustomerSpendUsdt: string;
+  totalUsersCount: number;
+  fundedUsersCount: number;
+  negativeBalanceUsersCount: number;
+  completedOrdersCount: number;
+  spendingUsersCount: number;
+}
+
 export interface UsersPageResult {
   items: UserView[];
   total: number;
   page: number;
   limit: number;
+  summary: UsersSummaryView;
 }
 
 export interface UsersListQuery {
@@ -383,7 +394,7 @@ export class UsersService {
       ];
     }
 
-    const [docs, total] = await Promise.all([
+    const [docs, total, summary] = await Promise.all([
       this.userModel
         .find(filter)
         .sort({ createdAt: -1, _id: -1 })
@@ -391,6 +402,7 @@ export class UsersService {
         .limit(limit)
         .exec(),
       this.userModel.countDocuments(filter),
+      this.computeUsersSummary(),
     ]);
 
     return {
@@ -398,6 +410,104 @@ export class UsersService {
       total,
       page,
       limit,
+      summary,
+    };
+  }
+
+  private async computeUsersSummary(): Promise<UsersSummaryView> {
+    const zero = toDecimal128('0.0000');
+    const [walletAggRows, spendAggRows] = await Promise.all([
+      this.userModel
+        .aggregate<{
+          totalWalletBalance?: Types.Decimal128;
+          totalUsersCount: number;
+          fundedUsersCount: number;
+          negativeBalanceUsersCount: number;
+        }>([
+          {
+            $group: {
+              _id: null,
+              totalWalletBalance: { $sum: { $ifNull: ['$walletBalance', zero] } },
+              totalUsersCount: { $sum: 1 },
+              fundedUsersCount: {
+                $sum: { $cond: [{ $gt: ['$walletBalance', zero] }, 1, 0] },
+              },
+              negativeBalanceUsersCount: {
+                $sum: { $cond: [{ $lt: ['$walletBalance', zero] }, 1, 0] },
+              },
+            },
+          },
+        ])
+        .exec(),
+      this.connection
+        .collection('orders')
+        .aggregate<{
+          grossSpend?: Types.Decimal128;
+          refundedAmount?: Types.Decimal128;
+          completedOrdersCount: number;
+          spendingUsersCount: number;
+        }>([
+          {
+            $match: {
+              status: {
+                $in: [
+                  OrderStatus.COMPLETED,
+                  OrderStatus.PARTIALLY_REFUNDED,
+                  OrderStatus.REFUNDED,
+                ],
+              },
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              grossSpend: { $sum: { $ifNull: ['$totalAmount', zero] } },
+              refundedAmount: { $sum: { $ifNull: ['$refundedAmount', zero] } },
+              completedOrdersCount: {
+                $sum: {
+                  $cond: [
+                    { $in: ['$status', [OrderStatus.COMPLETED, OrderStatus.PARTIALLY_REFUNDED]] },
+                    1,
+                    0,
+                  ],
+                },
+              },
+              spendingUsers: {
+                $addToSet: {
+                  $cond: [
+                    { $in: ['$status', [OrderStatus.COMPLETED, OrderStatus.PARTIALLY_REFUNDED]] },
+                    '$userId',
+                    '$$REMOVE',
+                  ],
+                },
+              },
+            },
+          },
+          {
+            $project: {
+              grossSpend: 1,
+              refundedAmount: 1,
+              completedOrdersCount: 1,
+              spendingUsersCount: { $size: '$spendingUsers' },
+            },
+          },
+        ])
+        .toArray(),
+    ]);
+
+    const walletAgg = walletAggRows[0];
+    const spendAgg = spendAggRows[0];
+    const grossSpend = fromDecimal128(spendAgg?.grossSpend);
+    const refundedAmount = fromDecimal128(spendAgg?.refundedAmount);
+
+    return {
+      totalWalletBalanceUsdt: fromDecimal128(walletAgg?.totalWalletBalance),
+      totalCustomerSpendUsdt: subUsdt(grossSpend, refundedAmount),
+      totalUsersCount: walletAgg?.totalUsersCount ?? 0,
+      fundedUsersCount: walletAgg?.fundedUsersCount ?? 0,
+      negativeBalanceUsersCount: walletAgg?.negativeBalanceUsersCount ?? 0,
+      completedOrdersCount: spendAgg?.completedOrdersCount ?? 0,
+      spendingUsersCount: spendAgg?.spendingUsersCount ?? 0,
     };
   }
 

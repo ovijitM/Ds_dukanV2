@@ -1,4 +1,4 @@
-import { getEffectivePermissions, StaffRole } from '@dsdukan/shared';
+import { FulfillmentMode, getEffectivePermissions, OrderStatus, StaffRole } from '@dsdukan/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -265,5 +265,89 @@ describe('Staff & System Settings pages', () => {
     expect(await screen.findByText('Replica set "rs0" healthy')).toBeInTheDocument();
     expect(screen.getByText('9ms')).toBeInTheDocument();
     expect(screen.queryByText('Block #45,000,123 synced')).not.toBeInTheDocument();
+  });
+
+  it('opens Staff Details drawer showing processed order value and processed orders list', async () => {
+    const staffRow = {
+      id: '507f1f77bcf86cd799439055',
+      email: 'cn3@dsdukan.local',
+      name: 'cn 3',
+      role: StaffRole.OPERATOR,
+      telegramUserId: '9128640678',
+      operatorAutoRefundCap: '25000.0000',
+      customPermissions: [],
+      isTotpEnabled: false,
+      isActive: true,
+      lastLoginAt: '2026-12-30T10:00:00.000Z',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-30T10:00:00.000Z',
+    };
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes(`/staff/${staffRow.id}/details`)) {
+        return new Response(
+          JSON.stringify({
+            staff: staffRow,
+            stats: {
+              totalProcessedOrders: 5,
+              completedOrders: 4,
+              inProgressOrders: 1,
+              refundedOrders: 0,
+              rejectedOrders: 0,
+              grossProcessedValueUsdt: '320.0000',
+              netProcessedValueUsdt: '310.5000',
+              refundedValueUsdt: '9.5000',
+            },
+            orders: {
+              items: [
+                {
+                  id: 'ord-1',
+                  orderCode: 'ORD-20261230-CN001',
+                  productName: 'PUBG Mobile',
+                  packageName: '660 UC',
+                  customerDisplay: 'ROSGAY LLC',
+                  customerTelegramId: '6509687071',
+                  quantity: 2,
+                  totalAmountUsdt: '40.0000',
+                  refundedAmountUsdt: '0.0000',
+                  netAmountUsdt: '40.0000',
+                  status: OrderStatus.COMPLETED,
+                  fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+                  claimedAt: '2026-12-30T09:00:00.000Z',
+                  processedAt: '2026-12-30T09:05:00.000Z',
+                  createdAt: '2026-12-30T08:59:00.000Z',
+                },
+              ],
+              total: 1,
+              page: 1,
+              limit: 15,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/staff')) {
+        return new Response(JSON.stringify({ items: [staffRow] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderPage(<StaffPage />, StaffRole.SUPER_ADMIN);
+
+    const detailsBtn = await screen.findByRole('button', { name: /Details/i });
+    fireEvent.click(detailsBtn);
+
+    expect(
+      await screen.findByRole('dialog', { name: /Staff details and processed orders/i }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('310.5000 USDT')).toBeInTheDocument();
+    expect(screen.getByText('ORD-20261230-CN001')).toBeInTheDocument();
+    expect(screen.getByText('PUBG Mobile')).toBeInTheDocument();
+    expect(screen.getByText('ROSGAY LLC')).toBeInTheDocument();
+    expect(screen.getByText('40.0000 USDT')).toBeInTheDocument();
   });
 });
