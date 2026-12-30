@@ -512,7 +512,9 @@ export class FulfillmentGroupsService {
         return { available: false, reason: err.message };
       }
       if (err instanceof BadRequestException) {
-        return { available: false, reason: err.message };
+        // Group not yet configured/bound (not explicitly turned off); let normal browsing proceed
+        // while final checkout still enforces routing.
+        return { available: true };
       }
       throw err;
     }
