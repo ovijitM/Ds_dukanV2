@@ -103,6 +103,21 @@ describe('GLE Shop Auto-Fulfillment Adapter & Seed Mapping', () => {
       status: 'SUCCESS',
       externalApiRef: 'GL40114J2UGZ',
     });
+
+    // PAID status from GLE Shop must be treated as PENDING_JOB (not AMBIGUOUS)
+    getOrderStatus.mockResolvedValueOnce({
+      status: 'success',
+      data: {
+        order_id: 'GL40114PAID1',
+        merchant_order_id: 'ORD-ML-PAID',
+        order_status: 'PAID',
+      },
+    });
+    const paidRes = await adapter.pollStatus('ORD-ML-PAID', { externalApiRef: 'GL40114PAID1' });
+    expect(paidRes).toMatchObject({
+      status: 'PENDING_JOB',
+      externalApiRef: 'GL40114PAID1',
+    });
   });
 
   it('recovers existing order on 409 ORDER_ALREADY_EXISTS without creating a duplicate order', async () => {

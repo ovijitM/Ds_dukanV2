@@ -18,7 +18,7 @@ export const SUPERCELL_LOGIN_PRODUCTS: SeedProductDef[] = [
     syncPackages: true,
     packages: [
       { name: 'Brawl Pass', customEmojiId: CATALOG_EMOJI_IDS.brawlStars, price: '7.9000', costPrice: '7.2700' },
-      { name: 'Brawl Pass Plus', customEmojiId: CATALOG_EMOJI_IDS.brawlStars, price: '11.4000', costPrice: '10.4900' },
+      { name: 'Brawl Pass Plus', customEmojiId: CATALOG_EMOJI_IDS.brawlStars, price: '11.4000', costPrice: '8.9000' },
       { name: 'Brawl Stars Pro Pass', customEmojiId: CATALOG_EMOJI_IDS.brawlStars, price: '22.0000', costPrice: '20.2400' },
       { name: '30 Gems', price: '1.7500', costPrice: '1.6100' },
       { name: '80 Gems', price: '4.4000', costPrice: '4.0500' },
@@ -42,7 +42,7 @@ export const SUPERCELL_LOGIN_PRODUCTS: SeedProductDef[] = [
     inputSchema: SUPERCELL_LOGIN_SCHEMA,
     syncPackages: true,
     packages: [
-      { name: 'Gold Pass', customEmojiId: CATALOG_EMOJI_IDS.clashOfClans, price: '3.7000', costPrice: '3.4000' },
+      { name: 'Gold Pass', customEmojiId: CATALOG_EMOJI_IDS.clashOfClans, price: '3.7000', costPrice: '6.1000' },
       { name: '80 Gems', price: '0.3500', costPrice: '0.3200' },
       { name: '500 Gems', price: '1.7500', costPrice: '1.6100' },
       { name: '1200 Gems', price: '3.5000', costPrice: '3.2200' },

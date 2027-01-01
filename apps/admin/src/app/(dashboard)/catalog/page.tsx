@@ -282,7 +282,7 @@ export default function CatalogPage() {
               onClick={() => {
                 if (
                   window.confirm(
-                    'Seed the full catalog, including vouchers? Missing items are added, prices go back to the default list, and packages not in the list may be turned off. Stock is not changed.',
+                    'Seed the full catalog, including vouchers? Missing items are added with default prices, and packages not in the list may be turned off. Existing prices and stock are not changed.',
                   )
                 ) {
                   seedMutation.mutate();

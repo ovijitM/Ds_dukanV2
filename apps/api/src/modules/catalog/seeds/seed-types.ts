@@ -45,8 +45,8 @@ export interface SeedProductDef {
 export const ROOT_CATEGORIES: SeedCategoryDef[] = [
   { slug: 'game-top-up', name: 'Game Top-Up', fallbackEmoji: '🎮', customEmojiId: CATALOG_EMOJI_IDS.controller, sortOrder: 1 },
   { slug: 'voucher-products', name: 'Voucher Products', fallbackEmoji: '🎟', customEmojiId: CATALOG_EMOJI_IDS.voucherTicket, sortOrder: 2 },
-  { slug: 'gift-cards', name: 'Gift Cards', fallbackEmoji: '🎁', customEmojiId: CATALOG_EMOJI_IDS.gift, sortOrder: 3 },
-  { slug: 'loaded-accounts', name: 'Loaded Accounts', fallbackEmoji: '👤', customEmojiId: CATALOG_EMOJI_IDS.account, sortOrder: 4 },
+  { slug: 'gift-cards', name: 'Gift Cards', fallbackEmoji: '🎁', customEmojiId: CATALOG_EMOJI_IDS.gift, sortOrder: 4 },
+  { slug: 'loaded-accounts', name: 'Loaded Accounts', fallbackEmoji: '👤', customEmojiId: CATALOG_EMOJI_IDS.account, sortOrder: 5 },
   { slug: 'supercell-login-top-up', name: 'Supercell Login Top-Up', fallbackEmoji: '👑', customEmojiId: CATALOG_EMOJI_IDS.supercell, sortOrder: 5 },
   { slug: 'login-game-top-up', name: 'Login Top-Up', fallbackEmoji: '🔐', customEmojiId: CATALOG_EMOJI_IDS.lock, sortOrder: 6 },
 ];

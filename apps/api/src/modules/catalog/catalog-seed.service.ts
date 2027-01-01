@@ -14,10 +14,7 @@ import {
   RETIRED_DEFAULT_PRODUCTS,
   SEED_CATEGORIES,
   SEED_PRODUCTS,
-  VOUCHER_PRODUCTS,
 } from './seeds';
-
-const VOUCHER_SLUGS = new Set(VOUCHER_PRODUCTS.map((p) => p.slug));
 
 export interface CatalogSeedSummary {
   categories: number;
@@ -36,8 +33,8 @@ export class CatalogSeedService {
 
   /**
    * Idempotently seeds the whole 4-step catalog (Discover -> Game -> Variant -> Packages), vouchers
-   * included, and migrates legacy categories cleanly. Existing `syncPackages` products get their default
-   * sell prices back; existing cost prices are only updated for vouchers.
+   * included, and migrates legacy categories cleanly. Sell and cost prices are only set when a
+   * package is first created; prices of existing packages are never changed.
    */
   async seedDefaultTaxonomy(actor?: AuditActorMeta): Promise<CatalogSeedSummary> {
     const legacyCategories = await this.categoryModel
@@ -236,10 +233,6 @@ export class CatalogSeedService {
           pkgPatch.customEmojiId = packageCustomEmojiId;
         }
         if (prod.syncPackages) {
-          pkgPatch.price = toDecimal128(pkg.price);
-          if (VOUCHER_SLUGS.has(prod.slug) || prod.apiProviderConfig?.providerKey === 'gle_shop') {
-            pkgPatch.costPrice = toDecimal128(pkg.costPrice);
-          }
           pkgPatch.fallbackEmoji = prod.fallbackEmoji;
           if (!pkgDoc.sortOrder || pkgDoc.sortOrder <= 0) {
             pkgPatch.sortOrder = j + 1;

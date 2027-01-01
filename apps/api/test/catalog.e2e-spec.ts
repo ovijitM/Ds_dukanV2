@@ -323,7 +323,7 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     expect(auditCount).toBeGreaterThanOrEqual(3);
   });
 
-  it('POST /api/v1/catalog/seed resets vouchers and prices in one run without touching stock', async () => {
+  it('POST /api/v1/catalog/seed keeps edited prices and stock while syncing packages', async () => {
     const post = (url: string, cookie: string) =>
       ctx.app.inject({ method: 'POST', url, headers: { cookie } });
     const pkgsOf = async (slug: string) => {
@@ -345,6 +345,13 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       { _id: key660._id },
       { $set: { price: '9.7500', costPrice: '9.0000', stockCountCached: 4 } },
     );
+    const ml22 = (await pkgsOf('mobile-legends-philippines')).find(
+      (p) => p.name === '22 Diamonds',
+    )!;
+    await packageModel.updateOne(
+      { _id: ml22._id },
+      { $set: { price: '0.5500', costPrice: '0.4400', apiPackageCode: 'OLD-CODE' } },
+    );
     const bd = await productModel.findOne({ slug: 'free-fire-uc-bd' }).lean();
     await packageModel.create({
       productId: bd?._id,
@@ -358,16 +365,33 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().products).toBe(SEED_PRODUCTS.length);
 
-    // Outside vouchers the sell price is reset, but an edited cost price is kept
+    // Edited sell and cost prices survive a re-seed for every kind of product
     const ucAfter = await packageModel.findById(uc._id).lean();
-    expect(ucAfter?.price.toString()).toBe(uc.price.toString());
+    expect(ucAfter?.price.toString()).toBe('77.0000');
     expect(ucAfter?.costPrice.toString()).toBe('66.0000');
-    await packageModel.updateOne({ _id: uc._id }, { $set: { costPrice: uc.costPrice } });
+    await packageModel.updateOne(
+      { _id: uc._id },
+      { $set: { price: uc.price, costPrice: uc.costPrice } },
+    );
 
     const updated = await packageModel.findById(key660._id).lean();
-    expect(updated?.price.toString()).toBe('8.6500');
-    expect(updated?.costPrice.toString()).toBe('7.9600');
+    expect(updated?.price.toString()).toBe('9.7500');
+    expect(updated?.costPrice.toString()).toBe('9.0000');
     expect(updated?.stockCountCached).toBe(4);
+    await packageModel.updateOne(
+      { _id: key660._id },
+      { $set: { price: key660.price, costPrice: key660.costPrice } },
+    );
+
+    // GLE Shop packages keep their prices but still get the corrected provider code
+    const ml22After = await packageModel.findById(ml22._id).lean();
+    expect(ml22After?.price.toString()).toBe('0.5500');
+    expect(ml22After?.costPrice.toString()).toBe('0.4400');
+    expect(ml22After?.apiPackageCode).toBe('GLED22DMLPH');
+    await packageModel.updateOne(
+      { _id: ml22._id },
+      { $set: { price: ml22.price, costPrice: ml22.costPrice } },
+    );
 
     for (const def of VOUCHER_PRODUCTS) {
       const active = (await pkgsOf(def.slug)).filter((p) => p.isActive);
@@ -450,10 +474,10 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
           ['delta-force', 2],
           ['arena-breakout', 2],
           ['arena-breakout-infinite', 2],
-          ['honor-of-kings', 3],
+          ['honor-of-kings', 2],
           ['telegram-items', 3],
           ['8-ball-pool', 2],
-          ['genshin-impact', 3],
+          ['genshin-impact', 1],
           ['magic-chess-go-go', 8],
           ['whiteout-survival', 1],
         ],
@@ -519,9 +543,9 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     // Verify synced PUBG & Free Fire package counts and Coming Soon variants
     const expectedPackageCounts: Array<[string, number]> = [
       ['pubg-auto-top-up', 14],
-      ['pubg-cn-web', 10],
-      ['pubg-card', 10],
-      ['pubg-subscription', 10],
+      ['pubg-cn-web', 6],
+      ['pubg-card', 5],
+      ['pubg-subscription', 11],
       ['pubg-wow-token', 5],
       ['free-fire-bd', 10],
       ['free-fire-europe', 0],
@@ -536,27 +560,24 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['mobile-legends-russia', 10],
       ['mobile-legends-philippines', 11],
       ['mobile-legends-indonesia', 11],
-      ['delta-force-uid', 12],
+      ['delta-force-uid', 8],
       ['delta-force-subscription', 2],
       ['arena-breakout-uid', 6],
       ['arena-breakout-subscription', 6],
       ['arena-breakout-infinite-uid', 6],
-      ['arena-breakout-infinite-subscription', 2],
-      ['honor-of-kings-uid', 12],
-      ['honor-of-kings-subscription', 2],
-      ['honor-of-kings-player', 0],
-      ['telegram-stars-username', 9],
+      ['arena-breakout-infinite-subscription', 0],
+      ['honor-of-kings-uid', 8],
+      ['honor-of-kings-subscription', 6],
+      ['telegram-stars-username', 10],
       ['telegram-premium-username', 3],
       ['telegram-gifts', 0],
       ['8-ball-pool-uid', 4],
       ['8-ball-pool-coins', 4],
-      ['genshin-impact-uid', 0],
-      ['genshin-impact-chronal-nexus', 0],
-      ['genshin-impact-subscription', 0],
+      ['genshin-impact-uid', 7],
       ['magic-chess-go-go-uid', 0],
       ['magic-chess-go-go-singapore', 0],
-      ['whiteout-survival-frost-stars', 10],
-      ['apple-gift-card', 9],
+      ['whiteout-survival-frost-stars', 8],
+      ['apple-gift-card', 10],
       ['xbox-gift-card', 6],
       ['roblox-gift-card', 7],
       ['psn-gift-card', 5],
@@ -564,30 +585,30 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['razer-gold-gift-card', 7],
       ['razer-gold-gift-card-usa', 7],
       ['google-play-gift-card-usa', 6],
-      ['huawei-gift-card-sar', 5],
-      ['huawei-gift-card-uae', 4],
+      ['huawei-gift-card-sar', 6],
+      ['huawei-gift-card-uae', 5],
       ['huawei-gift-card-iraq', 0],
-      ['itunes-loaded-account', 12],
-      ['itunes-loaded-account-aud', 19],
+      ['itunes-loaded-account', 2],
+      ['itunes-loaded-account-aud', 4],
       ['itunes-loaded-account-sar', 3],
-      ['xbox-loaded-account', 5],
-      ['psn-loaded-account', 6],
+      ['xbox-loaded-account', 2],
+      ['psn-loaded-account', 1],
       ['psn-loaded-account-uk', 4],
       ['psn-loaded-account-euro', 4],
       ['brawl-stars', 9],
       ['clash-of-clans', 7],
       ['clash-royale', 8],
       ['hay-day', 0],
-      ['pubg-mobile-login-qr-huawei', 6],
+      ['pubg-mobile-login-qr-huawei', 5],
       ['pubg-mobile-login-qr-ios', 5],
       ['pubg-mobile-wow-token-qr-huawei', 5],
       ['efootball-coin-android', 0],
-      ['efootball-coin-ios', 6],
+      ['efootball-coin-ios', 8],
       ['yalla-ludo-mail-login', 0],
       ['yalla-ludo-login-huawei', 0],
       ['call-of-duty-mobile', 12],
       ['call-of-duty-cp-ios', 12],
-      ['tiktok-coins-login-visa', 6],
+      ['tiktok-coins-login-visa', 12],
     ];
     for (const [slug, expectedPkgCount] of expectedPackageCounts) {
       const prod = prodBySlug.get(slug);

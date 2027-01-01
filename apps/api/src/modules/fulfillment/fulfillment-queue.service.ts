@@ -38,7 +38,7 @@ export class BullMqFulfillmentQueueTransport implements FulfillmentQueueTranspor
     const options: JobsOptions = {
       ...(delayMs && delayMs > 0 ? { delay: Math.trunc(delayMs) } : {}),
       ...(data.orderId
-        ? { jobId: `${name}:${data.orderId}:${data.attempt ?? data.requestedAtMs ?? data.scheduleKey ?? 'once'}` }
+        ? { jobId: `${name}:${data.orderId}:${data.scheduleKey ?? data.attempt ?? data.requestedAtMs ?? 'once'}` }
         : {}),
     };
     await target.add(name, data, options);

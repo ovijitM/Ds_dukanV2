@@ -161,12 +161,12 @@ export class GleShopAdapter implements ITopupProviderAdapter {
     } catch (error) {
       if (error instanceof GleShopHttpError) {
         const code = error.errorCode?.toUpperCase() ?? null;
-        if (error.status === 400 && code === 'PRICE_NOT_MATCH') {
+        if (error.status === 400 && (code === 'PRICE_NOT_MATCH' || code === 'PRICE_MISMATCH')) {
           return {
             status: 'FALLBACK_MANUAL',
             externalApiRef: externalRef || undefined,
-            reason: `GLE Shop PRICE_NOT_MATCH: ${error.message}`,
-            errorCodes: ['PRICE_NOT_MATCH'],
+            reason: `GLE Shop ${code}: ${error.message}`,
+            errorCodes: [code],
           };
         }
         if (error.status === 404) {
@@ -219,7 +219,12 @@ export class GleShopAdapter implements ITopupProviderAdapter {
       };
     }
 
-    if (orderStatus === 'PENDING' || orderStatus === 'PROCESSING' || orderStatus === '') {
+    if (
+      orderStatus === 'PENDING' ||
+      orderStatus === 'PROCESSING' ||
+      orderStatus === 'PAID' ||
+      orderStatus === ''
+    ) {
       return {
         status: 'PENDING_JOB',
         externalApiRef: ref,

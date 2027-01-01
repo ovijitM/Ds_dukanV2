@@ -304,7 +304,9 @@ export class FulfillmentService implements OnModuleInit {
     },
   ): TopupParams {
     const entries = Object.entries(input.customerInputs);
-    const serverEntry = entries.find(([key]) => /^(zone_id|server|server_id|zone)$/i.test(key.trim()));
+    const serverEntry =
+      entries.find(([key]) => /^(zone_id|server|server_id|zone)$/i.test(key.trim())) ??
+      entries.find(([key]) => /zone|server/i.test(key.trim()));
     const playerEntry =
       entries.find(([key]) => /^(user_id|player_uid|player_id|uid|account_id)$/i.test(key.trim())) ??
       entries.find(

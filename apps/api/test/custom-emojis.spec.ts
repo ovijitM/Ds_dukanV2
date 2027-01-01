@@ -29,10 +29,9 @@ describe('Custom emoji wiring', () => {
     }
   });
 
-  it('leaves only the known unmatched seed slots without a custom emoji', () => {
+  it('gives every seed category and product a custom emoji', () => {
     const missing = [...SEED_CATEGORIES, ...SEED_PRODUCTS].filter((s) => !s.customEmojiId);
-    expect(missing.map((s) => s.slug).sort()).toEqual(['8-ball-pool']);
-    expect(missing.every((s) => s.fallbackEmoji.length > 0)).toBe(true);
+    expect(missing.map((s) => s.slug)).toEqual([]);
   });
 
   it('shows the UC icon on the PUBG UC product, its menu button and every PUBG UC package', () => {
