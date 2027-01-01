@@ -392,6 +392,28 @@ describe('/users CRM & Balance Adjustment page', () => {
     expect(screen.getByText('Copied')).toBeInTheDocument();
   });
 
+  it('requests customers sorted by wallet balance from the sort dropdown', async () => {
+    const fetchMock = vi.fn(
+      async (_url: string) =>
+        new Response(
+          JSON.stringify({ items: mockUsers, total: mockUsers.length, page: 1, limit: 20 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    renderUsersPage(StaffRole.SUPER_ADMIN);
+    await screen.findByText(/-0\.2500 USDT/i);
+    expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain('sort=');
+
+    for (const value of ['balance_desc', 'balance_asc']) {
+      fireEvent.change(screen.getByLabelText('Sort customers'), { target: { value } });
+      await waitFor(() => {
+        expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain(`sort=${value}`);
+      });
+    }
+  });
+
   it('renders Total Customer Wallet Remaining and Total Customer Spend summary cards at the top', async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes('/api/v1/users')) {

@@ -126,10 +126,21 @@ export interface UsersPageResult {
   summary: UsersSummaryView;
 }
 
+export const USERS_SORT_OPTIONS = ['newest', 'balance_desc', 'balance_asc'] as const;
+export type UsersSort = (typeof USERS_SORT_OPTIONS)[number];
+
+/** `_id` breaks ties so customers with equal balances never repeat or go missing between pages. */
+const USERS_SORT_SPECS: Record<UsersSort, Record<string, 1 | -1>> = {
+  newest: { createdAt: -1, _id: -1 },
+  balance_desc: { walletBalance: -1, _id: -1 },
+  balance_asc: { walletBalance: 1, _id: 1 },
+};
+
 export interface UsersListQuery {
   search?: string;
   status?: UserStatus;
   negativeBalanceOnly?: boolean;
+  sort?: UsersSort;
   page?: number;
   limit?: number;
 }
@@ -367,7 +378,7 @@ export class UsersService {
     throw new Error('Exhausted referralCode generation retries during user registration');
   }
 
-  /** Lists customer accounts with search, status, negative-balance filter, and pagination. */
+  /** Lists customer accounts with search, status, negative-balance filter, sorting, and pagination. */
   async findAll(query: UsersListQuery): Promise<UsersPageResult> {
     const page = Math.max(1, Math.trunc(Number.isFinite(query.page) ? (query.page as number) : 1));
     const limit = Math.min(
@@ -397,7 +408,7 @@ export class UsersService {
     const [docs, total, summary] = await Promise.all([
       this.userModel
         .find(filter)
-        .sort({ createdAt: -1, _id: -1 })
+        .sort(USERS_SORT_SPECS[query.sort ?? 'newest'])
         .skip((page - 1) * limit)
         .limit(limit)
         .exec(),

@@ -65,6 +65,7 @@ export default function UsersPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [negativeBalanceOnly, setNegativeBalanceOnly] = useState(false);
+  const [sort, setSort] = useState('newest');
   const [page, setPage] = useState(1);
 
   const [detailUserId, setDetailUserId] = useState<string | null>(null);
@@ -78,9 +79,10 @@ export default function UsersPage() {
   if (search.trim()) queryParams.set('search', search.trim());
   if (statusFilter) queryParams.set('status', statusFilter);
   if (negativeBalanceOnly) queryParams.set('negativeBalanceOnly', 'true');
+  if (sort !== 'newest') queryParams.set('sort', sort);
 
   const usersQuery = useQuery({
-    queryKey: ['users', search, statusFilter, negativeBalanceOnly, page],
+    queryKey: ['users', search, statusFilter, negativeBalanceOnly, sort, page],
     enabled: allowed,
     queryFn: () => apiFetch<UsersPageResponse>(`/users?${queryParams.toString()}`),
   });
@@ -209,7 +211,7 @@ export default function UsersPage() {
 
       <Card className="p-4">
         <div className="grid gap-3 md:grid-cols-12 md:items-center">
-          <div className="relative md:col-span-5">
+          <div className="relative md:col-span-4">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
             <Input
               aria-label="Search customers"
@@ -223,7 +225,7 @@ export default function UsersPage() {
             />
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <Select
               aria-label="Filter by status"
               value={statusFilter}
@@ -241,7 +243,22 @@ export default function UsersPage() {
             </Select>
           </div>
 
-          <div className="flex items-center justify-between rounded-xl border border-border bg-[#0B1120] px-3 py-2 md:col-span-4">
+          <div className="md:col-span-3">
+            <Select
+              aria-label="Sort customers"
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="newest">Newest first</option>
+              <option value="balance_desc">Wallet balance: high to low</option>
+              <option value="balance_asc">Wallet balance: low to high</option>
+            </Select>
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-border bg-[#0B1120] px-3 py-2 md:col-span-3">
             <span className="text-xs font-medium text-ink">Negative balance only</span>
             <Switch
               aria-label="Negative balance only"

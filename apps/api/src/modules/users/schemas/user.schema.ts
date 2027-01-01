@@ -89,3 +89,4 @@ UserSchema.index({ telegramId: 1 }, { unique: true });
 UserSchema.index({ referralCode: 1 }, { unique: true });
 UserSchema.index({ referredBy: 1 });
 UserSchema.index({ status: 1, createdAt: -1 });
+UserSchema.index({ walletBalance: 1, _id: 1 });

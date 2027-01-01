@@ -448,6 +448,32 @@ describe('Users Module, Immutable Referrals & CRM RBAC (e2e)', () => {
     expect(negRes.json().total).toBe(1);
     expect(negRes.json().items[0]?.walletBalance).toBe('-0.5000');
 
+    // Sort by wallet balance (numeric, not text order), applied before pagination
+    const listSorted = async (query: string) =>
+      ctx.app.inject({
+        method: 'GET',
+        url: `/api/v1/users?${query}`,
+        headers: { cookie: supportCookie },
+      });
+    const balancesOf = (res: InjectResponse) =>
+      (res.json().items as Array<{ walletBalance: string }>).map((u) => Number(u.walletBalance));
+    const others = await userModel.find({ _id: { $ne: bob!.id } }).limit(2);
+    expect(others.length).toBe(2);
+    const originals = others.map((u) => u.walletBalance);
+    await userModel.updateOne({ _id: others[0]!._id }, { walletBalance: toDecimal128('9.0000') });
+    await userModel.updateOne({ _id: others[1]!._id }, { walletBalance: toDecimal128('100.0000') });
+
+    const desc = balancesOf(await listSorted('sort=balance_desc&limit=100'));
+    expect(desc.slice(0, 2)).toEqual([100, 9]);
+    expect(desc).toEqual([...desc].sort((a, b) => b - a));
+    const asc = balancesOf(await listSorted('sort=balance_asc&limit=100'));
+    expect(asc).toEqual([...asc].sort((a, b) => a - b));
+    expect(balancesOf(await listSorted('sort=balance_desc&limit=1&page=2'))).toEqual([9]);
+    expect((await listSorted('sort=bogus')).statusCode).toBe(400);
+    for (const [i, u] of others.entries()) {
+      await userModel.updateOne({ _id: u._id }, { walletBalance: originals[i] });
+    }
+
     // Reactivate clears restrictionReason
     const reactivateRes = await ctx.app.inject({
       method: 'PATCH',

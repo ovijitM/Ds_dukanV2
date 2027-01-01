@@ -23,11 +23,13 @@ import {
 } from '../../common/auth/require-permissions.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
+  USERS_SORT_OPTIONS,
   MonthlyLeaderboardResult,
   UserDetailView,
   UsersPageResult,
   UsersService,
   UserView,
+  UsersSort,
 } from './users.service';
 
 @Controller('users')
@@ -43,6 +45,7 @@ export class UsersController {
     @Query('negativeBalanceOnly') negativeBalanceOnlyStr?: string,
     @Query('page') pageStr?: string,
     @Query('limit') limitStr?: string,
+    @Query('sort') sortStr?: string,
   ): Promise<UsersPageResult> {
     let status: UserStatus | undefined;
     if (statusStr !== undefined && statusStr !== '') {
@@ -73,10 +76,19 @@ export class UsersController {
       throw new BadRequestException('Invalid limit filter');
     }
 
+    let sort: UsersSort | undefined;
+    if (sortStr !== undefined && sortStr !== '') {
+      if (!USERS_SORT_OPTIONS.includes(sortStr as UsersSort)) {
+        throw new BadRequestException('Invalid sort option');
+      }
+      sort = sortStr as UsersSort;
+    }
+
     return this.usersService.findAll({
       search,
       status,
       negativeBalanceOnly,
+      sort,
       page,
       limit,
     });
