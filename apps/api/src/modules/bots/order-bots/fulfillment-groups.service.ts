@@ -12,7 +12,6 @@ import {
   BulkToggleFulfillmentGroupsDto,
   CreateFulfillmentGroupDto,
   FulfillmentMode,
-  OrderStatus,
   StaffRole,
   ToggleManualFulfillmentDto,
   UpdateFulfillmentGroupDto,
@@ -31,20 +30,13 @@ import {
   RETIRED_GROUP_CATEGORY_SLUGS,
 } from './group-routing-rules';
 import { OrderBotRegistryService } from './order-bot-registry.service';
+import { CLOSED_ORDER_STATUSES } from './order-bot.types';
 import { FulfillmentGroup, FulfillmentGroupDocument } from './schemas/fulfillment-group.schema';
 import { OrderBot, OrderBotDocument } from './schemas/order-bot.schema';
 
 const PENDING_CHAT_PREFIX = 'pending:';
 const DEFAULT_MANUAL_OFFLINE_MESSAGE =
   'Manual fulfillment is temporarily offline while our team is away. Auto-delivery products remain available 24/7. Please check back shortly.';
-
-/** Orders in these statuses need nothing more from their fulfillment group. */
-const CLOSED_ORDER_STATUSES = [
-  OrderStatus.COMPLETED,
-  OrderStatus.PARTIALLY_REFUNDED,
-  OrderStatus.REFUNDED,
-  OrderStatus.REJECTED_NO_REFUND,
-];
 
 export interface SeedDefaultGroupsResult {
   created: number;

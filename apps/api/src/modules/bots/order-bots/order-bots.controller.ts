@@ -7,7 +7,7 @@ import {
   updateOrderBotSchema,
   UpdateOrderBotDto,
 } from '@dsdukan/shared';
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { AuthenticatedStaff, CurrentStaff } from '../../../common/auth/current-staff.decorator';
 import { JwtCookieAuthGuard } from '../../../common/auth/jwt-cookie-auth.guard';
 import { PermissionsGuard } from '../../../common/auth/permissions.guard';
@@ -44,6 +44,12 @@ export class OrderBotsController {
     @Body(new ZodValidationPipe(updateOrderBotSchema)) dto: UpdateOrderBotDto,
   ): Promise<OrderBotSafeView> {
     return this.registry.updateBot(id, dto, staff);
+  }
+
+  @Delete(':id')
+  @RequirePermissions(Permission.ORDER_BOTS_MANAGE)
+  remove(@CurrentStaff() staff: AuthenticatedStaff, @Param('id') id: string): Promise<{ deleted: true }> {
+    return this.registry.deleteBot(id, staff);
   }
 
   @Post(':id/rotate-token')

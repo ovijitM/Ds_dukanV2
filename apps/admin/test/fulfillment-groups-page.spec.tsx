@@ -278,6 +278,32 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
     expect(screen.getByText('3')).toBeInTheDocument();
   });
 
+  it('deletes an Order Bot only after confirmation', async () => {
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') return json({ deleted: true });
+      return json({ items: _url.endsWith('/order-bots') ? [mockBot] : [] });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const deletes = () => fetchMock.mock.calls.filter(([, i]) => i?.method === 'DELETE');
+
+    renderPage(StaffRole.SUPER_ADMIN);
+    const button = await screen.findByRole('button', { name: 'Delete PUBG Desk Bot' });
+    fireEvent.click(button);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(deletes()).toHaveLength(0);
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(button);
+    await screen.findByText(/PUBG Desk Bot.*was deleted/i);
+    expect(String(deletes()[0]?.[0])).toContain(`/order-bots/${BOT_ID}`);
+  });
+
   it('toggles an individual group off/on via inline switch without showing the top master card when online', async () => {
     let groupActive = true;
 

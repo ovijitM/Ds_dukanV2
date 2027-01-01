@@ -26,6 +26,7 @@ import { REDIS_CLIENT } from '../../../common/redis/redis.module';
 import { AuthenticatedStaff } from '../../../common/auth/current-staff.decorator';
 import { AuditService } from '../../audit/audit.service';
 import {
+  CLOSED_ORDER_STATUSES,
   IOrderBotTelegramClient,
   ORDER_BOT_TELEGRAM_CLIENT,
   OrderBotSafeView,
@@ -173,6 +174,31 @@ export class OrderBotRegistryService implements OnModuleInit, OnModuleDestroy {
     await this.audit(actor, 'ORDER_BOT_TOKEN_ROTATED', doc, before);
     await this.publish({ type: 'BOT_UPDATED', botId: id });
     return this.safeView(doc);
+  }
+
+  /** Stops the bot and deletes it with its stored token. Refused while a group or open order uses it. */
+  async deleteBot(id: string, actor: AuthenticatedStaff): Promise<{ deleted: true }> {
+    const doc = await this.requireBot(id);
+    const [group, openOrders] = await Promise.all([
+      this.botModel.db.collection('fulfillment_groups').findOne({ orderBotId: doc._id }),
+      this.botModel.db.collection('orders').countDocuments({
+        assignedOrderBotId: doc._id,
+        status: { $nin: CLOSED_ORDER_STATUSES },
+      }),
+    ]);
+    if (group) {
+      throw new ConflictException(
+        `This bot is still assigned to the group "${String(group.name)}". Unassign it first.`,
+      );
+    }
+    if (openOrders > 0) {
+      throw new ConflictException(`This bot still has ${openOrders} open order(s). Finish them first.`);
+    }
+    await this.stopBot(id, this.aesGcmService.decrypt(doc.tokenEncrypted));
+    await this.botModel.deleteOne({ _id: doc._id }).exec();
+    await this.audit(actor, 'ORDER_BOT_DELETED', doc, this.safeView(doc));
+    await this.publish({ type: 'BOT_UPDATED', botId: id });
+    return { deleted: true };
   }
 
   async testBotHealth(id: string): Promise<OrderBotSafeView> {

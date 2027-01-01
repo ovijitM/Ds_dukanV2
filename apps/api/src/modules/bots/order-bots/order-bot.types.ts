@@ -1,4 +1,13 @@
+import { OrderStatus } from '@dsdukan/shared';
 import type { Context, MiddlewareFn } from 'grammy';
+
+/** Orders in these statuses need nothing more from their fulfillment group or Order Bot. */
+export const CLOSED_ORDER_STATUSES: OrderStatus[] = [
+  OrderStatus.COMPLETED,
+  OrderStatus.PARTIALLY_REFUNDED,
+  OrderStatus.REFUNDED,
+  OrderStatus.REJECTED_NO_REFUND,
+];
 
 export const ORDER_BOT_TELEGRAM_CLIENT = 'ORDER_BOT_TELEGRAM_CLIENT';
 export const ORDER_BOTS_PUBSUB_CHANNEL = 'ORDER_BOTS_PUBSUB_CHANNEL';

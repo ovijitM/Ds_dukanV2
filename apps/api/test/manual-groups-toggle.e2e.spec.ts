@@ -2,10 +2,12 @@ import { FulfillmentMode, OrderBotStatus, OrderStatus, ProductType, StaffRole } 
 import { getModelToken } from '@nestjs/mongoose';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Model, Types } from 'mongoose';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AesGcmService } from '../src/common/crypto/aes-gcm.service';
 import { AdminAuditLog } from '../src/modules/audit/schemas/admin-audit-log.schema';
 import { FulfillmentGroupsService } from '../src/modules/bots/order-bots/fulfillment-groups.service';
 import { FulfillmentGroup } from '../src/modules/bots/order-bots/schemas/fulfillment-group.schema';
+import { ORDER_BOT_TELEGRAM_CLIENT } from '../src/modules/bots/order-bots/order-bot.types';
 import { OrderBot } from '../src/modules/bots/order-bots/schemas/order-bot.schema';
 import { Category } from '../src/modules/catalog/schemas/category.schema';
 import { Product } from '../src/modules/catalog/schemas/product.schema';
@@ -278,6 +280,56 @@ describe('Manual Fulfillment Groups Global & Individual ON/OFF System (e2e)', ()
     expect(new Types.ObjectId(prodA.id)).toBeTruthy();
   });
 
+  it('deletes an Order Bot only when no group or open order uses it', async () => {
+    const telegram = ctx.app.get(ORDER_BOT_TELEGRAM_CLIENT);
+    const deleteWebhook = vi.spyOn(telegram, 'deleteWebhook').mockResolvedValue(undefined);
+    const bot = await botModel.create({
+      name: 'Old Bot',
+      botTelegramId: '444555666',
+      botUsername: 'old_order_bot',
+      tokenEncrypted: ctx.app.get(AesGcmService).encrypt('444555666:token'),
+      webhookSecretEncrypted: 'unused',
+      status: OrderBotStatus.ACTIVE,
+    });
+    const group = await groupModel.create({
+      name: 'Old Desk',
+      orderBotId: bot._id,
+      telegramChatId: '-100100000009',
+      isActive: true,
+    });
+    const orders = productModel.db.collection('orders');
+    const { insertedId } = await orders.insertOne({
+      orderCode: 'ORD-DELBOT',
+      idempotencyKey: 'ORD-DELBOT',
+      assignedOrderBotId: bot._id,
+      status: OrderStatus.IN_PROGRESS_MANUAL,
+    });
+    const remove = (cookie?: string) =>
+      ctx.app.inject({
+        method: 'DELETE',
+        url: `/api/v1/order-bots/${bot.id}`,
+        ...(cookie ? { headers: { cookie } } : {}),
+      });
+
+    expect((await remove()).statusCode).toBe(401);
+    const byGroup = await remove(adminCookie);
+    expect(byGroup.statusCode).toBe(409);
+    expect(byGroup.json().message).toContain('Old Desk');
+
+    await groupModel.updateOne({ _id: group._id }, { orderBotId: null, isActive: false });
+    const byOrder = await remove(adminCookie);
+    expect(byOrder.statusCode).toBe(409);
+    expect(byOrder.json().message).toContain('1 open order');
+    expect(deleteWebhook).not.toHaveBeenCalled();
+
+    await orders.updateOne({ _id: insertedId }, { $set: { status: OrderStatus.COMPLETED } });
+    expect((await remove(adminCookie)).statusCode).toBe(200);
+    expect(deleteWebhook).toHaveBeenCalledWith('444555666:token');
+    expect(await botModel.findById(bot._id)).toBeNull();
+    expect(await auditModel.findOne({ action: 'ORDER_BOT_DELETED', targetId: bot.id })).toBeTruthy();
+    expect((await remove(adminCookie)).statusCode).toBe(404);
+  });
+
   it('removes the retired Mobile Legends group on load defaults, but not while it is in use', async () => {
     const cat = await categoryModel.create({
       name: 'Mobile Legends',
@@ -317,6 +369,8 @@ describe('Manual Fulfillment Groups Global & Individual ON/OFF System (e2e)', ()
     await productModel.updateOne({ _id: product._id }, { fulfillmentMode: FulfillmentMode.AUTO_API });
     const orders = productModel.db.collection('orders');
     const { insertedId } = await orders.insertOne({
+      orderCode: 'ORD-RETIRE',
+      idempotencyKey: 'ORD-RETIRE',
       assignedGroupId: group._id,
       status: OrderStatus.QUEUED_MANUAL,
     });

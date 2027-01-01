@@ -11,6 +11,7 @@ import {
   Power,
   RefreshCw,
   Send,
+  Trash2,
   Workflow,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -159,6 +160,20 @@ export default function FulfillmentGroupsPage() {
       setNotice({
         kind: 'error',
         text: err instanceof ApiError ? err.message : 'Unable to update Order Bot status.',
+      }),
+  });
+
+  const deleteBotMutation = useMutation({
+    mutationFn: (bot: OrderBotSafeView) =>
+      apiFetch<{ deleted: true }>(`/order-bots/${bot.id}`, { method: 'DELETE' }).then(() => bot),
+    onSuccess: (bot) => {
+      setNotice({ kind: 'ok', text: `Order Bot "${bot.name}" (@${bot.botUsername}) was deleted.` });
+      refreshAll();
+    },
+    onError: (err) =>
+      setNotice({
+        kind: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to delete Order Bot.',
       }),
   });
 
@@ -540,6 +555,24 @@ export default function FulfillmentGroupsPage() {
                       onClick={() => toggleBotStatusMutation.mutate(bot)}
                     >
                       {bot.status === OrderBotStatus.ACTIVE ? 'Pause' : 'Activate'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Delete ${bot.name}`}
+                      disabled={deleteBotMutation.isPending}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Delete Order Bot "${bot.name}" (@${bot.botUsername})? Its saved token is erased, so using it again means adding it again.`,
+                          )
+                        ) {
+                          deleteBotMutation.mutate(bot);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
                     </Button>
                   </div>
                 </div>
