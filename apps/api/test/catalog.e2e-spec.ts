@@ -404,6 +404,54 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
     }
   });
 
+  it('splits the old MY/SG product into a hidden Singapore product and keeps later admin visibility', async () => {
+    const seed = () =>
+      ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/catalog/seed',
+        headers: { cookie: managerCookie },
+      });
+    const slug = 'mobile-legends-singapore';
+    expect((await seed()).statusCode).toBe(200);
+    const sg = await productModel.findOne({ slug }).lean();
+    expect(sg?.isActive).toBe(false);
+
+    await productModel.updateOne(
+      { slug },
+      {
+        $set: {
+          name: 'Mobile Legends MY/SG (Auto)',
+          isActive: true,
+          'apiProviderConfig.externalProductId': 'mobile-legends-malaysia',
+          'apiProviderConfig.region': 'MY/SG',
+        },
+      },
+    );
+    const old = await packageModel.create({
+      productId: sg?._id,
+      name: '70 Diamonds',
+      fallbackEmoji: '🇸🇬',
+      price: '1.1400',
+      costPrice: '1.1400',
+      apiPackageCode: 'GLED70MLMY',
+    });
+
+    expect((await seed()).statusCode).toBe(200);
+    const split = await productModel.findOne({ slug }).lean();
+    expect(split?.name).toBe('Mobile Legends Singapore (Auto)');
+    expect(split?.isActive).toBe(false);
+    expect(split?.apiProviderConfig?.externalProductId).toBe('mobile-legend-singapore');
+    expect(split?.apiProviderConfig?.region).toBe('SG');
+    expect((await packageModel.findById(old._id).lean())?.isActive).toBe(false);
+    const active = await packageModel.find({ productId: sg?._id, isActive: true }).lean();
+    expect(active.length).toBe(17);
+    expect(active.every((p) => p.apiPackageCode?.endsWith('MLSG'))).toBe(true);
+
+    await productModel.updateOne({ slug }, { $set: { isActive: true } });
+    expect((await seed()).statusCode).toBe(200);
+    expect((await productModel.findOne({ slug }).lean())?.isActive).toBe(true);
+  });
+
   it('idempotently seeds the complete Section 4.1 gaming product taxonomy on POST /api/v1/catalog/seed', async () => {
     const seed1 = await ctx.app.inject({
       method: 'POST',
@@ -554,9 +602,9 @@ describe('Catalog Module & Gaming Taxonomy Seeder (e2e)', () => {
       ['free-fire-sg', 0],
       ['mobile-legends-myanmar', 27],
       ['mobile-legends-global', 27],
-      ['mobile-legends-malaysia', 27],
+      ['mobile-legends-malaysia', 20],
       ['mobile-legends-brazil', 16],
-      ['mobile-legends-singapore', 12],
+      ['mobile-legends-singapore', 17],
       ['mobile-legends-russia', 10],
       ['mobile-legends-philippines', 11],
       ['mobile-legends-indonesia', 11],

@@ -108,7 +108,7 @@ export class CatalogSeedService {
               inputSchema: prod.inputSchema ?? [],
               referralCommissionEnabled: true,
               autoRefundOnApiReject: true,
-              isActive: true,
+              isActive: prod.isActive ?? true,
               sortOrder: SEED_PRODUCTS.indexOf(prod) + 1,
             },
           },
@@ -166,6 +166,9 @@ export class CatalogSeedService {
                   prod.apiProviderConfig.externalProductId)))
         ) {
           prodPatch.apiProviderConfig = prod.apiProviderConfig;
+          if (prod.isActive === false) {
+            prodPatch.isActive = false;
+          }
         }
         if (prod.inputSchema && prod.inputSchema.length > 0) {
           const existingSchemaSig = JSON.stringify(

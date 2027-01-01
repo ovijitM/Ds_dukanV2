@@ -39,6 +39,11 @@ export interface SeedProductDef {
   apiProviderConfig?: ApiProviderConfigDoc;
   inputSchema?: InputSchemaFieldDto[];
   syncPackages?: boolean;
+  /**
+   * Set to false to seed the product hidden. An existing product is hidden only when the seed switches
+   * its API provider config, so later admin changes to its visibility are kept.
+   */
+  isActive?: boolean;
   packages: SeedPackageDef[];
 }
 
@@ -88,6 +93,7 @@ export const LEGACY_PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> =
   'mobile-legends-singapore': [
     'Mobile Legends (Singapore)',
     'Mobile Legends (Malaysia/Singapore)',
+    'Mobile Legends MY/SG (Auto)',
   ],
   'mobile-legends-russia': ['Mobile Legends (Russia)'],
   'mobile-legends-philippines': ['Mobile Legends (Philippines)'],
