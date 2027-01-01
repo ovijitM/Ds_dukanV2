@@ -116,7 +116,7 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
         });
       }
       if (url.includes('/fulfillment-groups/seed-defaults') && init?.method === 'POST') {
-        return new Response(JSON.stringify({ created: 20, existing: 1, total: 21 }), {
+        return new Response(JSON.stringify({ created: 19, existing: 1, total: 20, removed: ['Mobile Legends'], kept: [] }), {
           status: 201,
           headers: { 'content-type': 'application/json' },
         });
@@ -253,9 +253,9 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
     expect(screen.getByText('Variants (1)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
 
-    // Load 21 Default Groups in 1 click
-    fireEvent.click(screen.getByRole('button', { name: /Load 21 Default Groups/i }));
-    await screen.findByText(/Loaded 21 default groups/i);
+    // Load 20 Default Groups in 1 click
+    fireEvent.click(screen.getByRole('button', { name: /Load 20 Default Groups/i }));
+    await screen.findByText(/Loaded 20 default groups.*Removed: Mobile Legends\./i);
 
     // Inline Assign Order Bot dropdown
     fireEvent.change(screen.getByLabelText(/Assign Order Bot for PUBG Manual Desk/i), {
@@ -342,7 +342,7 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
     const mockGroup2 = {
       ...mockGroup,
       id: GROUP_2_ID,
-      name: 'Mobile Legends Desk',
+      name: 'Free Fire Desk',
       telegramChatId: '-1001999888778',
       isActive: false,
     };
@@ -395,7 +395,7 @@ describe('/fulfillment-groups Order Bots & Routing Console', () => {
     fireEvent.click(selectAll);
     expect(screen.getByRole('button', { name: /Switch Selected ON \(2\)/i })).toBeEnabled();
 
-    // Unmark PUBG Manual Desk so only Mobile Legends Desk stays selected
+    // Unmark PUBG Manual Desk so only Free Fire Desk stays selected
     fireEvent.click(screen.getByLabelText(/Select PUBG Manual Desk/i));
     expect(screen.getByRole('button', { name: /Switch Selected ON \(1\)/i })).toBeEnabled();
 

@@ -7,7 +7,6 @@ import {
   genshinImpactGroup,
   magicChessGoGoGroup,
   matchGroupRoutingRule,
-  mobileLegendsGroup,
   pubgCnWebGroup,
   pubgMobileLoginQrGroup,
   supercellLoginTopUpGroup,
@@ -23,7 +22,7 @@ import { SEED_CATEGORIES, SEED_PRODUCTS } from '../src/modules/catalog/seeds';
 import type { ManualFulfillmentService } from '../src/modules/fulfillment/manual-fulfillment.service';
 
 describe('Order Bot 1-Group-1-Bot Routing Rules & Auto-Bind Handlers', () => {
-  it('matches all 21 Telegram group titles from screenshots to valid seeded catalog slugs', () => {
+  it('matches all 20 Telegram group titles from screenshots to valid seeded catalog slugs', () => {
     const categorySlugs = new Set(SEED_CATEGORIES.map((c) => c.slug));
     const productSlugs = new Set(SEED_PRODUCTS.map((p) => p.slug));
 
@@ -33,7 +32,6 @@ describe('Order Bot 1-Group-1-Bot Routing Rules & Auto-Bind Handlers', () => {
       ['PUBG SUBSCRIPTION', 'product', 'pubg-subscription'],
       ['PUBG WOW TOKEN', 'product', 'pubg-wow-token'],
       ['Free Fire Top-Up', 'category', 'free-fire-top-up'],
-      ['Mobile Legends', 'category', 'mobile-legends'],
       ['Delta Force', 'category', 'delta-force'],
       ['Arena Breakout', 'category', 'arena-breakout'],
       ['Arena Breakout INFINITE', 'category', 'arena-breakout-infinite'],
@@ -51,7 +49,8 @@ describe('Order Bot 1-Group-1-Bot Routing Rules & Auto-Bind Handlers', () => {
       ['TIKTOK COIN LOGIN', 'category', 'login-tiktok-coins'],
     ];
 
-    expect(DEFAULT_GROUP_ROUTING_RULES.length).toBe(21);
+    expect(DEFAULT_GROUP_ROUTING_RULES.length).toBe(20);
+    expect(matchGroupRoutingRule('Mobile Legends')).toBeNull();
 
     for (const [title, expectedKind, expectedSlug] of expectedScreenshotGroups) {
       const matched = matchGroupRoutingRule(title);
@@ -85,13 +84,13 @@ describe('Order Bot 1-Group-1-Bot Routing Rules & Auto-Bind Handlers', () => {
     const handler = createOrderBotUpdateHandler(manual, fulfillmentGroups);
     const next = vi.fn().mockResolvedValue(undefined);
 
-    // 1. my_chat_member when bot is added as administrator to Mobile Legends group
+    // 1. my_chat_member when bot is added as administrator to Free Fire group
     const sendMessage = vi.fn().mockResolvedValue(undefined);
     await handler(
       {
-        orderBotId: 'bot-mlbb-1',
+        orderBotId: 'bot-ff-1',
         myChatMember: {
-          chat: { id: -1001234567890, type: 'supergroup', title: 'Mobile Legends' },
+          chat: { id: -1001234567890, type: 'supergroup', title: 'Free Fire Top-Up' },
           from: { id: 999001 },
           old_chat_member: { status: 'left' },
           new_chat_member: { status: 'administrator' },
@@ -101,10 +100,10 @@ describe('Order Bot 1-Group-1-Bot Routing Rules & Auto-Bind Handlers', () => {
       next,
     );
     expect(bindTelegramGroup).toHaveBeenCalledWith({
-      orderBotId: 'bot-mlbb-1',
+      orderBotId: 'bot-ff-1',
       telegramChatId: '-1001234567890',
       messageThreadId: null,
-      chatTitle: 'Mobile Legends',
+      chatTitle: 'Free Fire Top-Up',
       actorTelegramId: '999001',
       trigger: 'auto',
     });
@@ -162,7 +161,7 @@ describe('Order Bot 1-Group-1-Bot Routing Rules & Auto-Bind Handlers', () => {
     });
   });
 
-  it('gives every one of the 21 groups its own individual card, buttons, failure reasons, and workflow hooks', () => {
+  it('gives every one of the 20 groups its own individual card, buttons, failure reasons, and workflow hooks', () => {
     const fakeOrder = {
       id: '507f1f77bcf86cd799439011',
       orderCode: 'ORD-TEST0001',
@@ -194,7 +193,7 @@ describe('Order Bot 1-Group-1-Bot Routing Rules & Auto-Bind Handlers', () => {
       customerReplies: ['654321'],
     };
 
-    // Every single one of the 21 modules implements its own card, keyboard, and failure reason
+    // Every single one of the 20 modules implements its own card, keyboard, and failure reason
     for (const rule of DEFAULT_GROUP_ROUTING_RULES) {
       const card = rule.renderCard(fakeOrder, baseCtx);
       expect(card).toContain('ORD-TEST0001');
@@ -214,7 +213,6 @@ describe('Order Bot 1-Group-1-Bot Routing Rules & Auto-Bind Handlers', () => {
     for (const uidRule of [
       pubgCnWebGroup,
       magicChessGoGoGroup,
-      mobileLegendsGroup,
       genshinImpactGroup,
       telegramItemsGroup,
     ]) {

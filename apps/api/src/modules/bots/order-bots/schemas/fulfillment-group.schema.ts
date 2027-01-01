@@ -24,6 +24,10 @@ export class FulfillmentGroup {
   @Prop({ type: Boolean, default: true })
   isActive!: boolean;
 
+  /** Set when the group is removed; the document is kept so order history and reports can name it. */
+  @Prop({ type: Date, default: null })
+  archivedAt!: Date | null;
+
   createdAt!: Date;
   updatedAt!: Date;
 }

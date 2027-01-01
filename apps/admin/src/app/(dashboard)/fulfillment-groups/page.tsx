@@ -179,14 +179,25 @@ export default function FulfillmentGroupsPage() {
 
   const seedDefaultsMutation = useMutation({
     mutationFn: () =>
-      apiFetch<{ created: number; existing: number; total: number }>(
+      apiFetch<{
+        created: number;
+        existing: number;
+        total: number;
+        removed: string[];
+        kept: Array<{ name: string; reason: string }>;
+      }>(
         '/fulfillment-groups/seed-defaults',
         { method: 'POST' },
       ),
     onSuccess: (res) => {
+      const removedText = res.removed.length > 0 ? ` Removed: ${res.removed.join(', ')}.` : '';
+      const keptText =
+        res.kept.length > 0
+          ? ` Not removed yet: ${res.kept.map((g) => `${g.name} (${g.reason})`).join(', ')}.`
+          : '';
       setNotice({
         kind: 'ok',
-        text: `Loaded ${res.total} default groups (${res.created} created, ${res.existing} already existed). Assign an Order Bot to each group, then add the bot or send /bind in Telegram.`,
+        text: `Loaded ${res.total} default groups (${res.created} created, ${res.existing} already existed).${removedText}${keptText} Assign an Order Bot to each group, then add the bot or send /bind in Telegram.`,
       });
       refreshAll();
     },
@@ -544,7 +555,7 @@ export default function FulfillmentGroupsPage() {
             <div>
               <h2 className="text-sm font-semibold text-ink">Fulfillment Groups</h2>
               <p className="mt-0.5 text-xs text-muted">
-                1) Load your 21 default groups · 2) Assign an Order Bot below · 3) Add that bot to the Telegram group or send /bind.
+                1) Load your 20 default groups · 2) Assign an Order Bot below · 3) Add that bot to the Telegram group or send /bind.
               </p>
             </div>
             <Button
@@ -554,7 +565,7 @@ export default function FulfillmentGroupsPage() {
               onClick={() => seedDefaultsMutation.mutate()}
             >
               <Workflow className="h-3.5 w-3.5" />
-              {seedDefaultsMutation.isPending ? 'Loading...' : 'Load 21 Default Groups'}
+              {seedDefaultsMutation.isPending ? 'Loading...' : 'Load 20 Default Groups'}
             </Button>
           </div>
 
@@ -562,7 +573,7 @@ export default function FulfillmentGroupsPage() {
             <p className="text-sm text-muted">Loading fulfillment groups...</p>
           ) : groups.length === 0 ? (
             <div className="rounded-xl border border-border bg-[#0B1120] p-5 text-sm text-muted">
-              No fulfillment groups configured yet. Click <b>Load 21 Default Groups</b> to set up all 21 preset groups automatically.
+              No fulfillment groups configured yet. Click <b>Load 20 Default Groups</b> to set up all 20 preset groups automatically.
             </div>
           ) : (
             <div className="space-y-3">

@@ -20,6 +20,7 @@ import {
   FulfillmentGroupsService,
   FulfillmentGroupView,
   ManualFulfillmentStatusView,
+  SeedDefaultGroupsResult,
 } from './fulfillment-groups.service';
 
 @Controller('fulfillment-groups')
@@ -69,11 +70,7 @@ export class FulfillmentGroupsController {
 
   @Post('seed-defaults')
   @RequirePermissions(Permission.FULFILLMENT_GROUPS_MANAGE)
-  seedDefaults(@CurrentStaff() staff: AuthenticatedStaff): Promise<{
-    created: number;
-    existing: number;
-    total: number;
-  }> {
+  seedDefaults(@CurrentStaff() staff: AuthenticatedStaff): Promise<SeedDefaultGroupsResult> {
     return this.groups.seedDefaultGroups(this.toActor(staff));
   }
 

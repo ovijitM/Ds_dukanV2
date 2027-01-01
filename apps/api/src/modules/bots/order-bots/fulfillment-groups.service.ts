@@ -12,6 +12,7 @@ import {
   BulkToggleFulfillmentGroupsDto,
   CreateFulfillmentGroupDto,
   FulfillmentMode,
+  OrderStatus,
   StaffRole,
   ToggleManualFulfillmentDto,
   UpdateFulfillmentGroupDto,
@@ -27,6 +28,7 @@ import {
   DEFAULT_GROUP_ROUTING_RULES,
   matchGroupRoutingRule,
   normalizeGroupTitle,
+  RETIRED_GROUP_CATEGORY_SLUGS,
 } from './group-routing-rules';
 import { OrderBotRegistryService } from './order-bot-registry.service';
 import { FulfillmentGroup, FulfillmentGroupDocument } from './schemas/fulfillment-group.schema';
@@ -35,6 +37,24 @@ import { OrderBot, OrderBotDocument } from './schemas/order-bot.schema';
 const PENDING_CHAT_PREFIX = 'pending:';
 const DEFAULT_MANUAL_OFFLINE_MESSAGE =
   'Manual fulfillment is temporarily offline while our team is away. Auto-delivery products remain available 24/7. Please check back shortly.';
+
+/** Orders in these statuses need nothing more from their fulfillment group. */
+const CLOSED_ORDER_STATUSES = [
+  OrderStatus.COMPLETED,
+  OrderStatus.PARTIALLY_REFUNDED,
+  OrderStatus.REFUNDED,
+  OrderStatus.REJECTED_NO_REFUND,
+];
+
+export interface SeedDefaultGroupsResult {
+  created: number;
+  existing: number;
+  total: number;
+  /** Names of groups removed because their category no longer uses manual fulfillment. */
+  removed: string[];
+  /** Groups that should be removed but are still in use. */
+  kept: Array<{ name: string; reason: string }>;
+}
 
 export interface ManualFulfillmentStatusView {
   manualFulfillmentEnabled: boolean;
@@ -201,7 +221,7 @@ export class FulfillmentGroupsService {
   }
 
   async listGroups(): Promise<FulfillmentGroupView[]> {
-    const groups = await this.groupModel.find().sort({ name: 1 }).exec();
+    const groups = await this.groupModel.find({ archivedAt: null }).sort({ name: 1 }).exec();
     const botIds = [
       ...new Set(groups.map((group) => group.orderBotId?.toString()).filter((id): id is string => Boolean(id))),
     ];
@@ -280,11 +300,7 @@ export class FulfillmentGroupsService {
     return { id: doc._id.toString(), name: doc.name, telegramChatId: doc.telegramChatId };
   }
 
-  async seedDefaultGroups(actor: AuditActorMeta): Promise<{
-    created: number;
-    existing: number;
-    total: number;
-  }> {
+  async seedDefaultGroups(actor: AuditActorMeta): Promise<SeedDefaultGroupsResult> {
     let created = 0;
     let existing = 0;
 
@@ -350,15 +366,112 @@ export class FulfillmentGroupsService {
       created += 1;
     }
 
-    const result = { created, existing, total: created + existing };
+    const retired = await this.removeRetiredGroups();
+    const result = { created, existing, total: created + existing, ...retired };
     await this.auditService.record({
       ...actor,
       action: 'FULFILLMENT_GROUPS_SEEDED',
       module: 'fulfillment_groups',
-      targetId: 'default-21-groups',
+      targetId: 'default-groups',
       afterSnapshot: result,
     });
     return result;
+  }
+
+  /**
+   * Archives groups of categories that moved fully to automatic fulfillment. A group is kept while it
+   * still has open orders or active manual products, and only unlinked if it also serves other targets.
+   */
+  private async removeRetiredGroups(): Promise<Pick<SeedDefaultGroupsResult, 'removed' | 'kept'>> {
+    const removed: string[] = [];
+    const kept: Array<{ name: string; reason: string }> = [];
+
+    for (const slug of RETIRED_GROUP_CATEGORY_SLUGS) {
+      const category = await this.categoryModel
+        .findOne({ slug })
+        .select('_id defaultFulfillmentGroupId')
+        .lean()
+        .exec();
+      if (!category) continue;
+
+      const groups = await this.groupModel
+        .find({
+          archivedAt: null,
+          $or: [
+            { presetKey: slug },
+            { assignedCategoryIds: category._id },
+            ...(category.defaultFulfillmentGroupId
+              ? [{ _id: category.defaultFulfillmentGroupId }]
+              : []),
+          ],
+        })
+        .exec();
+      if (groups.length === 0) continue;
+
+      const manualProducts = await this.productModel
+        .countDocuments({
+          categoryId: category._id,
+          fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+          isActive: true,
+        })
+        .exec();
+
+      for (const group of groups) {
+        if (manualProducts > 0) {
+          kept.push({ name: group.name, reason: `${manualProducts} active manual product(s)` });
+          continue;
+        }
+        const [openOrders, otherProducts, otherCategories] = await Promise.all([
+          this.orderModel
+            .countDocuments({ assignedGroupId: group._id, status: { $nin: CLOSED_ORDER_STATUSES } })
+            .exec(),
+          this.productModel
+            .countDocuments({ fulfillmentGroupId: group._id, categoryId: { $ne: category._id } })
+            .exec(),
+          this.categoryModel
+            .countDocuments({
+              _id: { $ne: category._id },
+              $or: [
+                { defaultFulfillmentGroupId: group._id },
+                { _id: { $in: group.assignedCategoryIds } },
+              ],
+            })
+            .exec(),
+        ]);
+        const servesOthers = otherProducts > 0 || otherCategories > 0;
+        if (!servesOthers && openOrders > 0) {
+          kept.push({ name: group.name, reason: `${openOrders} open order(s)` });
+          continue;
+        }
+
+        await this.productModel
+          .updateMany(
+            { fulfillmentGroupId: group._id, categoryId: category._id },
+            { $set: { fulfillmentGroupId: null } },
+          )
+          .exec();
+        await this.categoryModel
+          .updateOne(
+            { _id: category._id, defaultFulfillmentGroupId: group._id },
+            { $set: { defaultFulfillmentGroupId: null } },
+          )
+          .exec();
+        group.assignedCategoryIds = group.assignedCategoryIds.filter((id) => !id.equals(category._id));
+        if (group.presetKey === slug) group.presetKey = null;
+        if (!servesOthers) {
+          // Free the Order Bot and the Telegram chat so both can be used by another group
+          group.orderBotId = null;
+          group.telegramChatId = `${PENDING_CHAT_PREFIX}archived-${group.id}`;
+          group.messageThreadId = null;
+          group.isActive = false;
+          group.archivedAt = new Date();
+          removed.push(group.name);
+        }
+        await group.save();
+      }
+    }
+
+    return { removed, kept };
   }
 
   async createGroup(dto: CreateFulfillmentGroupDto, actor: AuditActorMeta): Promise<FulfillmentGroupView> {
@@ -701,7 +814,7 @@ export class FulfillmentGroupsService {
           `Group: <b>${escapeHtml(params.chatTitle || 'Untitled')}</b>`,
           `Chat ID: <code>${escapeHtml(params.telegramChatId)}</code>${topicLine}`,
           '',
-          'Assign this Order Bot to a group in Admin Panel, or run <code>/bind &lt;category-or-product-slug&gt;</code> (for example: <code>/bind mobile-legends</code> or <code>/bind pubg-cn-web</code>).',
+          'Assign this Order Bot to a group in Admin Panel, or run <code>/bind &lt;category-or-product-slug&gt;</code> (for example: <code>/bind free-fire-top-up</code> or <code>/bind pubg-cn-web</code>).',
         ].join('\n'),
       };
     }
@@ -898,7 +1011,9 @@ export class FulfillmentGroupsService {
       this.productModel.find({ isActive: true }).select('_id slug name').lean().exec(),
     ]);
     const catMatch = categories.find(
-      (c) => normalizeGroupTitle(c.name) === normalizedTitle || normalizeGroupTitle(c.slug) === normalizedTitle,
+      (c) =>
+        !RETIRED_GROUP_CATEGORY_SLUGS.includes(c.slug) &&
+        (normalizeGroupTitle(c.name) === normalizedTitle || normalizeGroupTitle(c.slug) === normalizedTitle),
     );
     if (catMatch) {
       return { kind: 'category', targetId: catMatch._id, targetSlug: catMatch.slug, targetName: catMatch.name };

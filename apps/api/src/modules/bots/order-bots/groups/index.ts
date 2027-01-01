@@ -17,7 +17,6 @@ import {
 } from './group-profile.types';
 import { honorOfKingsGroup } from './honor-of-kings';
 import { magicChessGoGoGroup } from './magic-chess-go-go';
-import { mobileLegendsGroup } from './mobile-legends';
 import { pubgCnWebGroup } from './pubg-cn-web';
 import { pubgMobileLoginQrGroup } from './pubg-mobile-login-qr';
 import { pubgSubscriptionGroup } from './pubg-subscription';
@@ -48,7 +47,6 @@ export {
   genshinImpactGroup,
   honorOfKingsGroup,
   magicChessGoGoGroup,
-  mobileLegendsGroup,
   normalizeGroupTitle,
   pubgCnWebGroup,
   pubgMobileLoginQrGroup,
@@ -63,7 +61,7 @@ export {
 };
 
 /**
- * Registry of all 21 individual manual group bot folders.
+ * Registry of all 20 individual manual group bot folders.
  * Each group bot has its own dedicated folder under `order-bots/groups/<group-slug>/`.
  */
 export const DEFAULT_GROUP_ROUTING_RULES: readonly GroupRoutingRule[] = [
@@ -75,7 +73,6 @@ export const DEFAULT_GROUP_ROUTING_RULES: readonly GroupRoutingRule[] = [
 
   // Game Top-Up groups
   freeFireTopUpGroup,
-  mobileLegendsGroup,
   deltaForceGroup,
   arenaBreakoutGroup,
   arenaBreakoutInfiniteGroup,
@@ -94,6 +91,12 @@ export const DEFAULT_GROUP_ROUTING_RULES: readonly GroupRoutingRule[] = [
   callOfDutyLoginGroup,
   tiktokCoinLoginGroup,
 ];
+
+/**
+ * Category slugs whose preset group was removed because every product is now AUTO_API.
+ * Loading the default groups archives any group still saved for them.
+ */
+export const RETIRED_GROUP_CATEGORY_SLUGS: readonly string[] = ['mobile-legends'];
 
 const RULE_BY_ALIAS = new Map<string, GroupRoutingRule>();
 const RULE_BY_SLUG = new Map<string, GroupRoutingRule>();

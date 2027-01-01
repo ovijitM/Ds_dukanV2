@@ -202,7 +202,7 @@ export class ReportsService {
         .select('productId name regionLabel price costPrice stockCountCached isActive')
         .lean(),
       this.orderBotModel.find({}).select('status').lean(),
-      this.groupModel.find({}).select('isActive telegramChatId').lean(),
+      this.groupModel.find({ archivedAt: null }).select('isActive telegramChatId').lean(),
       this.supportTicketModel.countDocuments({
         status: { $in: [TicketStatus.OPEN, TicketStatus.IN_PROGRESS] },
       }),

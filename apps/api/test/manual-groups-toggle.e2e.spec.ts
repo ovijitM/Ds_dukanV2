@@ -1,4 +1,4 @@
-import { FulfillmentMode, OrderBotStatus, ProductType, StaffRole } from '@dsdukan/shared';
+import { FulfillmentMode, OrderBotStatus, OrderStatus, ProductType, StaffRole } from '@dsdukan/shared';
 import { getModelToken } from '@nestjs/mongoose';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Model, Types } from 'mongoose';
@@ -276,5 +276,68 @@ describe('Manual Fulfillment Groups Global & Individual ON/OFF System (e2e)', ()
     expect((await groupsService.checkManualProductAvailability(prodA.id)).available).toBe(true);
     expect((await groupsService.checkManualProductAvailability(prodB.id)).available).toBe(true);
     expect(new Types.ObjectId(prodA.id)).toBeTruthy();
+  });
+
+  it('removes the retired Mobile Legends group on load defaults, but not while it is in use', async () => {
+    const cat = await categoryModel.create({
+      name: 'Mobile Legends',
+      slug: 'mobile-legends',
+      fallbackEmoji: '⚔️',
+      sortOrder: 3,
+      isActive: true,
+    });
+    const group = await groupModel.create({
+      name: 'MLBB Desk',
+      presetKey: 'mobile-legends',
+      orderBotId: new Types.ObjectId(),
+      telegramChatId: '-100100000003',
+      messageThreadId: null,
+      assignedCategoryIds: [cat._id],
+      isActive: true,
+    });
+    await categoryModel.updateOne({ _id: cat._id }, { defaultFulfillmentGroupId: group._id });
+    const product = await productModel.create({
+      categoryId: cat._id,
+      name: 'MLBB Test',
+      slug: 'mlbb-retire-test',
+      fallbackEmoji: '⚔️',
+      productType: ProductType.API_TOPUP,
+      fulfillmentMode: FulfillmentMode.MANUAL_GROUP,
+      fulfillmentGroupId: group._id,
+      isActive: true,
+    });
+    const actor = { staffId: 'seed', staffEmail: 'seed@dsdukan.local' };
+
+    // Kept while an active manual product exists
+    let result = await groupsService.seedDefaultGroups(actor);
+    expect(result.removed).toEqual([]);
+    expect(result.kept).toEqual([{ name: 'MLBB Desk', reason: '1 active manual product(s)' }]);
+
+    // Kept while an order is open
+    await productModel.updateOne({ _id: product._id }, { fulfillmentMode: FulfillmentMode.AUTO_API });
+    const orders = productModel.db.collection('orders');
+    const { insertedId } = await orders.insertOne({
+      assignedGroupId: group._id,
+      status: OrderStatus.QUEUED_MANUAL,
+    });
+    result = await groupsService.seedDefaultGroups(actor);
+    expect(result.removed).toEqual([]);
+    expect(result.kept).toEqual([{ name: 'MLBB Desk', reason: '1 open order(s)' }]);
+
+    // Archived once the order is closed: unlisted and unlinked, but still named in order history
+    await orders.updateOne({ _id: insertedId }, { $set: { status: OrderStatus.COMPLETED } });
+    result = await groupsService.seedDefaultGroups(actor);
+    expect(result.removed).toEqual(['MLBB Desk']);
+    expect(result.kept).toEqual([]);
+    expect((await groupsService.listGroups()).some((g) => g.id === group.id)).toBe(false);
+    expect((await groupsService.getGroupById(group.id)).name).toBe('MLBB Desk');
+    expect((await groupModel.findById(group._id).lean())?.orderBotId).toBeNull();
+    expect((await categoryModel.findById(cat._id).lean())?.defaultFulfillmentGroupId).toBeNull();
+    expect((await productModel.findById(product._id).lean())?.fulfillmentGroupId).toBeNull();
+
+    // Loading defaults again neither recreates nor re-archives it
+    result = await groupsService.seedDefaultGroups(actor);
+    expect(result.removed).toEqual([]);
+    expect(await groupModel.countDocuments({ presetKey: 'mobile-legends' })).toBe(0);
   });
 });
